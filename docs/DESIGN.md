@@ -282,7 +282,7 @@ On each page, sync starts minimized and expands on detected differences. While y
 
 `PageHeader.vue` accepts a title or custom heading slot plus an `actions` slot. It appends one `SyncDock` after those actions, including on Session loading/error screens. Page actions and the sync controls share the 32px `.toolbar-control` height and aligned top edges; sync/minimize remain separate hit targets within one colored bar. The expanded panel uses an inset outline so its frame does not shift the controls. Page content stays below the header, with no reserved sync sidebar.
 
-1. **Dashboard** - list of application folders with status/outcome read from Excel; icon-only **Refresh** reloads `GET /sessions` (does not sync dropdowns); "New application". Deadline is not a column here. Status, Outcome, Applied, and Days headers/cells are centered; Status/Outcome badges are centered within their cells and their text is centered inside the badges, including wrapped labels. Row colors and the Outcome pie/legend share one resolver; see section 12.1. Metrics at the bottom (`DashboardMetrics.vue`).
+1. **Dashboard** - list of application folders with status/outcome read from Excel; icon-only **Refresh** reloads `GET /sessions` (does not sync dropdowns); "New application". A filter row sits between the Applications heading and the table (funnel icon + Organization contains search, case-insensitive; Status / Outcome / Work mode / Role category selects defaulting to All; Clear + “Showing N of M” when any filter is set). Filters affect the table only; metrics still use the full managed session list. Deadline is not a column here. Status, Outcome, Applied, and Days headers/cells are centered; Status/Outcome badges are centered within their cells and their text is centered inside the badges, including wrapped labels. Row colors and the Outcome pie/legend share one resolver; see section 12.1. Metrics at the bottom (`DashboardMetrics.vue`).
 2. **New application** - paste posting + URL -> Run -> three panels: Jev results (chips with probability/confidence), extracted fields (editable form; Compensation has a compact **Estimated.** toggle stored only in `session.json`), manual fields (Applied_Date, Posting_URL, Application_Status, Outcome, Applied_Through, Found_From). Dropdowns for Status / Applied Through / Found From include **Add…** to permanently grow the list (config + Excel DV). A "Possible duplicate" banner lists matching sessions (section 15); "Create" makes the folder and writes the row, asking for confirmation when a duplicate was flagged (disabled while tracker locked).
 3. **Session** - tabs: Overview (Excel read-back, edit row fields, write; Posting URL **Open** and **Copy link** controls; Compensation **Estimated.** flag via `PUT /flags`; **Duplicate…** edits identifying fields before creating a new folder dated today, copying posting/Jev/LLM, notes, upload preferences, and the estimate flag, with empty files/Q&A; **Re-extract** shows a per-column diff and applies selected columns using `force_columns`), Files (section 10), Questions (section 11; saving/answering/regenerating one question preserves unsaved drafts in other boxes while the panel is mounted), Notes (plain textarea; auto-saves to `session.notes` after a 500 ms typing pause and on blur), Log (raw Jev/LLM payloads of the latest run, usage). Save / Retry / Apply / Duplicate disabled while tracker locked.
 4. **Convert** - standalone converter (section 10); nothing is stored. Multi-file drop + **→ PDF** (`POST /files/convert-all-pdf`) downloads one PDF or a zip; already-PDF uploads are passed through.
@@ -301,14 +301,20 @@ Apply these rules to the normalized Outcome (`Some interest` is treated as `Earl
 | Withdrawn | Any | `slate-600` | `slate-700` |
 | Rejected | Any | `red-100` | `red-200` |
 | Offer or Accepted | Any | `emerald-100` | `emerald-200` |
-| Early interest | Applied | `#E8EEF6` | `#D8E2EF` |
-| Pending, blank, or Early interest | Not Applied | `yellow-100` | `yellow-200` |
+| Pending, blank, or Early interest | AI Interview or Video Upload Request | `yellow-100` | `yellow-200` |
+| Early interest | Applied or blank | `#E8EEF6` | `#D8E2EF` |
 | Pending, blank, or Early interest | Recruiter-Screening | `sky-100` | `sky-200` |
 | Pending, blank, or Early interest | Technical Interview | `orange-100` | `orange-200` |
 | Pending, blank, or Early interest | Final Round | `violet-100` | `violet-200` |
 | Any combination not matched above | Any | White | `slate-50` |
 
-Unrecognized outcomes use white even if the status is recognized. Missing rows and blank/unrecognized statuses also fall back to white unless an outcome rule applies. Early interest foreground is `#52647A`; Withdrawn uses `slate-50` text and `indigo-100` links. Other rows use `slate-900` text and `indigo-600` links. Status/outcome badges are styled independently and do not determine the row background.
+`Not Applied` never sets the row background. Badge warnings (yellow triangles; do not affect row color):
+
+- Status `Not Applied` still shows one warning inside the Status badge.
+- Status `Not Applied` + Outcome other than `Pending`, `Withdrawn`, or blank: two yellow warnings on the Outcome badge (before and after the text).
+- Blank Status + non-blank Outcome: one yellow warning on the Status badge (shown as `—`) and one on the Outcome badge.
+
+Unrecognized outcomes use white even if the status is recognized. Missing rows and blank/unrecognized statuses also fall back to white unless an outcome rule applies. Early interest foreground is `#52647A` on the blue-grey rows; Withdrawn uses `slate-50` text and `indigo-100` links. Other rows use `slate-900` text and `indigo-600` links. Status/outcome badges are styled independently and do not determine the row background.
 
 **Chart grouping:** `outcomeColorBuckets(rows)` calls the same resolver for each application and groups by `(normalized outcome, resolved normal background)`. `DashboardMetrics.vue` uses each bucket's color for both its SVG slice and legend swatch. There is no separate Outcome chart color map. Hover colors affect table rows only.
 
@@ -322,7 +328,7 @@ Unrecognized outcomes use white even if the status is recognized. Missing rows a
 
 ### 12.2 Branding assets
 
-The compact global navbar in `App.vue` is pinned by default. Its top-right icon toggles a fixed header across routes, preserving layout space and scroll position. Unpinning while scrolled animates it upward over 260 ms and hides it until the user returns to the top. At the top, unpinning simply restores normal document flow. Reloading restores the pinned default. A fixed bottom-left icon button, visible when scrolled, scrolls smoothly to the top and has a `Scroll to top` tooltip/accessible name. Both animations respect reduced-motion preferences. Header height is observed so the fixed header's placeholder and Sync dock offsets include any Excel-lock banner.
+The compact global navbar in `App.vue` is pinned by default. Its top-right icon toggles a fixed header across routes, preserving layout space and scroll position. Unpinning while scrolled animates it upward over 260 ms and hides it until the user returns to the top. At the top, unpinning simply restores normal document flow. Reloading restores the pinned default. Fixed corner icon buttons: top-right (below the pinned navbar) scrolls to the top when the page is scrolled (`Scroll to top`); bottom-right scrolls to the bottom when more content remains below (`Scroll to bottom`). Both animations respect reduced-motion preferences. Header height is observed so the fixed header's placeholder and Sync dock offsets include any Excel-lock banner.
 
 | Asset | Location | Consumer |
 |---|---|---|
@@ -334,7 +340,7 @@ Vite bundles the imported header logo and copies the public favicon files into t
 
 ### 12.3 Dashboard metrics cards
 
-`DashboardMetrics.vue` computes all 11 cards client-side from the managed sessions returned by `GET /api/sessions`, using their Excel row values and session `created_at`. Unmanaged folders are excluded. Dashboard Refresh reloads this data; there is no separate metrics endpoint or chart library (pies use SVG, bars use CSS).
+`DashboardMetrics.vue` computes all 11 cards client-side from the managed sessions returned by `GET /api/sessions`, using their Excel row values and session `created_at`. Unmanaged folders are excluded. Dashboard Refresh reloads this data; there is no separate metrics endpoint or chart library (pies use SVG, bars use CSS). Scrollable pie legends use `ScrollHintPane` + `.scroll-pane`: end padding keeps overlay/classic scrollbars off labels and counts; when content overflows, a bottom fade + chevron (and top fade + chevron when scrolled) signals that the list scrolls — chevrons jump to the top/bottom of the list. Fades stop short of the scrollbar strip so classic track arrows stay solid. Counts are `shrink-0`.
 
 On large screens the grid has three columns, ordered as follows:
 
@@ -342,21 +348,21 @@ On large screens the grid has three columns, ordered as follows:
 |---|---|---|
 | 1 | Total applications · Outcome · Work mode | Session count · pie · pie |
 | 2 | Location country · Location city · Role category | Three pies |
-| 3 | Subrole categories · Applied through · Employment type | Pie · horizontal bars · pie |
+| 3 | Subrole categories · Applied through · Employment type + Position level | Pie · horizontal bars · two pies stacked in one card |
 | 4 | Status | Two-column-wide card with three calculated statistics above status bars |
-| 5 | Created by month | Full-width horizontal bars |
+| 5 | Application submission count by … (week / month radios; week default) | Full-width: vertical bars (week), horizontal bars (month) |
 
-The grid reduces to two columns at the small breakpoint and one on narrower screens. Status spans two columns wherever available; Created by month spans all three only on large screens.
+The grid reduces to two columns at the small breakpoint and one on narrower screens. Status spans two columns wherever available; Application submission count by … spans all three only on large screens.
 
 **Counting and labels:**
 
 - Total applications counts managed sessions, including those without a matching Excel row. Ordinary missing/blank field values appear as `Not set`; Outcome follows section 12.1's shared color grouping.
-- Work mode, Role category, Applied through, Employment type, and Status group by their corresponding Excel field. Role category counts the single `Role_Category` value; Subrole categories uses `Subrole_Categories`.
+- Work mode, Role category, Applied through, Employment type, Position level, and Status group by their corresponding Excel field. Role category counts the single `Role_Category` value; Subrole categories uses `Subrole_Categories`. Employment type and Position level share one card (Employment type on top, Position level below).
 - Location country/city split free text on semicolons, pipes, slashes, and whitespace-separated `and`, `or`, or `&` (case-insensitive separators). Bare commas are preserved, so `Toronto, ON` remains one label. Subroles split on commas. Parts are trimmed and exact duplicates within each application are removed; label casing and aliases are not normalized.
 - Each distinct location/subrole contributes once per application. These pies therefore represent label occurrences, and their summed counts can exceed Total applications. Splitting is for metrics only; it does not rewrite Excel values.
-- Location country, Location city, Role category, and Subrole categories show the number of distinct labels identified, excluding `Not set`. Blank values still contribute to the pie's `Not set` slice.
-- Buckets sort by count descending, then label; Created by month sorts chronologically by `YYYY-MM`. Pie proportions use the sum of bucket counts. Bar widths are relative to the largest bucket in that card, not a percentage of all applications.
-- Created by month uses session `created_at`, with missing timestamps grouped as `Unknown`; it does not use Applied_Date. Empty datasets show `No applications yet.` and Total applications shows zero.
+- Location country and Location city show the number of distinct labels identified, excluding `Not set`. Role category and Subrole categories use “N categories defined” for the same distinct-label count (still excluding `Not set`). Blank values still contribute to the pie's `Not set` slice.
+- Buckets sort by count descending, then label; Application submission count by … sorts chronologically (`YYYY-MM` for month; month-week buckets for week). Pie proportions use the sum of bucket counts. Bar widths/heights are relative to the largest bucket in that card, not a percentage of all applications.
+- Application submission count by … uses session `created_at`, with missing timestamps grouped as `Unknown`; it does not use Applied_Date. A local radio pair switches the grain between **week** (default, leftmost, vertical bars; scrolls horizontally when many weeks) and **month** (horizontal bars). Week buckets are week-within-calendar-month (days 1–7 → W1, 8–14 → W2, …). Week x-axis labels sit below the bars as two horizontal lines (`26-Oct` over `(W1)`), same `text-xs` / slate styling as other metric labels. Hovering a week bar shows a UI tooltip with the period label, application count, day span in that week-of-month bucket, and average applications per day (`count / days`). The chart body keeps a min-height matching the week column layout so switching to month does not shrink the card. The choice is UI-only and is not persisted. Empty datasets show `No applications yet.` and Total applications shows zero.
 
 **Status statistics:** rows participate when `Applied_Date` is present and its first ten characters match `YYYY-MM-DD`, regardless of Application_Status or Outcome. In this card, “sent” means having that date; a defaulted date also qualifies.
 
@@ -380,7 +386,7 @@ If no dates qualify, the card shows an explanatory message in place of these sta
   "files": { "image_dpi": 150, "soffice_path": null },
   "backups_keep": 10,
   "options": {
-    "Application_Status": ["Not Applied", "Applied", "Recruiter-Screening", "Technical Interview", "Final Round"],
+    "Application_Status": ["Not Applied", "Applied", "AI Interview", "Video Upload Request", "Recruiter-Screening", "Technical Interview", "Final Round"],
     "Applied_Through": ["Org-Portal", "Indeed", "LinkedIn", "Email", "Workday", "Greenhouse", "AshbyHQ", "UltiPro", "Other"],
     "Found_From": ["HiringCafe", "LinkedIn", "Indeed", "GCJobs", "CRA", "Other"]
   }
@@ -399,6 +405,7 @@ If no dates qualify, the card shows an explanatory message in place of these sta
 | `POST /meta/options/sync` | push all mirrored HTP lists (editable + code-owned, including Outcome) into Excel table-body list DVs; 423 if locked |
 | `GET /tracker/status?force=` | lock state (`~$` watch + probe), dropdown DV compare vs HTP (`in_sync` / `mismatched` / `locked` / …), and stored `claude_credit_low` and `openai_credit_low` flags. `suggest_sync` indicates unlocked dropdown drift. |
 | `GET /sessions` / `GET /sessions/{folder}` | list / load (includes Excel read-back and unmanaged folders) |
+| `DELETE /sessions/{folder}` | Session **Delete…** asks for confirmation, then removes the managed application folder and its matching tracker row. Close Excel before deleting. |
 | `POST /extract` | posting -> Jev answers + derived + LLM values in one call (`use_jev` / `use_llm` toggles); also returns `duplicates: [{folder, reason}]` |
 | `POST /sessions` | create folder + session.json + Excel row (extraction + manual values + row overrides); 409 `DuplicateError` (with `duplicates`) unless `allow_duplicate: true` |
 | `POST /sessions/{folder}/duplicate` | clone into a new folder dated today (`{values}` overrides applied before naming); copies posting, Jev/LLM, notes, estimate flag, upload preferences; files/Q&A empty; always allows same posting hash |

@@ -4,7 +4,11 @@ import { RouterLink } from 'vue-router'
 import { api, type SessionListResponse } from '../api/client'
 import DashboardMetrics from '../components/DashboardMetrics.vue'
 import PageHeader from '../components/PageHeader.vue'
-import { rowColorStyle } from '../applicationColors'
+import {
+  blankStatusNonblankOutcome,
+  outcomeIllogicalNotApplied,
+  rowColorStyle,
+} from '../applicationColors'
 import { useAppStore } from '../stores/app'
 import { daysSince, errorText, fmtDate, outcomeLabel, postingUrlHref } from '../utils'
 
@@ -15,6 +19,57 @@ const sessions = computed(() => (data.value?.sessions ?? []).map((session) => ({
   ...session,
   postingHref: postingUrlHref(session.row?.Posting_URL),
 })))
+
+const filterStatus = ref('')
+const filterOutcome = ref('')
+const filterWorkMode = ref('')
+const filterRoleCategory = ref('')
+const filterOrganization = ref('')
+
+const statusOptions = computed(() => app.meta?.options.Application_Status ?? [])
+const outcomeOptions = computed(() => app.meta?.options.Outcome ?? [])
+const workModeOptions = computed(() => app.meta?.options.Work_Mode ?? [])
+const roleCategoryOptions = computed(() => app.meta?.options.Role_Category ?? [])
+
+const filtersActive = computed(() => Boolean(
+  filterStatus.value
+  || filterOutcome.value
+  || filterWorkMode.value
+  || filterRoleCategory.value
+  || filterOrganization.value.trim(),
+))
+
+const filteredSessions = computed(() => {
+  const orgQ = filterOrganization.value.trim().toLowerCase()
+  return sessions.value.filter((s) => {
+    const row = s.row
+    if (filterStatus.value) {
+      if (String(row?.Application_Status ?? '') !== filterStatus.value) return false
+    }
+    if (filterOutcome.value) {
+      if (outcomeLabel(row?.Outcome) !== filterOutcome.value) return false
+    }
+    if (filterWorkMode.value) {
+      if (String(row?.Work_Mode ?? '') !== filterWorkMode.value) return false
+    }
+    if (filterRoleCategory.value) {
+      if (String(row?.Role_Category ?? '') !== filterRoleCategory.value) return false
+    }
+    if (orgQ) {
+      const org = String(row?.Organization ?? '').toLowerCase()
+      if (!org.includes(orgQ)) return false
+    }
+    return true
+  })
+})
+
+function clearFilters() {
+  filterStatus.value = ''
+  filterOutcome.value = ''
+  filterWorkMode.value = ''
+  filterRoleCategory.value = ''
+  filterOrganization.value = ''
+}
 
 async function load() {
   loading.value = true
@@ -31,6 +86,8 @@ onMounted(load)
 const statusCls: Record<string, string> = {
   'Not Applied': 'bg-slate-100 text-slate-700',
   Applied: 'bg-blue-100 text-blue-800',
+  'AI Interview': 'bg-[#E8EEF6] text-[#52647A]',
+  'Video Upload Request': 'bg-[#E8EEF6] text-[#52647A]',
   'Recruiter-Screening': 'bg-indigo-100 text-indigo-800',
   'Technical Interview': 'bg-violet-100 text-violet-800',
   'Final Round': 'bg-fuchsia-100 text-fuchsia-800',
@@ -79,6 +136,78 @@ const outcomeCls: Record<string, string> = {
       </template>
     </PageHeader>
 
+    <div class="flex flex-wrap items-end gap-2" role="search" aria-label="Filter applications">
+      <span
+        class="toolbar-control inline-flex w-8 items-center justify-center text-slate-500"
+        title="Filter applications"
+        aria-hidden="true"
+      >
+        <svg
+          class="h-4 w-4"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+        </svg>
+      </span>
+      <label class="min-w-[9rem] flex-1 sm:flex-none">
+        <span class="label">Organization</span>
+        <input
+          v-model="filterOrganization"
+          type="search"
+          class="input toolbar-control"
+          placeholder="Contains…"
+          autocomplete="off"
+        >
+      </label>
+      <label class="min-w-[9rem] flex-1 sm:flex-none">
+        <span class="label">Status</span>
+        <select v-model="filterStatus" class="input toolbar-control">
+          <option value="">All</option>
+          <option v-for="opt in statusOptions" :key="opt" :value="opt">{{ opt }}</option>
+        </select>
+      </label>
+      <label class="min-w-[9rem] flex-1 sm:flex-none">
+        <span class="label">Outcome</span>
+        <select v-model="filterOutcome" class="input toolbar-control">
+          <option value="">All</option>
+          <option v-for="opt in outcomeOptions" :key="opt" :value="opt">{{ opt }}</option>
+        </select>
+      </label>
+      <label class="min-w-[9rem] flex-1 sm:flex-none">
+        <span class="label">Work mode</span>
+        <select v-model="filterWorkMode" class="input toolbar-control">
+          <option value="">All</option>
+          <option v-for="opt in workModeOptions" :key="opt" :value="opt">{{ opt }}</option>
+        </select>
+      </label>
+      <label class="min-w-[10rem] flex-1 sm:flex-none">
+        <span class="label">Role category</span>
+        <select v-model="filterRoleCategory" class="input toolbar-control">
+          <option value="">All</option>
+          <option v-for="opt in roleCategoryOptions" :key="opt" :value="opt">{{ opt }}</option>
+        </select>
+      </label>
+      <button
+        v-if="filtersActive"
+        type="button"
+        class="btn-secondary toolbar-control"
+        @click="clearFilters"
+      >
+        Clear
+      </button>
+      <p
+        v-if="filtersActive && data"
+        class="ml-auto self-center text-xs text-slate-500"
+      >
+        Showing {{ filteredSessions.length }} of {{ sessions.length }}
+      </p>
+    </div>
+
     <div v-if="data?.tracker_error" class="rounded-md bg-red-50 p-3 text-sm text-red-800">
       Tracker could not be read: {{ data.tracker_error }}
     </div>
@@ -97,10 +226,12 @@ const outcomeCls: Record<string, string> = {
           </tr>
         </thead>
         <tbody>
-          <tr v-if="!sessions.length">
-            <td colspan="7" class="px-3 py-6 text-center text-slate-500">{{ loading ? 'Loading…' : 'No applications yet.' }}</td>
+          <tr v-if="!filteredSessions.length">
+            <td colspan="7" class="px-3 py-6 text-center text-slate-500">
+              {{ loading ? 'Loading…' : (sessions.length && filtersActive ? 'No applications match these filters.' : 'No applications yet.') }}
+            </td>
           </tr>
-          <tr v-for="s in sessions" :key="s.folder" class="application-row border-t border-slate-200" :style="rowColorStyle(s.row)">
+          <tr v-for="s in filteredSessions" :key="s.folder" class="application-row border-t border-slate-200" :style="rowColorStyle(s.row)">
             <td class="px-3 py-2 font-medium">{{ s.row?.Organization ?? '—' }}</td>
             <td class="px-3 py-2">
               {{ s.row?.Position_Title ?? '—' }}
@@ -130,11 +261,89 @@ const outcomeCls: Record<string, string> = {
               </a>
             </td>
             <td class="px-3 py-2 text-center align-middle">
-              <span v-if="s.row?.Application_Status" class="chip justify-center text-center" :class="statusCls[String(s.row.Application_Status)] ?? 'bg-slate-100'">{{ s.row.Application_Status }}</span>
+              <span
+                v-if="s.row && (s.row.Application_Status || blankStatusNonblankOutcome(s.row))"
+                class="chip gap-1 justify-center text-center"
+                :class="s.row.Application_Status ? (statusCls[String(s.row.Application_Status)] ?? 'bg-slate-100') : 'bg-slate-100 text-slate-700'"
+                :title="blankStatusNonblankOutcome(s.row) ? 'Application_Status is blank while Outcome is set' : undefined"
+              >
+                <svg
+                  v-if="String(s.row.Application_Status ?? '') === 'Not Applied'"
+                  class="size-3.5 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+                  <path d="M12 9v4" />
+                  <path d="M12 17h.01" />
+                </svg>
+                <svg
+                  v-else-if="blankStatusNonblankOutcome(s.row)"
+                  class="size-3.5 shrink-0 text-yellow-500"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+                  <path d="M12 9v4" />
+                  <path d="M12 17h.01" />
+                </svg>
+                {{ s.row.Application_Status || '—' }}
+              </span>
               <span v-else-if="!s.row" class="chip justify-center text-center bg-amber-100 text-amber-800" title="No row in the tracker for this folder">no row</span>
             </td>
             <td class="px-3 py-2 text-center align-middle">
-              <span v-if="s.row?.Outcome" class="chip justify-center text-center" :class="outcomeCls[outcomeLabel(s.row.Outcome)] ?? 'bg-slate-100'">{{ outcomeLabel(s.row.Outcome) }}</span>
+              <span
+                v-if="s.row?.Outcome"
+                class="chip gap-1 justify-center text-center"
+                :class="outcomeCls[outcomeLabel(s.row.Outcome)] ?? 'bg-slate-100'"
+                :title="outcomeIllogicalNotApplied(s.row)
+                  ? 'Not Applied with this Outcome is unusual'
+                  : blankStatusNonblankOutcome(s.row)
+                    ? 'Outcome is set while Application_Status is blank'
+                    : undefined"
+              >
+                <svg
+                  v-if="outcomeIllogicalNotApplied(s.row) || blankStatusNonblankOutcome(s.row)"
+                  class="size-3.5 shrink-0 text-yellow-500"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+                  <path d="M12 9v4" />
+                  <path d="M12 17h.01" />
+                </svg>
+                {{ outcomeLabel(s.row.Outcome) }}
+                <svg
+                  v-if="outcomeIllogicalNotApplied(s.row)"
+                  class="size-3.5 shrink-0 text-yellow-500"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+                  <path d="M12 9v4" />
+                  <path d="M12 17h.01" />
+                </svg>
+              </span>
             </td>
             <td class="px-3 py-2 text-center align-middle tabular-nums">{{ fmtDate(s.row?.Applied_Date) }}</td>
             <td class="px-3 py-2 text-center align-middle tabular-nums">{{ daysSince(s.row?.Applied_Date) ?? '' }}</td>
@@ -145,10 +354,6 @@ const outcomeCls: Record<string, string> = {
           </tr>
         </tbody>
       </table>
-    </div>
-
-    <div v-if="data?.unmanaged.length" class="text-xs text-slate-500">
-      Folders without a session.json (unmanaged): <span class="font-mono">{{ data.unmanaged.join(', ') }}</span>
     </div>
 
     <DashboardMetrics v-if="data" :sessions="data.sessions" />

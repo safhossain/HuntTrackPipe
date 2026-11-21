@@ -17,7 +17,7 @@ alwaysApply: true
   - Settings: `PUT /api/settings {config}` deep-merges into the current config, validates with `Settings`, writes `CONFIG_PATH` (paths as posix), `settings.cache_clear()`, re-points logging + retargets lock watch; 400 with field names on validation error. `GET /settings` paths include `config_path`, `log_path`, `tracker_status`. `SettingsView.vue` at `/settings` (form, status, log tail).
   - Tests: `tests/` (pytest offline): `conftest.py` sets `HTP_CONFIG` before importing `backend`, synthetic tracker, fake Jev/Claude. Includes list-DV sync, option add, tracker lock/status. Run `python -m pytest`.
 - **After step 5 (agreed):**
-  - Dashboard bottom: `DashboardMetrics.vue`. Eleven client-side cards from `GET /api/sessions`: Total / Outcome / Work mode; Country / City / Role category; Subroles / Applied through / Employment type; Status (two columns, includes Applied_Date statistics); Created by month (full width on large screens). Locations/subroles split lists for counting; identified counts exclude `Not set`. No chart library. See DESIGN section 12.3 for counting rules and date calculations.
+  - Dashboard bottom: `DashboardMetrics.vue`. Eleven client-side cards from `GET /api/sessions`: Total / Outcome / Work mode; Country / City / Role category; Subroles / Applied through / Employment type + Position level (same card); Status (two columns, includes Applied_Date statistics); Application submission count by … (full width on large screens; week/month radios, default week). Locations/subroles split lists for counting; identified counts exclude `Not set`. No chart library. See DESIGN section 12.3 for counting rules and date calculations.
   - Upload mode default `separate_uploads` when Jev does not state one. Existing `not_stated` sessions left alone.
   - Posting boxes show `cleanPostingText` + Copy all; create/dupe/re-extract use raw paste.
   - Dashboard: no Deadline column; row colors as before; icon-only list Refresh (reload sessions only).
@@ -28,8 +28,12 @@ alwaysApply: true
 - Errors: TrackerLocked 423, DuplicateError 409, TrackerError/ValueError/ConversionError 400, FileNotFoundError 404, CandidateContextMissing 412, upload > 50 MB 413, Jev/LLM 502, FileExistsError 409.
 - `review.pending_write` is `{values, force_columns}`; set only on 423, flushed by `/row/retry`.
 
+## After sync placement (2026-11-12)
+- Dashboard table filter row (below Applications heading): funnel icon; Organization contains (case-insensitive); Status / Outcome / Work mode / Role category selects (All = no filter); Clear + showing N of M when active. Table only — metrics stay unfiltered.
+- Application_Status options: `AI Interview`, `Video Upload Request` (config + DEFAULT_OPTIONS; Excel DV synced). Row colors: AI Interview/Video Upload + Pending/blank/Early interest → yellow; Early interest + Applied/blank status → blue-grey. `Pending` is Outcome-only. Badge warnings (not row color): Not Applied on Status; Not Applied + Outcome not Pending/Withdrawn/blank → two yellow warnings on Outcome; blank Status + set Outcome → one yellow warning on each chip.
+
 ## Next (ideas, none agreed yet)
-- Dashboard filters/sorting; bulk status update; export of answers; Jev question tuning from real postings; CI for pytest + vue-tsc; pull Excel DV lists into config; Lists-sheet DV if inline 255-char limit is hit.
+- Dashboard sorting; bulk status update; export of answers; Jev question tuning from real postings; CI for pytest + vue-tsc; pull Excel DV lists into config; Lists-sheet DV if inline 255-char limit is hit.
 
 ## Tracker state
 Table `Applications` includes `Role_Category` + `Subrole_Categories` (was `Role_Categories`); `Confirmation_#` removed. Location columns are free text. List DVs are **table-body only** (not whole-column); HTP syncs editable + code-owned lists (`Work_Mode`, `Employment_Type`, `Outcome`, `Role_Category`, …) on write. User keeps the workbook closed while the engine writes.

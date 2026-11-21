@@ -1,7 +1,17 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { SessionSummary } from '../api/client'
 import { outcomeColorBuckets } from '../applicationColors'
+import ScrollHintPane from './ScrollHintPane.vue'
+
+interface WeekTip {
+  label: string
+  n: number
+  avgPerDay: number
+  days: number
+  x: number
+  y: number
+}
 
 const props = defineProps<{ sessions: SessionSummary[] }>()
 
@@ -10,13 +20,35 @@ const PALETTE = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6
 const STATUS_COLOR: Record<string, string> = {
   'Not Applied': '#94a3b8',
   Applied: '#3b82f6',
+  'AI Interview': '#E8EEF6',
+  'Video Upload Request': '#E8EEF6',
   'Recruiter-Screening': '#6366f1',
   'Technical Interview': '#8b5cf6',
   'Final Round': '#d946ef',
 }
 
-interface Bucket { key?: string; label: string; n: number; color: string }
+type CreatedGrain = 'month' | 'week'
+
+interface Bucket {
+  key?: string
+  label: string
+  n: number
+  color: string
+  /** Week chart only: top line under the bar (`26-Oct`). */
+  monthLabel?: string
+  /** Week chart only: bottom line under the bar (`(W1)`). */
+  weekLabel?: string
+  /** Week chart only: applications / days in that week-of-month bucket. */
+  avgPerDay?: number
+  /** Week chart only: calendar days in the bucket (1–7). */
+  days?: number
+}
 interface Slice extends Bucket { d: string; full: boolean }
+
+/** Local UI preference only; defaults to week. */
+const createdGrain = ref<CreatedGrain>('week')
+const weekTip = ref<WeekTip | null>(null)
+watch(createdGrain, () => { weekTip.value = null })
 
 function cell(s: SessionSummary, col: string): string {
   const v = s.row?.[col]
@@ -48,6 +80,69 @@ function appliedIso(s: SessionSummary): string | null {
   if (v === null || v === undefined || String(v).trim() === '') return null
   const iso = String(v).slice(0, 10)
   return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : null
+}
+
+const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
+
+/** Week-within-month: days 1–7 → W1, 8–14 → W2, … Display lines e.g. `26-Oct` + `(W1)`. */
+function monthWeekBucket(isoDate: string): { key: string; label: string; monthLabel: string; weekLabel: string } {
+  const [y, m, d] = isoDate.split('-').map(Number)
+  const week = Math.ceil(d! / 7)
+  const yy = String(y!).slice(-2)
+  const mon = MONTH_ABBR[m! - 1]!
+  const monthLabel = `${yy}-${mon}`
+  const weekLabel = `(W${week})`
+  return {
+    key: `${y}-${String(m!).padStart(2, '0')}-W${week}`,
+    label: `${monthLabel} ${weekLabel}`,
+    monthLabel,
+    weekLabel,
+  }
+}
+
+function createdPeriodBucket(
+  createdAt: string,
+  grain: CreatedGrain,
+): { key: string; label: string; monthLabel?: string; weekLabel?: string } {
+  const iso = (createdAt || '').slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return { key: 'Unknown', label: 'Unknown' }
+  if (grain === 'month') {
+    const key = iso.slice(0, 7)
+    return { key, label: key }
+  }
+  return monthWeekBucket(iso)
+}
+
+/** Days covered by week-of-month key `YYYY-MM-Wn` (W5 is shorter in short months). */
+function weekBucketDays(key: string): number | null {
+  const m = /^(\d{4})-(\d{2})-W(\d+)$/.exec(key)
+  if (!m) return null
+  const y = Number(m[1])
+  const month = Number(m[2])
+  const week = Number(m[3])
+  const dim = new Date(Date.UTC(y, month, 0)).getUTCDate()
+  const start = (week - 1) * 7 + 1
+  const end = Math.min(week * 7, dim)
+  return Math.max(1, end - start + 1)
+}
+
+function showWeekTip(ev: FocusEvent | MouseEvent, s: Bucket) {
+  if (s.avgPerDay === undefined || s.days === undefined) return
+  // Anchor to the colored bar fill (currentTarget), not the full h-36 track.
+  const el = ev.currentTarget as HTMLElement
+  const rect = el.getBoundingClientRect()
+  weekTip.value = {
+    label: s.label,
+    n: s.n,
+    avgPerDay: s.avgPerDay,
+    days: s.days,
+    x: rect.left + rect.width / 2,
+    y: rect.top,
+  }
+}
+
+function hideWeekTip() {
+  weekTip.value = null
 }
 
 function tally(pick: (s: SessionSummary) => string, colors?: Record<string, string>): Bucket[] {
@@ -103,6 +198,11 @@ function barWidth(items: Bucket[], n: number): string {
   return `${Math.round((n / max) * 100)}%`
 }
 
+function barHeight(items: Bucket[], n: number): string {
+  const max = Math.max(1, ...items.map((i) => i.n))
+  return `${Math.round((n / max) * 100)}%`
+}
+
 const total = computed(() => props.sessions.length)
 const byOutcome = computed(() => outcomeColorBuckets(props.sessions.map((s) => s.row)))
 const byStatus = computed(() => tally((s) => cell(s, 'Application_Status'), STATUS_COLOR))
@@ -112,16 +212,39 @@ const byCity = computed(() => tallyMulti((s) => splitLocations(cell(s, 'Location
 const byRoleCategory = computed(() => tally((s) => cell(s, 'Role_Category')))
 const bySubrole = computed(() => tallyMulti((s) => splitCategories(cell(s, 'Subrole_Categories'))))
 const byEmploymentType = computed(() => tally((s) => cell(s, 'Employment_Type')))
+const byPositionLevel = computed(() => tally((s) => cell(s, 'Position_Level')))
 const byChannel = computed(() => tally((s) => cell(s, 'Applied_Through')))
-const byMonth = computed(() => {
-  const map = new Map<string, number>()
+const byCreated = computed(() => {
+  const grain = createdGrain.value
+  const map = new Map<string, { label: string; n: number; monthLabel?: string; weekLabel?: string }>()
   for (const s of props.sessions) {
-    const key = (s.created_at || '').slice(0, 7) || 'Unknown'
-    map.set(key, (map.get(key) ?? 0) + 1)
+    const bucket = createdPeriodBucket(s.created_at || '', grain)
+    const cur = map.get(bucket.key)
+    if (cur) cur.n += 1
+    else {
+      map.set(bucket.key, {
+        label: bucket.label,
+        n: 1,
+        monthLabel: bucket.monthLabel,
+        weekLabel: bucket.weekLabel,
+      })
+    }
   }
   return [...map.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([label, n], i) => ({ label, n, color: PALETTE[i % PALETTE.length] }))
+    .map(([key, v], i) => {
+      const days = grain === 'week' ? weekBucketDays(key) : null
+      return {
+        key,
+        label: v.label,
+        n: v.n,
+        color: PALETTE[i % PALETTE.length],
+        monthLabel: v.monthLabel,
+        weekLabel: v.weekLabel,
+        days: days ?? undefined,
+        avgPerDay: days ? v.n / days : undefined,
+      }
+    })
 })
 
 /** Sent = has Applied_Date. Avg = sent / inclusive calendar span of first→last Applied_Date. */
@@ -171,6 +294,7 @@ const citySlices = computed(() => slices(byCity.value))
 const roleCategorySlices = computed(() => slices(byRoleCategory.value))
 const subroleSlices = computed(() => slices(bySubrole.value))
 const employmentSlices = computed(() => slices(byEmploymentType.value))
+const positionLevelSlices = computed(() => slices(byPositionLevel.value))
 const countryCount = computed(() => byCountry.value.filter((b) => b.label !== 'Not set').length)
 const cityCount = computed(() => byCity.value.filter((b) => b.label !== 'Not set').length)
 const roleCategoryCount = computed(() => byRoleCategory.value.filter((b) => b.label !== 'Not set').length)
@@ -181,7 +305,7 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
   <section class="space-y-3">
     <h2 class="text-lg font-semibold">Metrics</h2>
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <div class="card flex flex-col justify-center">
+      <div class="card flex flex-col items-center justify-center text-center">
         <p class="text-xs font-medium uppercase tracking-wide text-slate-500">Total applications</p>
         <p class="mt-1 text-4xl font-semibold tabular-nums text-indigo-700">{{ total }}</p>
         <p class="mt-1 text-xs text-slate-500">Managed sessions</p>
@@ -224,8 +348,8 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
           <ul class="min-w-0 space-y-1 text-xs">
             <li v-for="s in byWorkMode" :key="s.label" class="flex items-center gap-2">
               <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }" />
-              <span class="truncate">{{ s.label }}</span>
-              <span class="tabular-nums text-slate-500">{{ s.n }}</span>
+              <span class="min-w-0 flex-1 truncate" :title="s.label">{{ s.label }}</span>
+              <span class="shrink-0 tabular-nums text-slate-500">{{ s.n }}</span>
             </li>
           </ul>
         </div>
@@ -244,13 +368,15 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
               <path v-else :d="s.d" :fill="s.color" />
             </template>
           </svg>
-          <ul class="max-h-36 min-w-0 space-y-1 overflow-y-auto text-xs">
-            <li v-for="s in byCountry" :key="s.label" class="flex items-center gap-2">
-              <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }" />
-              <span class="truncate" :title="s.label">{{ s.label }}</span>
-              <span class="tabular-nums text-slate-500">{{ s.n }}</span>
-            </li>
-          </ul>
+          <ScrollHintPane>
+            <ul class="space-y-1 text-xs">
+              <li v-for="s in byCountry" :key="s.label" class="flex items-center gap-2">
+                <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }" />
+                <span class="min-w-0 flex-1 truncate" :title="s.label">{{ s.label }}</span>
+                <span class="shrink-0 tabular-nums text-slate-500">{{ s.n }}</span>
+              </li>
+            </ul>
+          </ScrollHintPane>
         </div>
       </div>
 
@@ -267,20 +393,22 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
               <path v-else :d="s.d" :fill="s.color" />
             </template>
           </svg>
-          <ul class="max-h-36 min-w-0 space-y-1 overflow-y-auto text-xs">
-            <li v-for="s in byCity" :key="s.label" class="flex items-center gap-2">
-              <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }" />
-              <span class="truncate" :title="s.label">{{ s.label }}</span>
-              <span class="tabular-nums text-slate-500">{{ s.n }}</span>
-            </li>
-          </ul>
+          <ScrollHintPane>
+            <ul class="space-y-1 text-xs">
+              <li v-for="s in byCity" :key="s.label" class="flex items-center gap-2">
+                <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }" />
+                <span class="min-w-0 flex-1 truncate" :title="s.label">{{ s.label }}</span>
+                <span class="shrink-0 tabular-nums text-slate-500">{{ s.n }}</span>
+              </li>
+            </ul>
+          </ScrollHintPane>
         </div>
       </div>
 
       <div class="card">
         <h3 class="mb-2 text-sm font-semibold">Role category</h3>
         <p class="mb-2 text-[11px] text-slate-400">
-          {{ roleCategoryCount }} categor{{ roleCategoryCount === 1 ? 'y' : 'ies' }} identified
+          {{ roleCategoryCount }} categor{{ roleCategoryCount === 1 ? 'y' : 'ies' }} defined
         </p>
         <p v-if="!byRoleCategory.length" class="text-sm text-slate-500">No applications yet.</p>
         <div v-else class="flex items-center gap-4">
@@ -290,20 +418,22 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
               <path v-else :d="s.d" :fill="s.color" />
             </template>
           </svg>
-          <ul class="max-h-36 min-w-0 space-y-1 overflow-y-auto text-xs">
-            <li v-for="s in byRoleCategory" :key="s.label" class="flex items-center gap-2">
-              <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }" />
-              <span class="truncate" :title="s.label">{{ s.label }}</span>
-              <span class="tabular-nums text-slate-500">{{ s.n }}</span>
-            </li>
-          </ul>
+          <ScrollHintPane>
+            <ul class="space-y-1 text-xs">
+              <li v-for="s in byRoleCategory" :key="s.label" class="flex items-center gap-2">
+                <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }" />
+                <span class="min-w-0 flex-1 truncate" :title="s.label">{{ s.label }}</span>
+                <span class="shrink-0 tabular-nums text-slate-500">{{ s.n }}</span>
+              </li>
+            </ul>
+          </ScrollHintPane>
         </div>
       </div>
 
       <div class="card">
         <h3 class="mb-2 text-sm font-semibold">Subrole categories</h3>
         <p class="mb-2 text-[11px] text-slate-400">
-          {{ subroleCount }} categor{{ subroleCount === 1 ? 'y' : 'ies' }} identified
+          {{ subroleCount }} categor{{ subroleCount === 1 ? 'y' : 'ies' }} defined
         </p>
         <p v-if="!bySubrole.length" class="text-sm text-slate-500">No applications yet.</p>
         <div v-else class="flex items-center gap-4">
@@ -313,13 +443,15 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
               <path v-else :d="s.d" :fill="s.color" />
             </template>
           </svg>
-          <ul class="max-h-36 min-w-0 space-y-1 overflow-y-auto text-xs">
-            <li v-for="s in bySubrole" :key="s.label" class="flex items-center gap-2">
-              <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }" />
-              <span class="truncate" :title="s.label">{{ s.label }}</span>
-              <span class="tabular-nums text-slate-500">{{ s.n }}</span>
-            </li>
-          </ul>
+          <ScrollHintPane>
+            <ul class="space-y-1 text-xs">
+              <li v-for="s in bySubrole" :key="s.label" class="flex items-center gap-2">
+                <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }" />
+                <span class="min-w-0 flex-1 truncate" :title="s.label">{{ s.label }}</span>
+                <span class="shrink-0 tabular-nums text-slate-500">{{ s.n }}</span>
+              </li>
+            </ul>
+          </ScrollHintPane>
         </div>
       </div>
 
@@ -338,22 +470,49 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
       </div>
 
       <div class="card">
-        <h3 class="mb-2 text-sm font-semibold">Employment type</h3>
-        <p v-if="!byEmploymentType.length" class="text-sm text-slate-500">No applications yet.</p>
-        <div v-else class="flex items-center gap-4">
-          <svg viewBox="0 0 100 100" class="h-28 w-28 shrink-0" role="img" aria-label="Employment type pie chart">
-            <template v-for="s in employmentSlices" :key="s.label">
-              <circle v-if="s.full" cx="50" cy="50" r="42" :fill="s.color" />
-              <path v-else :d="s.d" :fill="s.color" />
-            </template>
-          </svg>
-          <ul class="max-h-36 min-w-0 space-y-1 overflow-y-auto text-xs">
-            <li v-for="s in byEmploymentType" :key="s.label" class="flex items-center gap-2">
-              <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }" />
-              <span class="truncate" :title="s.label">{{ s.label }}</span>
-              <span class="tabular-nums text-slate-500">{{ s.n }}</span>
-            </li>
-          </ul>
+        <div class="space-y-4">
+          <div>
+            <h3 class="mb-2 text-sm font-semibold">Employment type</h3>
+            <p v-if="!byEmploymentType.length" class="text-sm text-slate-500">No applications yet.</p>
+            <div v-else class="flex items-center gap-3">
+              <svg viewBox="0 0 100 100" class="h-28 w-28 shrink-0" role="img" aria-label="Employment type pie chart">
+                <template v-for="s in employmentSlices" :key="s.label">
+                  <circle v-if="s.full" cx="50" cy="50" r="42" :fill="s.color" />
+                  <path v-else :d="s.d" :fill="s.color" />
+                </template>
+              </svg>
+              <ScrollHintPane>
+                <ul class="space-y-1 text-xs">
+                  <li v-for="s in byEmploymentType" :key="s.label" class="flex items-center gap-2">
+                    <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }" />
+                    <span class="min-w-0 flex-1 truncate" :title="s.label">{{ s.label }}</span>
+                    <span class="shrink-0 tabular-nums text-slate-500">{{ s.n }}</span>
+                  </li>
+                </ul>
+              </ScrollHintPane>
+            </div>
+          </div>
+          <div>
+            <h3 class="mb-2 text-sm font-semibold">Position level</h3>
+            <p v-if="!byPositionLevel.length" class="text-sm text-slate-500">No applications yet.</p>
+            <div v-else class="flex items-center gap-3">
+              <svg viewBox="0 0 100 100" class="h-28 w-28 shrink-0" role="img" aria-label="Position level pie chart">
+                <template v-for="s in positionLevelSlices" :key="s.label">
+                  <circle v-if="s.full" cx="50" cy="50" r="42" :fill="s.color" />
+                  <path v-else :d="s.d" :fill="s.color" />
+                </template>
+              </svg>
+              <ScrollHintPane>
+                <ul class="space-y-1 text-xs">
+                  <li v-for="s in byPositionLevel" :key="s.label" class="flex items-center gap-2">
+                    <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }" />
+                    <span class="min-w-0 flex-1 truncate" :title="s.label">{{ s.label }}</span>
+                    <span class="shrink-0 tabular-nums text-slate-500">{{ s.n }}</span>
+                  </li>
+                </ul>
+              </ScrollHintPane>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -395,18 +554,83 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
       </div>
 
       <div class="card lg:col-span-3">
-        <h3 class="mb-2 text-sm font-semibold">Created by month</h3>
-        <p v-if="!byMonth.length" class="text-sm text-slate-500">No applications yet.</p>
-        <ul v-else class="space-y-1.5">
-          <li v-for="s in byMonth" :key="s.label" class="flex items-center gap-2 text-xs">
-            <span class="w-24 shrink-0 truncate">{{ s.label }}</span>
-            <span class="h-3 flex-1 overflow-hidden rounded bg-slate-100">
-              <span class="block h-3 rounded" :style="{ width: barWidth(byMonth, s.n), background: s.color }" />
-            </span>
-            <span class="w-6 text-right tabular-nums text-slate-500">{{ s.n }}</span>
-          </li>
-        </ul>
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <h3 class="text-sm font-semibold">Application submission count by …</h3>
+          <div
+            class="flex items-center gap-3 text-xs text-slate-600"
+            role="radiogroup"
+            aria-label="Application submission count by"
+          >
+            <label class="inline-flex cursor-pointer items-center gap-1.5">
+              <input v-model="createdGrain" type="radio" value="week" class="accent-indigo-600" />
+              week
+            </label>
+            <label class="inline-flex cursor-pointer items-center gap-1.5">
+              <input v-model="createdGrain" type="radio" value="month" class="accent-indigo-600" />
+              month
+            </label>
+          </div>
+        </div>
+        <!-- Height locked to the week column chart (count + h-36 bars + two-line labels). -->
+        <div class="min-h-[14.5rem]">
+          <p v-if="!byCreated.length" class="text-sm text-slate-500">No applications yet.</p>
+          <ul v-else-if="createdGrain === 'month'" class="space-y-1.5">
+            <li v-for="s in byCreated" :key="s.label" class="flex items-center gap-2 text-xs">
+              <span class="w-28 shrink-0 truncate tabular-nums">{{ s.label }}</span>
+              <span class="h-3 flex-1 overflow-hidden rounded bg-slate-100">
+                <span class="block h-3 rounded" :style="{ width: barWidth(byCreated, s.n), background: s.color }" />
+              </span>
+              <span class="w-6 text-right tabular-nums text-slate-500">{{ s.n }}</span>
+            </li>
+          </ul>
+          <div v-else class="overflow-x-auto">
+            <ul class="flex items-end gap-4 px-1 py-1" role="list">
+              <li
+                v-for="s in byCreated"
+                :key="s.key ?? s.label"
+                class="flex w-16 shrink-0 flex-col items-center"
+              >
+                <span class="mb-1 text-xs tabular-nums text-slate-500">{{ s.n }}</span>
+                <span class="flex h-36 w-10 items-end justify-center border-b border-slate-200">
+                  <button
+                    type="button"
+                    class="block w-full cursor-default rounded-t focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-600"
+                    :style="{ height: barHeight(byCreated, s.n), background: s.color, minHeight: s.n ? '4px' : '0' }"
+                    :aria-label="`${s.label}: ${s.n} applications, ${s.avgPerDay?.toFixed(2) ?? '—'} per day`"
+                    @mouseenter="showWeekTip($event, s)"
+                    @mousemove="showWeekTip($event, s)"
+                    @mouseleave="hideWeekTip"
+                    @focus="showWeekTip($event, s)"
+                    @blur="hideWeekTip"
+                  />
+                </span>
+                <span class="mt-2 flex flex-col items-center text-center text-xs leading-snug text-slate-700">
+                  <span class="font-medium">{{ s.monthLabel }}</span>
+                  <span class="text-slate-500">{{ s.weekLabel }}</span>
+                </span>
+              </li>
+            </ul>
+          </div>
+        </div>
       </div>
     </div>
+
+    <Teleport to="body">
+      <div
+        v-if="weekTip"
+        class="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 shadow-lg"
+        :style="{ left: `${weekTip.x}px`, top: `${weekTip.y - 8}px` }"
+        role="tooltip"
+      >
+        <p class="font-medium text-slate-800">{{ weekTip.label }}</p>
+        <p class="mt-0.5 tabular-nums text-slate-600">
+          {{ weekTip.n }} application{{ weekTip.n === 1 ? '' : 's' }}
+          · {{ weekTip.days }} day{{ weekTip.days === 1 ? '' : 's' }}
+        </p>
+        <p class="mt-0.5 tabular-nums text-indigo-700">
+          {{ weekTip.avgPerDay.toFixed(2) }} / day
+        </p>
+      </div>
+    </Teleport>
   </section>
 </template>

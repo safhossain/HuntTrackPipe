@@ -234,7 +234,7 @@ const lineClass = (ln: string) => (/ ERROR +/.test(ln) ? 'text-red-700' : / WARN
           <button class="btn-secondary" :disabled="logsLoading" @click="loadLogs">{{ logsLoading ? 'Loading…' : 'Refresh' }}</button>
         </div>
       </div>
-      <pre v-if="logs.length" class="max-h-[32rem] overflow-auto rounded bg-slate-50 p-3 text-xs leading-5"><div v-for="(ln, i) in logs" :key="i" :class="lineClass(ln)">{{ ln }}</div></pre>
+      <pre v-if="logs.length" class="scroll-pane max-h-[32rem] rounded bg-slate-50 p-3 text-xs leading-5"><div v-for="(ln, i) in logs" :key="i" :class="lineClass(ln)">{{ ln }}</div></pre>
       <p v-else class="text-sm text-slate-500">No log entries yet.</p>
     </div>
   </div>

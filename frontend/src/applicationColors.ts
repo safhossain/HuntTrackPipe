@@ -30,7 +30,7 @@ const PALETTE = {
   withdrawn: palette(colors.slate[600], colors.slate[700], colors.slate[50], colors.indigo[100]),
   rejected: palette(colors.red[100], colors.red[200]),
   success: palette(colors.emerald[100], colors.emerald[200]),
-  notApplied: palette(colors.yellow[100], colors.yellow[200]),
+  yellow: palette(colors.yellow[100], colors.yellow[200]),
   screening: palette(colors.sky[100], colors.sky[200]),
   technical: palette(colors.orange[100], colors.orange[200]),
   final: palette(colors.violet[100], colors.violet[200]),
@@ -42,16 +42,51 @@ export function outcomeLabel(value: unknown): string {
   return label === 'Some interest' ? 'Early interest' : label
 }
 
+export function statusIsBlank(status: unknown): boolean {
+  return status == null || String(status) === ''
+}
+
+export function outcomeIsBlank(outcome: unknown): boolean {
+  return outcome == null || String(outcome) === ''
+}
+
+/**
+ * Not Applied + Outcome other than Pending / Withdrawn / blank → yellow warnings
+ * before and after the Outcome badge text (does not affect row color).
+ */
+export function outcomeIllogicalNotApplied(row: ColorRow): boolean {
+  if (String(row?.Application_Status ?? '') !== 'Not Applied') return false
+  if (outcomeIsBlank(row?.Outcome)) return false
+  const outcome = outcomeLabel(row?.Outcome)
+  return outcome !== 'Pending' && outcome !== 'Withdrawn'
+}
+
+/**
+ * Blank Application_Status + non-blank Outcome → one warning on each badge
+ * (does not affect row color).
+ */
+export function blankStatusNonblankOutcome(row: ColorRow): boolean {
+  return statusIsBlank(row?.Application_Status) && !outcomeIsBlank(row?.Outcome)
+}
+
 /** All row-color priority rules live here. Badges have their own independent styles. */
 export function resolveRowColors(row: ColorRow): Readonly<RowColors> {
   const outcome = outcomeLabel(row?.Outcome)
   const status = row?.Application_Status == null ? '' : String(row.Application_Status)
-  if (outcome === 'Early interest' && status === 'Applied') return PALETTE.earlyInterest
   if (outcome === 'Withdrawn') return PALETTE.withdrawn
   if (outcome === 'Rejected') return PALETTE.rejected
   if (outcome === 'Offer' || outcome === 'Accepted') return PALETTE.success
+  // Not Applied never sets row color (warning icon on the status badge only).
+  if (
+    (status === 'AI Interview' || status === 'Video Upload Request')
+    && (outcome === 'Pending' || outcome === '' || outcome === 'Early interest')
+  ) {
+    return PALETTE.yellow
+  }
+  if (outcome === 'Early interest' && (status === 'Applied' || status === '')) {
+    return PALETTE.earlyInterest
+  }
   if (outcome === 'Pending' || outcome === '' || outcome === 'Early interest') {
-    if (status === 'Not Applied') return PALETTE.notApplied
     if (status === 'Recruiter-Screening') return PALETTE.screening
     if (status === 'Technical Interview') return PALETTE.technical
     if (status === 'Final Round') return PALETTE.final

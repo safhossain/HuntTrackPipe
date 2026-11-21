@@ -186,7 +186,7 @@ const hintFor = (col: string) => {
         <h3 class="text-sm font-semibold">Posting text <span class="text-xs font-normal text-slate-500">trimmed; wrapped lines joined, paragraph breaks kept</span></h3>
         <button type="button" class="btn-secondary" @click="copyPosting">Copy all</button>
       </div>
-      <pre class="max-h-96 overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-3 text-xs">{{ cleanedPosting }}</pre>
+      <pre class="scroll-pane max-h-96 whitespace-pre-wrap rounded bg-slate-50 p-3 text-xs">{{ cleanedPosting }}</pre>
     </div>
   </div>
 </template>

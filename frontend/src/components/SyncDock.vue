@@ -228,7 +228,7 @@ function joinList(values: string[]) {
       class="overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out"
       :class="expanded ? 'max-h-[min(70vh,28rem)] opacity-100' : 'max-h-0 opacity-0'"
     >
-      <div class="max-h-[min(70vh,28rem)] w-[17.875rem] space-y-3 overflow-y-auto border-t border-slate-100 px-3 pb-3 pt-2 text-xs text-slate-700">
+      <div class="scroll-pane max-h-[min(70vh,28rem)] w-[17.875rem] space-y-3 border-t border-slate-100 px-3 pb-3 pt-2 text-xs text-slate-700">
         <p class="font-medium text-slate-800">{{ statusLine }}</p>
         <p class="text-[11px] leading-4 text-slate-500">
           Compares Application Status, Applied Through, Found From only. Sync writes HTP → Excel.

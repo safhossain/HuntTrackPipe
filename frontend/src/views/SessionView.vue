@@ -141,6 +141,25 @@ async function setCompensationEstimated(v: boolean) {
   }
 }
 
+const deleting = ref(false)
+
+async function deleteApplication() {
+  const folder = props.folder
+  if (deleting.value || folder !== detail.value?.session.folder) return
+  if (!window.confirm(`Delete “${folder}”?\n\nThis permanently removes the application folder, all files inside it, and its Excel tracker row.`)) return
+  deleting.value = true
+  try {
+    const { warning } = await api.deleteSession(folder)
+    if (notesTimer) clearTimeout(notesTimer)
+    app.toast(warning ?? 'Application deleted.', warning ? 'info' : 'success', warning ? 15000 : 4000)
+    if (props.folder === folder) await router.replace({ name: 'dashboard' })
+  } catch (e) {
+    app.toast(errorText(e), 'error', 10000)
+  } finally {
+    deleting.value = false
+  }
+}
+
 // ---- duplicate ----
 /** Fields shown in the Duplicate panel; Requisition_ID first so a new req lands in the folder name. */
 const DUPLICATE_FIELDS = [
@@ -319,7 +338,7 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
 </script>
 
 <template>
-  <div v-if="detail" class="space-y-4">
+  <div v-if="detail" class="space-y-4" :inert="deleting">
     <PageHeader>
       <template #default>
         <h1 class="font-mono text-lg font-semibold">{{ folder }}</h1>
@@ -329,6 +348,7 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
         </p>
       </template>
       <template #actions>
+        <button type="button" class="btn-secondary toolbar-control text-red-700" :disabled="loading || saving || duplicating || postingSaving || reextracting || deleting || app.trackerLocked || folder !== detail.session.folder" :title="app.trackerLocked ? 'Close Excel first' : undefined" @click="deleteApplication">{{ deleting ? 'Deleting…' : 'Delete…' }}</button>
         <button class="btn-secondary toolbar-control" :disabled="duplicating || app.trackerLocked" :title="app.trackerLocked ? 'Close Excel first' : undefined" @click="openDuplicate">Duplicate…</button>
         <button class="btn-secondary toolbar-control" @click="copyPath" title="Copy folder path">Copy path</button>
       </template>
@@ -438,7 +458,7 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
               <button type="button" class="btn-secondary" @click="offerReextract = false">Dismiss</button>
             </div>
           </div>
-          <pre v-if="showPosting" class="max-h-96 overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-3 text-xs">{{ cleanedPosting }}</pre>
+          <pre v-if="showPosting" class="scroll-pane max-h-96 whitespace-pre-wrap rounded bg-slate-50 p-3 text-xs">{{ cleanedPosting }}</pre>
         </template>
       </div>
     </section>
@@ -465,12 +485,12 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
       <JevPanel v-if="detail.session.jev" :jev="detail.session.jev" :derived="detail.session.jev.derived" :warnings="detail.session.jev.derived.warnings" />
       <div class="card space-y-2">
         <h3 class="font-semibold">LLM <span v-if="detail.session.llm" class="text-xs font-normal text-slate-500">{{ detail.session.llm.model }} · {{ pretty(detail.session.llm.usage) }}</span></h3>
-        <pre v-if="detail.session.llm" class="max-h-80 overflow-auto rounded bg-slate-50 p-3 text-xs">{{ pretty(detail.session.llm.output) }}</pre>
+        <pre v-if="detail.session.llm" class="scroll-pane max-h-80 rounded bg-slate-50 p-3 text-xs">{{ pretty(detail.session.llm.output) }}</pre>
         <p v-else class="text-sm text-slate-500">No LLM call recorded.</p>
       </div>
       <div class="card lg:col-span-2">
         <h3 class="mb-2 font-semibold">Raw Jev answers</h3>
-        <pre class="max-h-80 overflow-auto rounded bg-slate-50 p-3 text-xs">{{ pretty(detail.session.jev?.answers ?? null) }}</pre>
+        <pre class="scroll-pane max-h-80 rounded bg-slate-50 p-3 text-xs">{{ pretty(detail.session.jev?.answers ?? null) }}</pre>
       </div>
     </section>
   </div>

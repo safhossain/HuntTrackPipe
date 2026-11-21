@@ -98,7 +98,7 @@ The tracker must contain a table named `Applications` with these headers (order 
 ### Screens
 - **Header (all pages):** The HuntTrackPipe logo links to the dashboard, and an amber banner appears while the tracker is open in Excel. For Claude and OpenAI, black means the key is missing, grey means the configured provider is inactive, and red means the active provider reported exhausted credits. A successful call clears the saved warning and restores Claude orange or OpenAI green. Credit warnings survive restarts.
 - **Sync (all pages):** The sync dock sits at the far right of every page's heading/action row (beside New application on the Dashboard, after Copy path in a session, and opposite the title on New application, Convert, and Settings). It expands left/down, shifting actions left and content down without narrowing the page; it floats at the top right on scroll only when differences exist. It starts minimized and expands when differences are detected. Scrolling back returns the yellow panel to its page header; blue panels scroll away normally. Floating panels sit below the pinned navbar. It shows differences for the three editable lists (`Application_Status`, `Applied_Through`, `Found_From`); sync also refreshes code-owned lists such as Outcome. Blue = in sync, yellow = differs, grey = locked.
-- **Dashboard** (`/`): every managed session with its row read back from Excel (status, outcome, applied date, days since), unmanaged folders, metrics. Row colors and the Outcome pie chart share the same priority rules. Icon-only **Refresh** reloads the session list only (not dropdown sync).
+- **Dashboard** (`/`): every managed session with its row read back from Excel (status, outcome, applied date, days since), metrics. Row colors and the Outcome pie chart share the same priority rules. Icon-only **Refresh** reloads the session list only (not dropdown sync).
 - **New application** (`/new`): paste the posting, run Jev and the selected extraction provider (either can be toggled off), review Jev's answers and the extracted fields, fill the manual fields (Applied_Date, Posting_URL, status, outcome, Applied_Through, Found_From). Status / Applied Through / Found From dropdowns have **Add…** to grow the list in config + Excel. If the posting text or requisition ID matches an existing application a **Possible duplicate** banner links to it and Create asks for confirmation.
 - **Session** (`/sessions/{folder}`): Overview tab edits the tracker row (edited fields overwrite Excel, untouched fields never do); if Excel has the workbook open the write is kept as a pending write and a Retry button flushes it later. **Duplicate…** creates a new application dated today after you review identifying fields such as Requisition_ID. It copies posting/extraction records, notes, and the compensation estimate flag; files and Q&A start empty. Log shows raw Jev/LLM output of the latest run.
 - **Posting text** in Session Overview has an **Edit posting** button. **Save posting** stores nonblank text as entered in `session.json` and `posting.txt`, refreshes the duplicate hash, and clears any displayed re-extraction diff. Choose **Re-extract now** from the prompt to run Jev and the selected extraction provider on the saved text and review differences. Excel changes only when you select differences and choose **Apply**.
@@ -113,7 +113,7 @@ Logs go to `JobHunting/Applications/.htp_logs/htp.log` (rotating, 2 MB x 5): eve
 
 ### Dashboard colors and Outcome chart
 
-[`frontend/src/applicationColors.ts`](frontend/src/applicationColors.ts) is the shared source for row colors and priority rules. Withdrawn, Rejected, Offer, and Accepted override status. Early interest overrides only Applied; otherwise it follows status, as do Pending and blank outcomes. Unrecognized outcomes retain the default white background.
+[`frontend/src/applicationColors.ts`](frontend/src/applicationColors.ts) is the shared source for row colors and priority rules. Withdrawn, Rejected, Offer, and Accepted override status. AI Interview or Video Upload Request with Pending, blank, or Early interest is yellow; Early interest + Applied (or blank status) is blue-grey. Not Applied never sets the row color. Badge warnings (independent of row color): Not Applied on the Status chip; Not Applied with a non-Pending/non-Withdrawn/non-blank Outcome gets two yellow warnings on the Outcome chip; blank Status with a set Outcome gets one yellow warning on each chip. Otherwise Pending/blank/Early interest outcomes follow status. Unrecognized outcomes retain the default white background.
 
 The Outcome pie groups applications by **outcome and resolved row background**. If one outcome has several colors, its slices include status labels, such as `Early interest — Applied` and `Early interest — Technical Interview`. Every application is counted once; Offer and Accepted remain separate categories even though they share a color. Updating the shared resolver updates the table, pie, and legend together. Badges and other metrics keep their independent palettes.
 
@@ -121,7 +121,7 @@ See [the complete priority table and maintenance notes](docs/DESIGN.md#121-dashb
 
 ### Dashboard metrics cards
 
-The compact navbar starts pinned and stays fixed across pages. Use its top-right pin to toggle it. Unpinning while scrolled slides it upward until you return to the top. Reloading restores the pinned default. A bottom-left arrow appears when scrolled and smoothly returns to the top (hover: “Scroll to top”). Reduced-motion preferences disable these animations.
+The compact navbar starts pinned and stays fixed across pages. Use its top-right pin to toggle it. Unpinning while scrolled slides it upward until you return to the top. Reloading restores the pinned default. A top-right arrow (below the pinned navbar) appears when scrolled and smoothly returns to the top (hover: “Scroll to top”); a bottom-right arrow appears when there is more page below and scrolls to the bottom (hover: “Scroll to bottom”). Reduced-motion preferences disable these animations.
 
 The dashboard has 11 cards, computed from managed sessions and their Excel rows. On large screens:
 
@@ -129,15 +129,15 @@ The dashboard has 11 cards, computed from managed sessions and their Excel rows.
 |---|---|
 | 1 | Total applications · Outcome · Work mode |
 | 2 | Location country · Location city · Role category |
-| 3 | Subrole categories · Applied through · Employment type |
+| 3 | Subrole categories · Applied through · Employment type + Position level (two pies stacked, one card) |
 | 4 | Status (two columns wide) |
-| 5 | Created by month (full width) |
+| 5 | Application submission count by … (week / month radios; week default; full width) |
 
-Outcome, Work mode, both locations, Role category, Subrole categories, and Employment type use pies. Applied through, Status, and Created by month use horizontal bars. Location and role cards also show distinct-label counts, excluding `Not set`.
+Outcome, Work mode, both locations, Role category, Subrole categories, Employment type, and Position level use pies. Applied through, Status, and Application submission count by … (month) use horizontal bars; week mode uses vertical bars. Location and role cards also show distinct-label counts, excluding `Not set`.
 
 Location lists are split for counting (commas are preserved); subroles split on commas. Duplicate labels within an application count once, so a multi-location/subrole application can contribute to several slices. Excel values are unchanged. Other missing values appear as `Not set`.
 
-Status includes average applications per day, the busiest apply date and count, and the top three organizations. These statistics use rows with an Applied_Date, regardless of status. The average covers the inclusive first-to-last apply-date span, including days with zero applications. Created by month instead uses session creation timestamps. Refresh reloads the data for all cards.
+Status includes average applications per day, the busiest apply date and count, and the top three organizations. These statistics use rows with an Applied_Date, regardless of status. The average covers the inclusive first-to-last apply-date span, including days with zero applications. Application submission count by … instead uses session creation timestamps, with radio buttons to group by week-within-month (`26-Oct` / `(W1)`, …; default, leftmost) or calendar month (`YYYY-MM`). Refresh reloads the data for all cards.
 
 See [metrics calculations and counting rules](docs/DESIGN.md#123-dashboard-metrics-cards) for details.
 

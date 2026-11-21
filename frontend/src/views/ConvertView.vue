@@ -114,7 +114,7 @@ async function convertAllPdf() {
         <template v-else-if="files.length > 1">
           <span class="font-medium">{{ files.length }} files selected</span>
           <span class="mt-1 text-xs text-slate-500">{{ fmtBytes(totalBytes) }} · click or drop to replace</span>
-          <ul class="mt-3 max-h-28 w-full max-w-md space-y-0.5 overflow-y-auto text-left font-mono text-xs text-slate-600">
+          <ul class="scroll-pane mt-3 max-h-28 w-full max-w-md space-y-0.5 text-left font-mono text-xs text-slate-600">
             <li v-for="(f, i) in files" :key="i" class="truncate">{{ f.name }}</li>
           </ul>
         </template>

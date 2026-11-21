@@ -15,6 +15,7 @@ from backend.api.routers import extract as extract_router
 from backend.api.routers import qa as qa_router
 from backend.api.routers import sessions as sessions_router
 from backend.duplicates import posting_hash
+from backend.excel.tracker import Tracker
 from backend.llm.client import LLMResult
 from backend.main import app
 from backend.pipeline import Extraction
@@ -46,6 +47,54 @@ def fake_extract(values_override: dict | None = None):
 def _payload(client, text=POSTING, **manual) -> dict:
     ex = client.post("/api/extract", json={"posting_text": text}).json()
     return {"posting_text": text, "posting_url": "https://jobs.example/1", "extraction": ex, "manual": manual}
+
+
+def test_delete_application_removes_folder_and_excel_row(client, env, session):
+    from openpyxl import load_workbook
+
+    tracker = Tracker(env.tracker_abs)
+    tracker.write_row("another-folder", {"Organization": "Keep me"})
+    directory = env.applications_abs / session.folder
+    (directory / "attachment.txt").write_text("delete with application")
+    url = f"/api/sessions/{session.folder}"
+    assert client.delete(url).json() == {"warning": None}
+    assert not directory.exists()
+    assert client.get(url).status_code == 404
+    assert tracker.find_row(session.folder) is None
+    assert tracker.find_row("another-folder") == 2
+    wb = load_workbook(env.tracker_abs)
+    ws = wb.active
+    assert ws.tables["Applications"].ref.endswith("2")
+    assert next(c for c in ws[2] if c.value == "another-folder").hyperlink.target == "another-folder/"
+    wb.close()
+    assert client.delete(url).status_code == 404
+
+
+def test_delete_application_rollback_and_lock(client, env, session, monkeypatch):
+    tracker = Tracker(env.tracker_abs)
+    url = f"/api/sessions/{session.folder}"
+    tracker.owner_file.touch()
+    assert client.delete(url).status_code == 423
+    tracker.owner_file.unlink()
+
+    def fail_save(self, wb):
+        raise PermissionError("save failed")
+
+    monkeypatch.setattr(Tracker, "_save", fail_save)
+    assert client.delete(url).status_code == 409
+    assert client.get(url).json()["row"]["Folder"] == session.folder
+    assert not list(env.applications_abs.glob(".htp-delete-*"))
+
+
+def test_delete_managed_session_without_row_and_refuse_unmanaged(client, env, session):
+    tracker = Tracker(env.tracker_abs)
+    tracker.delete_row(session.folder)
+    assert tracker.read_all() == []
+    assert client.delete(f"/api/sessions/{session.folder}").status_code == 200
+    unmanaged = env.applications_abs / "unmanaged"
+    unmanaged.mkdir()
+    assert client.delete("/api/sessions/unmanaged").status_code == 404
+    assert unmanaged.is_dir()
 
 
 def _credit_after_restart(provider):

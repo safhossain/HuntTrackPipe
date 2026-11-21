@@ -12,9 +12,11 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
+from threading import RLock
 from typing import Any
 
 from openpyxl import load_workbook
@@ -43,6 +45,14 @@ _ROLE_LIST_COLUMN = "Role_Category"
 _ROLE_LIST_SHEET = "_HTP_Lists"
 _ROLE_LIST_NAME = "HTP_Role_Category_Options"
 log = logging.getLogger("htp.tracker")
+_WRITE_LOCK = RLock()
+
+
+@contextmanager
+def tracker_write():
+    """Serialize workbook read-modify-save operations across API worker threads."""
+    with _WRITE_LOCK:
+        yield
 
 
 def _dv_covers_column(dv: DataValidation, col_idx: int) -> bool:
@@ -349,6 +359,43 @@ class Tracker:
         if table.autoFilter is not None:
             table.autoFilter.ref = ref
 
+    @tracker_write()
+    def delete_row(self, folder: str) -> None:
+        self.check_writable()
+        wb, ws, table = self._open()
+        try:
+            row = self._find_row(ws, table, folder)
+            if row is None:
+                return
+            first, header, last, bottom = self._bounds(table)
+            headers = self._headers(ws, table)
+            if any(_norm(ws.cell(r, headers[FOLDER_COL]).value) == folder for r in range(row + 1, bottom + 1)):
+                raise TrackerError("Multiple tracker rows match this application folder. Resolve the duplicate in Excel first.")
+            # Shift only the table body. Other worksheet cells keep their positions.
+            if row < bottom:
+                region = f"{get_column_letter(first)}{row + 1}:{get_column_letter(last)}{bottom}"
+                ws.move_range(region, rows=-1, translate=True)
+                for cells in ws.iter_rows(min_row=row, max_row=bottom - 1, min_col=first, max_col=last):
+                    for cell in cells:
+                        if cell.hyperlink:
+                            cell.hyperlink.ref = cell.coordinate
+            for col in range(first, last + 1):
+                cell = ws.cell(bottom, col)
+                cell.hyperlink = None
+                cell.comment = None
+                cell.value = None
+            if bottom > header + 1:
+                self._extend_table(table, bottom - 1)
+            else:
+                # Excel tables retain one reusable, empty data row.
+                for name, formula in FORMULA_COLS.items():
+                    if name in headers:
+                        ws.cell(bottom, headers[name]).value = formula
+            self._save(wb)
+        finally:
+            wb.close()
+
+    @tracker_write()
     def ensure_columns(self, names: list[str]) -> list[str]:
         """Append any missing header names to the right edge of the Applications table.
 
@@ -376,6 +423,7 @@ class Tracker:
         log.info("added tracker columns: %s (table now %s)", missing, ref)
         return missing
 
+    @tracker_write()
     def sync_list_validations(self, options_by_header: dict[str, list[str]]) -> list[str]:
         """Rewrite table-body list data-validations for ``options_by_header`` (by header name).
 
@@ -396,6 +444,7 @@ class Tracker:
             log.info("synced list validations (table body rows %d-%d): %s", min_row + 1, max_row, touched)
         return touched
 
+    @tracker_write()
     def clear_column_body(self, column: str) -> int:
         """Set every table-body cell in ``column`` to empty. Returns cleared count."""
         if not column:
@@ -417,6 +466,7 @@ class Tracker:
         log.info("cleared column %s body cells: %d non-empty of %d rows", column, cleared, max_row - min_row)
         return cleared
 
+    @tracker_write()
     def delete_columns(self, names: list[str]) -> list[str]:
         """Delete named header columns from the Applications table (rightmost first).
 
@@ -468,6 +518,7 @@ class Tracker:
         log.info("deleted tracker columns: %s (table now %s)", present, ref)
         return present
 
+    @tracker_write()
     def write_row(
         self,
         folder: str,

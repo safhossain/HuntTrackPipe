@@ -357,6 +357,8 @@ export const api = {
     allow_duplicate?: boolean
     compensation_estimated?: boolean
   }) => request<{ session: Session; report: WriteReport }>('/sessions', { method: 'POST', body: JSON.stringify(body) }),
+  deleteSession: (folder: string) =>
+    request<{ warning: string | null }>(`/sessions/${encodeURIComponent(folder)}`, { method: 'DELETE' }),
   duplicateSession: (folder: string, values: Row = {}) =>
     request<{ session: Session; report: WriteReport }>(`/sessions/${encodeURIComponent(folder)}/duplicate`, {
       method: 'POST',

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
-import { RouterLink, RouterView } from 'vue-router'
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { useAppStore } from './stores/app'
 import ToastStack from './components/ToastStack.vue'
 
@@ -19,36 +19,60 @@ import openaiInactive from './img/chatgpt_grey.png'
 import openaiLowCredit from './img/chatgpt_red.png'
 
 const app = useAppStore()
+const route = useRoute()
 onMounted(() => app.bootstrap())
 
+const pageRoot = ref<HTMLElement | null>(null)
 const navbar = ref<HTMLElement | null>(null)
 const pinned = ref(true)
 const unpinning = ref(false)
 const hiddenUntilTop = ref(false)
 const navbarHeight = ref(0)
 const scrollY = ref(0)
+const nearBottom = ref(true)
 const floating = computed(() => pinned.value || unpinning.value)
-let resizeObserver: ResizeObserver | undefined
+const showScrollTop = computed(() => scrollY.value > 0)
+const showScrollBottom = computed(() => !nearBottom.value)
+let navbarObserver: ResizeObserver | undefined
+let pageObserver: ResizeObserver | undefined
 let exitAnimation: Animation | undefined
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const trackScroll = () => {
   scrollY.value = window.scrollY
+  const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+  nearBottom.value = maxScroll <= 0 || scrollY.value >= maxScroll - 2
   if (scrollY.value === 0) hiddenUntilTop.value = false
 }
 
 onMounted(() => {
   trackScroll()
   window.addEventListener('scroll', trackScroll, { passive: true })
-  resizeObserver = new ResizeObserver(() => {
+  window.addEventListener('resize', trackScroll, { passive: true })
+  navbarObserver = new ResizeObserver(() => {
     navbarHeight.value = navbar.value?.offsetHeight ?? 0
+    trackScroll()
   })
-  if (navbar.value) resizeObserver.observe(navbar.value)
+  if (navbar.value) navbarObserver.observe(navbar.value)
+  // Content loads after bootstrap/route changes; re-check when the page grows.
+  pageObserver = new ResizeObserver(() => trackScroll())
+  if (pageRoot.value) pageObserver.observe(pageRoot.value)
+  pageObserver.observe(document.body)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', trackScroll)
-  resizeObserver?.disconnect()
+  window.removeEventListener('resize', trackScroll)
+  navbarObserver?.disconnect()
+  pageObserver?.disconnect()
   exitAnimation?.cancel()
 })
+
+watch(
+  () => [route.fullPath, app.apiReady] as const,
+  async () => {
+    await nextTick()
+    trackScroll()
+  },
+)
 
 async function togglePin() {
   if (unpinning.value) return
@@ -74,6 +98,11 @@ async function togglePin() {
 
 function scrollToTop() {
   window.scrollTo({ top: 0, behavior: reducedMotion() ? 'instant' : 'smooth' })
+}
+
+function scrollToBottom() {
+  const top = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+  window.scrollTo({ top, behavior: reducedMotion() ? 'instant' : 'smooth' })
 }
 
 const trackerIcon = computed(() => (app.settings?.tracker_exists ? excelOk : excelBad))
@@ -116,7 +145,7 @@ const openaiStatus = computed(() => {
 </script>
 
 <template>
-  <div class="min-h-screen" :style="{ '--navbar-offset': floating ? `${navbarHeight}px` : '0px' }">
+  <div ref="pageRoot" class="min-h-screen" :style="{ '--navbar-offset': floating ? `${navbarHeight}px` : '0px' }">
     <div :style="floating ? { height: `${navbarHeight}px` } : undefined">
     <header ref="navbar" class="relative border-b border-slate-200 bg-white" :class="[floating ? 'navbar-floating shadow-sm' : undefined, hiddenUntilTop && !floating ? 'invisible' : undefined]">
       <div class="page-shell flex items-center gap-3 py-1.5 sm:gap-6">
@@ -176,9 +205,29 @@ const openaiStatus = computed(() => {
         <RouterView v-else />
     </main>
 
-    <button v-show="scrollY > 0" type="button" class="fixed bottom-4 left-4 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 shadow-md hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-600" title="Scroll to top" aria-label="Scroll to top" @click="scrollToTop">
+    <button
+      v-show="showScrollTop"
+      type="button"
+      class="fixed right-4 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 shadow-md hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-600"
+      style="top: calc(var(--navbar-offset, 0px) + 1rem)"
+      title="Scroll to top"
+      aria-label="Scroll to top"
+      @click="scrollToTop"
+    >
       <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="m6 10 6-6 6 6M12 4v16" />
+      </svg>
+    </button>
+    <button
+      v-show="showScrollBottom"
+      type="button"
+      class="fixed bottom-4 right-4 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-600 shadow-md hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-600"
+      title="Scroll to bottom"
+      aria-label="Scroll to bottom"
+      @click="scrollToBottom"
+    >
+      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m6 14 6 6 6-6M12 20V4" />
       </svg>
     </button>
     <ToastStack />

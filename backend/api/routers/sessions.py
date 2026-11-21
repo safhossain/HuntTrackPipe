@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import logging
+import shutil
 from datetime import date, datetime
 from typing import Any
+from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
 
 from ...columns import EXTRACTED_COLUMNS, list_validation_options
 from ...duplicates import posting_hash
-from ...excel.tracker import TrackerError, TrackerLocked
+from ...excel.tracker import TrackerError, TrackerLocked, tracker_write
 from ...pipeline import Extraction, create_application, duplicate_application, extract
 from ...sessions.models import Posting, utc_now
 from ..deps import coerce_row_values, get_settings, get_store, get_tracker, report_model
@@ -63,6 +65,7 @@ def list_sessions() -> SessionListResponse:
 
 
 @router.post("", response_model=CreateSessionResponse)
+@tracker_write()
 def create_session(req: CreateSessionRequest) -> CreateSessionResponse:
     text = req.posting_text.strip()
     if not text:
@@ -105,7 +108,39 @@ def get_session(folder: str) -> SessionDetail:
     return SessionDetail(session=session, row=row, row_error=err)
 
 
+@router.delete("/{folder}")
+@tracker_write()
+def delete_session(folder: str) -> dict[str, str | None]:
+    store = get_store()
+    path = store.folder_path(folder)
+    if (folder not in store.existing_folder_names()
+            or path.resolve() != store.root.resolve() / folder
+            or store.load(folder).folder != folder):
+        raise HTTPException(404, "No managed application with this folder name.")
+    tracker = get_tracker()
+    if tracker.path.resolve().is_relative_to(path.resolve()):
+        raise HTTPException(409, "The tracker is inside this application folder.")
+    tracker.check_writable()
+    staged = store.root / f".htp-delete-{uuid4().hex}"
+    try:
+        path.rename(staged)
+        try:
+            tracker.delete_row(folder)
+        except Exception:
+            staged.rename(path)
+            raise
+    except PermissionError as exc:
+        raise HTTPException(409, "Close Excel and any open application files, then retry.") from exc
+    try:
+        shutil.rmtree(staged)
+    except OSError:
+        log.exception("Could not finish removing %s for %s", staged, folder)
+        return {"warning": f"Application removed. Close any open files and remove the remaining folder: {staged}"}
+    return {"warning": None}
+
+
 @router.post("/{folder}/duplicate", response_model=CreateSessionResponse)
+@tracker_write()
 def duplicate_session(folder: str, req: DuplicateSessionRequest) -> CreateSessionResponse:
     """Clone this application into a new folder dated today.
 
@@ -148,6 +183,7 @@ def put_session_posting(folder: str, req: PostingText) -> Posting:
 
 
 @router.put("/{folder}/row", response_model=RowWriteResponse)
+@tracker_write()
 def write_row(folder: str, req: RowWriteRequest) -> RowWriteResponse:
     """Write edited cells. Columns in ``force_columns`` overwrite existing values;
     everything else is fill-only-empty."""
@@ -224,6 +260,7 @@ def reextract(folder: str, req: ReextractRequest) -> ReextractResponse:
 
 
 @router.post("/{folder}/row/retry", response_model=RowWriteResponse)
+@tracker_write()
 def retry_pending(folder: str) -> RowWriteResponse:
     store, session = _load_or_404(folder)
     pending = session.review.pending_write
