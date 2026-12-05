@@ -51,7 +51,10 @@ test('final outcomes continue to override every status, including light links on
   for (const status of statuses) {
     assert.equal(resolveRowColors(row('Withdrawn', status)).background, colors.slate[600])
     assert.equal(rowColorStyle(row('Withdrawn', status))['--application-row-link'], colors.indigo[100])
+    assert.deepEqual(resolveRowColors(row('Role Closed', status)), resolveRowColors(row('Withdrawn', status)))
     assert.equal(resolveRowColors(row('Rejected', status)).background, colors.red[100])
+    assert.equal(resolveRowColors(row('Ghosted', status)).background, colors.stone[300])
+    assert.equal(resolveRowColors(row('Ghosted', status)).hover, colors.stone[400])
     for (const outcome of ['Offer', 'Accepted']) {
       assert.equal(resolveRowColors(row(outcome, status)).background, colors.emerald[100])
     }
@@ -77,8 +80,17 @@ test('mixed outcomes split into the correct colors and keep all application coun
   ])
 })
 
+test('Rejected is plain for Applied and split by status for all other rejections', () => {
+  const rejected = ['Applied', 'Applied', 'AI Interview', 'AI Interview', 'Final Round', '']
+  const buckets = outcomeColorBuckets(rejected.map(status => row('Rejected', status)))
+  assert.deepEqual(Object.fromEntries(buckets.map(({ label, n }) => [label, n])), {
+    Rejected: 2, 'Rejected — AI Interview': 2, 'Rejected — Final Round': 1, 'Rejected — No status': 1,
+  })
+  assert.equal(outcomeColorBuckets([row('Rejected', 'Custom status')])[0].label, 'Rejected — Custom status')
+})
+
 test('row backgrounds and aggregated chart fills agree for every supported combination', () => {
-  const outcomes = ['Pending', '', 'Early interest', 'Some interest', 'Withdrawn', 'Rejected', 'Offer', 'Accepted', 'Custom outcome']
+  const outcomes = ['Pending', '', 'Early interest', 'Some interest', 'Ghosted', 'Withdrawn', 'Role Closed', 'Rejected', 'Offer', 'Accepted', 'Custom outcome']
   const rows = outcomes.flatMap((outcome) => statuses.map((status) => row(outcome, status)))
   rows.push(null, undefined, {})
   const rowCounts = new Map()
@@ -123,6 +135,7 @@ test('outcomeIllogicalNotApplied flags Not Applied with non-Pending non-Withdraw
   assert.equal(outcomeIllogicalNotApplied(row('Offer', 'Not Applied')), true)
   assert.equal(outcomeIllogicalNotApplied(row('Pending', 'Not Applied')), false)
   assert.equal(outcomeIllogicalNotApplied(row('Withdrawn', 'Not Applied')), false)
+  assert.equal(outcomeIllogicalNotApplied(row('Role Closed', 'Not Applied')), false)
   assert.equal(outcomeIllogicalNotApplied(row('', 'Not Applied')), false)
   assert.equal(outcomeIllogicalNotApplied(row('Early interest', 'Applied')), false)
 })

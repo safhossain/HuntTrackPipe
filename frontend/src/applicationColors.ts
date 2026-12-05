@@ -28,6 +28,7 @@ const PALETTE = {
   default: palette(colors.white, colors.slate[50]),
   earlyInterest: palette('#E8EEF6', '#D8E2EF', '#52647A'),
   withdrawn: palette(colors.slate[600], colors.slate[700], colors.slate[50], colors.indigo[100]),
+  ghosted: palette(colors.stone[300], colors.stone[400]),
   rejected: palette(colors.red[100], colors.red[200]),
   success: palette(colors.emerald[100], colors.emerald[200]),
   yellow: palette(colors.yellow[100], colors.yellow[200]),
@@ -51,14 +52,14 @@ export function outcomeIsBlank(outcome: unknown): boolean {
 }
 
 /**
- * Not Applied + Outcome other than Pending / Withdrawn / blank → yellow warnings
+ * Not Applied + Outcome other than Pending / Withdrawn / Role Closed / blank → yellow warnings
  * before and after the Outcome badge text (does not affect row color).
  */
 export function outcomeIllogicalNotApplied(row: ColorRow): boolean {
   if (String(row?.Application_Status ?? '') !== 'Not Applied') return false
   if (outcomeIsBlank(row?.Outcome)) return false
   const outcome = outcomeLabel(row?.Outcome)
-  return outcome !== 'Pending' && outcome !== 'Withdrawn'
+  return outcome !== 'Pending' && outcome !== 'Withdrawn' && outcome !== 'Role Closed'
 }
 
 /**
@@ -73,7 +74,9 @@ export function blankStatusNonblankOutcome(row: ColorRow): boolean {
 export function resolveRowColors(row: ColorRow): Readonly<RowColors> {
   const outcome = outcomeLabel(row?.Outcome)
   const status = row?.Application_Status == null ? '' : String(row.Application_Status)
-  if (outcome === 'Withdrawn') return PALETTE.withdrawn
+  // Role Closed shares the Withdrawn colors (the application ended without a decision on you).
+  if (outcome === 'Withdrawn' || outcome === 'Role Closed') return PALETTE.withdrawn
+  if (outcome === 'Ghosted') return PALETTE.ghosted
   if (outcome === 'Rejected') return PALETTE.rejected
   if (outcome === 'Offer' || outcome === 'Accepted') return PALETTE.success
   // Not Applied never sets row color (warning icon on the status badge only).
@@ -120,10 +123,11 @@ export function outcomeColorBuckets(rows: readonly ColorRow[]): OutcomeColorBuck
     const status = row?.Application_Status == null || row.Application_Status === ''
       ? 'No status' : String(row.Application_Status)
     const color = resolveRowColors(row).background
-    const key = JSON.stringify([outcome, color])
+    const key = JSON.stringify(outcome === 'Rejected' ? [outcome, color, status] : [outcome, color])
     let bucket = buckets.get(key)
     if (!bucket) {
-      bucket = { key, outcome, label: outcome, n: 0, color, statuses: new Set() }
+      const label = outcome === 'Rejected' && status !== 'Applied' ? `Rejected — ${status}` : outcome
+      bucket = { key, outcome, label, n: 0, color, statuses: new Set() }
       buckets.set(key, bucket)
     }
     bucket.n += 1
@@ -133,10 +137,10 @@ export function outcomeColorBuckets(rows: readonly ColorRow[]): OutcomeColorBuck
     colorsPerOutcome.set(outcome, outcomeColors)
   }
   return [...buckets.values()]
-    .map(({ key, outcome, n, color, statuses }) => ({
+    .map(({ key, outcome, label, n, color, statuses }) => ({
       key,
       label: colorsPerOutcome.get(outcome)!.size > 1
-        ? `${outcome} — ${[...statuses].sort().join(' / ')}` : outcome,
+        ? `${outcome} — ${[...statuses].sort().join(' / ')}` : label,
       n,
       color,
     }))

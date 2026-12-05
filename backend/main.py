@@ -1,18 +1,20 @@
 """FastAPI app.  Run:  uvicorn backend.main:app --reload --reload-dir backend --port 8010"""
 from __future__ import annotations
 
+import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+from datetime import date, datetime, time, timedelta
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from .api.routers import extract, files, qa, sessions, settings
+from .api.routers import extract, files, qa, questions, sessions, settings
 from .config import settings as get_settings
 from .duplicates import DuplicateError
 from .excel.dropdown_sync import compare_dropdowns, dropdown_cache
 from .excel.lock_watch import lock_watch
-from .excel.tracker import TrackerError, TrackerLocked
+from .excel.tracker import Tracker, TrackerError, TrackerLocked
 from .files.convert import ConversionError
 from .jev.client import JevError
 from .llm.client import LLMError
@@ -22,9 +24,29 @@ from .qa.answer import CandidateContextMissing
 log = logging.getLogger("htp.api")
 
 
+def _mark_ghosted() -> None:
+    cfg = get_settings()
+    try:
+        count = Tracker(cfg.tracker_abs, backups_keep=cfg.backups_keep).mark_ghosted_applications(date.today())
+        if count:
+            log.info("marked %d application(s) Ghosted", count)
+    except TrackerLocked:
+        pass  # The unlock callback retries with fresh workbook values.
+    except Exception:
+        log.exception("could not check for Ghosted applications")
+
+
+async def _check_at_midnight() -> None:
+    while True:
+        tomorrow = datetime.combine(date.today() + timedelta(days=1), time.min)
+        await asyncio.sleep(max(1, tomorrow.timestamp() - datetime.now().timestamp()))
+        await asyncio.to_thread(_mark_ghosted)
+
+
 def _on_tracker_unlocked() -> None:
     """sigOFF: safe to open the workbook — refresh dropdown drift once."""
     cfg = get_settings()
+    _mark_ghosted()
     dropdown_cache.clear()
     result = compare_dropdowns(cfg, locked=False, force=True)
     log.info("tracker unlocked; dropdown_sync=%s", result.status)
@@ -37,14 +59,19 @@ async def _lifespan(_: FastAPI):
     lock_watch.set_unlock_callback(_on_tracker_unlocked)
     snap = lock_watch.start(cfg.tracker_abs)
     if not snap.locked:
+        _mark_ghosted()
         compare_dropdowns(cfg, locked=False, force=True)
     log.info(
         "API started; applications_dir=%s tracker=%s log=%s locked=%s watching=%s",
         cfg.applications_abs, cfg.tracker_abs, path, snap.locked, snap.watching,
     )
+    daily_check = asyncio.create_task(_check_at_midnight())
     try:
         yield
     finally:
+        daily_check.cancel()
+        with suppress(asyncio.CancelledError):
+            await daily_check
         lock_watch.stop()
         log.info("API stopped")
 
@@ -56,6 +83,7 @@ app.include_router(extract.router, prefix=API)
 app.include_router(sessions.router, prefix=API)
 app.include_router(files.router, prefix=API)
 app.include_router(qa.router, prefix=API)
+app.include_router(questions.router, prefix=API)
 app.include_router(settings.router, prefix=API)
 
 

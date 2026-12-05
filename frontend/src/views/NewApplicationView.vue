@@ -87,7 +87,8 @@ async function create(allowDuplicate = false) {
     app.toast(`Created ${session.folder} (row ${report.row})`, 'success')
     const skipped = Object.keys(report.skipped)
     if (skipped.length) app.toast(`Not overwritten (cell already had a value): ${skipped.join(', ')}`, 'info', 8000)
-    router.push({ name: 'session', params: { folder: session.folder } })
+    // Replace /new so Back from the new application returns to where you started.
+    router.replace({ name: 'session', params: { folder: session.folder } })
   } catch (e) {
     if (e instanceof ApiError && e.isDuplicate) {
       // Server-side check caught something the extract step did not (e.g. a session created meanwhile).
@@ -112,7 +113,7 @@ const hintFor = (col: string) => {
 
 <template>
   <div class="space-y-4">
-    <PageHeader title="New application" />
+    <PageHeader title="New application" back />
 
     <div class="card space-y-3">
       <label class="block">

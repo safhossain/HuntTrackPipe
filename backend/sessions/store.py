@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import os
+from contextlib import contextmanager
 from pathlib import Path
 from threading import Lock
 
-from .models import Posting, Session
+from .models import Posting, Session, utc_now
 
 SESSION_FILE = "session.json"
 POSTING_FILE = "posting.txt"
@@ -86,6 +87,41 @@ class SessionStore:
     def load(self, folder: str) -> Session:
         path = self.folder_path(folder) / SESSION_FILE
         return Session.model_validate_json(path.read_text(encoding="utf-8"))
+
+    @contextmanager
+    def update_with_workbook(self, folder: str, destination: str, written: dict):
+        """Keep the folder and review aligned with the pending atomic workbook save."""
+        original = self.folder_path(folder)
+        target = self.folder_path(destination)
+        root = self.root.resolve()
+        for name, path in ((folder, original), (destination, target)):
+            if name.startswith(".") or path.name != name or path.resolve() != root / name or path.is_symlink():
+                raise ValueError("Expected a managed application folder directly inside the applications directory.")
+        with _WRITE_LOCK:
+            saved = (original / SESSION_FILE).read_bytes()
+            session = Session.model_validate_json(saved)
+            if session.folder != folder:
+                raise ValueError("Session folder name does not match its directory.")
+            renamed = folder != destination
+            if renamed:
+                if target.exists() and not original.samefile(target):
+                    raise FileExistsError(f"Application folder already exists: {destination}")
+                original.rename(target)
+            try:
+                session.folder = destination
+                session.review.values.update({k: v for k, v in written.items() if k != "Folder"})
+                session.review.pending_write = None
+                session.review.written_at = utc_now()
+                self._save_session(target / SESSION_FILE, session)
+                try:
+                    yield
+                except Exception:
+                    _replace_file(target / SESSION_FILE, saved)
+                    raise
+            except Exception:
+                if renamed:
+                    target.rename(original)
+                raise
 
     def list_sessions(self) -> list[Session]:
         out: list[Session] = []

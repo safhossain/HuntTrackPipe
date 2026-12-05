@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // One tracker column -> the right input (select for dropdown columns, date for Applied_Date, text otherwise).
-// Editable option columns (Application_Status, Applied_Through, Found_From) can grow via "Add…".
+// Editable option columns (Application_Status, Outcome, Applied_Through, Found_From) can grow via "Add…".
 // Compensation shows a compact "Estimated." toggle (session-only; not an Excel column).
 import { computed, ref } from 'vue'
 import { api, ApiError, type RowValue } from '../api/client'

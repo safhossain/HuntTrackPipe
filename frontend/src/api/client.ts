@@ -1,6 +1,7 @@
 // Typed fetch wrapper for the HuntTrackPipe API (proxied at /api).
 
 export class ApiError extends Error {
+  renameTo?: string
   status: number
   type?: string
   /** Filled for 409 DuplicateError responses. */
@@ -27,16 +28,20 @@ async function raw(path: string, init?: RequestInit, json = true): Promise<Respo
   if (!res.ok) {
     let detail = res.statusText
     let type: string | undefined
+    let renameTo: string | undefined
     let duplicates: DuplicateHit[] = []
     try {
       const body = await res.json()
       detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail ?? body)
       type = body.type
+      if (typeof body.detail?.rename_to === 'string') renameTo = body.detail.rename_to
       if (Array.isArray(body.duplicates)) duplicates = body.duplicates
     } catch {
       /* non-JSON error body */
     }
-    throw new ApiError(res.status, detail, type, duplicates)
+    const error = new ApiError(res.status, detail, type, duplicates)
+    error.renameTo = renameTo
+    throw error
   }
   return res
 }
@@ -280,6 +285,20 @@ export interface QA {
   last_answered_at: string | null
 }
 
+/** One row of the read-only cross-application Questions page. */
+export interface QuestionIndexItem {
+  folder: string
+  created_at: string
+  organization: string | null
+  title: string | null
+  question: Question
+}
+
+export interface QuestionIndexResponse {
+  items: QuestionIndexItem[]
+  tracker_error: string | null
+}
+
 export interface QAView {
   qa: QA
   candidate_context_exists: boolean
@@ -384,13 +403,13 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ use_jev, use_llm }),
     }),
-  writeRow: (folder: string, values: Row, force_columns: string[]) =>
-    request<{ report: WriteReport; row: Row | null }>(`/sessions/${encodeURIComponent(folder)}/row`, {
+  writeRow: (folder: string, values: Row, force_columns: string[], confirmed_folder?: string) =>
+    request<{ folder: string; report: WriteReport; row: Row | null }>(`/sessions/${encodeURIComponent(folder)}/row`, {
       method: 'PUT',
-      body: JSON.stringify({ values, force_columns }),
+      body: JSON.stringify({ values, force_columns, confirmed_folder }),
     }),
-  retryRow: (folder: string) =>
-    request<{ report: WriteReport; row: Row | null }>(`/sessions/${encodeURIComponent(folder)}/row/retry`, { method: 'POST' }),
+  retryRow: (folder: string, confirmedFolder?: string) =>
+    request<{ folder: string; report: WriteReport; row: Row | null }>(`/sessions/${encodeURIComponent(folder)}/row/retry${confirmedFolder ? '?confirmed_folder=' + encodeURIComponent(confirmedFolder) : ''}`, { method: 'POST' }),
 
   // ---- files ----
   files: (folder: string) => request<FilesView>(filesPath(folder)),
@@ -425,6 +444,7 @@ export const api = {
     `/api${filesPath(folder)}/download/${encodeURIComponent(name)}${inline ? '?inline=true' : ''}`,
 
   // ---- Q&A ----
+  questionIndex: () => request<QuestionIndexResponse>('/questions'),
   qa: (folder: string) => request<QAView>(qaPath(folder)),
   addQuestions: (folder: string, questions: { text: string; limit: Limit | null }[]) =>
     request<QAView>(`${qaPath(folder)}/questions`, { method: 'POST', body: JSON.stringify({ questions }) }),

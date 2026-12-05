@@ -117,7 +117,7 @@ const lineClass = (ln: string) => (/ ERROR +/.test(ln) ? 'text-red-700' : / WARN
 
 <template>
   <div class="space-y-4">
-    <PageHeader title="Settings" />
+    <PageHeader title="Settings" back />
 
     <div v-if="app.settings" class="card space-y-2 text-sm">
       <h3 class="font-semibold">Status</h3>

@@ -6,7 +6,6 @@ import { useAppStore } from '../stores/app'
 import { errorText } from '../utils'
 import excelOk from '../img/excel-icon-green.png'
 
-const EDITABLE = ['Application_Status', 'Applied_Through', 'Found_From'] as const
 const anchor = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 const controls = ref<HTMLElement | null>(null)
@@ -118,7 +117,7 @@ function diffColumn(c: DropdownColumnDiff): ColDiffView {
 const columnDiffs = computed(() => {
   const cols = app.trackerStatus?.dropdown_sync.columns ?? []
   return cols
-    .filter((c) => (EDITABLE as readonly string[]).includes(c.column) && c.changed)
+    .filter((c) => (app.meta?.editable_option_columns ?? []).includes(c.column) && c.changed)
     .map(diffColumn)
 })
 
@@ -257,7 +256,7 @@ function joinList(values: string[]) {
           </div>
         </template>
         <p v-else-if="syncTone === 'ok'" class="text-slate-500">
-          No differences for the three editable columns.
+          No differences for the editable dropdown columns.
         </p>
       </div>
     </div>

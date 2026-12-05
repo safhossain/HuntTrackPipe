@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -22,6 +22,27 @@ def _table_ref(path: Path) -> str:
 def test_headers_and_seed_row(tracker: Tracker):
     assert tracker.headers() == HEADERS
     assert tracker.read_all() == []  # seed row is empty -> not listed
+
+
+def test_ghosted_age_and_outcome(tracker: Tracker):
+    today = date.today()
+    for folder, status, outcome, applied in [
+        ("due", "Applied", "Pending", today - timedelta(days=21)),
+        ("tomorrow", "Applied", "Pending", today - timedelta(days=20)),
+        ("interview", "AI Interview", "Pending", today - timedelta(days=45)),
+        ("interest", "Applied", "Early interest", today - timedelta(days=45)),
+        ("missing", "Applied", "Pending", None),
+        ("invalid", "Applied", "Pending", "unknown"),
+    ]:
+        tracker.write_row(folder, {"Application_Status": status, "Outcome": outcome, "Applied_Date": applied})
+    assert tracker.read_row("due")["Outcome"] == "Ghosted"
+    assert tracker.read_row("tomorrow")["Outcome"] == "Pending"
+    assert tracker.mark_ghosted_applications(today + timedelta(days=1)) == 1
+    assert tracker.read_row("tomorrow")["Outcome"] == "Ghosted"
+    assert tracker.mark_ghosted_applications(today + timedelta(days=1)) == 0
+    assert tracker.read_row("interest")["Outcome"] == "Early interest"
+    for folder in ("interview", "missing", "invalid"):
+        assert tracker.read_row(folder)["Outcome"] == "Pending"
 
 
 def test_first_write_uses_seed_row_and_defaults(tracker: Tracker):

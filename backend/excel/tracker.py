@@ -12,7 +12,8 @@ from __future__ import annotations
 import logging
 import os
 import shutil
-from contextlib import contextmanager
+from collections.abc import Callable
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -195,6 +196,24 @@ def owner_file_for(tracker_path: Path) -> Path:
     return p.with_name(f"~${p.name}")
 
 
+def _mark_ghosted(ws: Worksheet, headers: dict[str, int], row: int, today: date) -> bool:
+    if not {"Application_Status", "Outcome", "Applied_Date"} <= headers.keys():
+        return False
+    outcome = ws.cell(row, headers["Outcome"])
+    if _norm(ws.cell(row, headers["Application_Status"]).value) != "Applied" or _norm(outcome.value) != "Pending":
+        return False
+    applied = _norm(ws.cell(row, headers["Applied_Date"]).value)
+    if isinstance(applied, str):
+        try:
+            applied = date.fromisoformat(applied)
+        except ValueError:
+            return False
+    if not isinstance(applied, date) or (today - applied).days < 21:
+        return False
+    outcome.value = "Ghosted"
+    return True
+
+
 def parse_list_formula(formula1: str | None) -> list[str] | None:
     """Parse an inline Excel list ``formula1`` (``\"a,b,c\"``) into values.
 
@@ -344,6 +363,21 @@ class Tracker:
         return rows
 
     # --------------------------------------------------------------- write
+    @tracker_write()
+    def mark_ghosted_applications(self, today: date) -> int:
+        self.check_writable()
+        wb, ws, table = self._open()
+        try:
+            headers = self._headers(ws, table)
+            _, header, _, bottom = self._bounds(table)
+            changed = sum(_mark_ghosted(ws, headers, row, today) for row in range(header + 1, bottom + 1))
+            if changed:
+                self.check_writable()
+                self._save(wb)
+            return changed
+        finally:
+            wb.close()
+
     def _first_empty_row(self, ws: Worksheet, table: Table, headers: dict[str, int]) -> int | None:
         _, min_row, _, max_row = self._bounds(table)
         data_cols = [c for name, c in headers.items() if name not in FORMULA_COLS]
@@ -527,6 +561,8 @@ class Tracker:
         fill_only_empty: bool = True,
         force_columns: set[str] | frozenset[str] = frozenset(),
         list_options: dict[str, list[str]] | None = None,
+        new_folder: str | None = None,
+        session_update: Callable[[WriteReport], AbstractContextManager] | None = None,
     ) -> WriteReport:
         """Write ``values`` ({column: value}) to the row for ``folder``.
 
@@ -544,6 +580,12 @@ class Tracker:
             raise TrackerError(f"Unknown tracker column(s): {unknown}. Headers: {list(headers)}")
 
         row = self._find_row(ws, table, folder)
+        if new_folder:
+            _, header, _, bottom = self._bounds(table)
+            for index in range(header + 1, bottom + 1):
+                name = str(ws.cell(index, headers[FOLDER_COL]).value or "")
+                if index != row and name.casefold() in (folder.casefold(), new_folder.casefold()):
+                    raise TrackerError("Another tracker row uses this folder name. Resolve the conflict before renaming.")
         created = row is None
         if created:
             row = self._first_empty_row(ws, table, headers)
@@ -554,29 +596,35 @@ class Tracker:
 
         report = WriteReport(row=row, created=created)
         payload = dict(values)
-        payload[FOLDER_COL] = folder
+        payload[FOLDER_COL] = new_folder or folder
         if created:
             for col, default in NEW_ROW_DEFAULTS.items():
                 payload.setdefault(col, default)
 
         for column, value in payload.items():
-            if value is None:
+            if value is None and (column not in force_columns or column in FORMULA_COLS):
                 continue
             cell = ws.cell(row, headers[column])
             existing = cell.value
-            if not _is_empty(existing) and fill_only_empty and column not in force_columns:
+            if not _is_empty(existing) and fill_only_empty and column not in force_columns and not (column == FOLDER_COL and new_folder):
                 if _norm(existing) != _norm(value):
                     report.skipped[column] = (_norm(existing), value)
                 continue
             if column == FOLDER_COL:
-                cell.value = folder
-                cell.hyperlink = f"{folder}/"
+                cell.value = value
+                cell.hyperlink = f"{value}/"
+            elif value is None:
+                cell.hyperlink = None
+                cell.value = None
             elif column in DATE_COLS and isinstance(value, (date, datetime)):
                 cell.value = value if isinstance(value, datetime) else datetime(value.year, value.month, value.day)
                 cell.number_format = DATE_FORMAT
             else:
                 cell.value = value
             report.written[column] = value
+
+        if _mark_ghosted(ws, headers, row, date.today()):
+            report.written["Outcome"] = "Ghosted"
 
         for column, formula in FORMULA_COLS.items():
             if column in headers and _is_empty(ws.cell(row, headers[column]).value):
@@ -588,7 +636,8 @@ class Tracker:
                 ws, headers, list_options, body_first_row=min_row + 1, body_last_row=max_row,
             )
 
-        self._save(wb)
+        with session_update(report) if session_update else nullcontext():
+            self._save(wb)
         log.info(
             "row %d %s folder=%s written=%s skipped=%s forced=%s",
             row, "created" if created else "updated", folder, sorted(report.written), sorted(report.skipped), sorted(force_columns),

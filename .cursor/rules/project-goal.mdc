@@ -5,14 +5,14 @@ alwaysApply: true
 
 # HuntTrackPipe - Project Goal
 
-Local, single-user job-application pipeline. Pasted posting -> Jev (TypeSafe) typed questions -> dynamic JSON schema -> Claude Haiku 5.5 extraction -> per-application folder + one row in `JobHunting/Applications/job_application_tracker.xlsx`; plus file conversion/combining, application Q&A, re-extract diff, duplicate detection, Settings page. Full spec: `docs/DESIGN.md` (keep it in sync when decisions change).
+Local, single-user job-application pipeline. Pasted posting -> Jev (TypeSafe) typed questions -> dynamic JSON schema -> LLM extraction (Anthropic Claude or OpenAI, selected by `llm.extract_provider`; the same provider answers Q&A) -> per-application folder + one row in `JobHunting/Applications/job_application_tracker.xlsx`; plus file conversion/combining, application Q&A, re-extract diff, duplicate detection, Settings page. Full spec: `docs/DESIGN.md` (keep it in sync when decisions change).
 
 ## Key decisions (agreed with user, do not change without asking)
-- **Excel is the only source of truth for tracker row values.** No database. Non-tracker state lives in `<application folder>/session.json`. **Dropdown vocabulary** for `Application_Status` / `Applied_Through` / `Found_From` is owned by HTP (`htp.config.json` `options`, else `columns.DEFAULT_OPTIONS`) and mirrored into Excel list validations (Add…, Sync dock, reinforce on write).
+- **Excel is the only source of truth for tracker row values.** No database. Non-tracker state lives in `<application folder>/session.json`. **Dropdown vocabulary** for `Application_Status` / `Outcome` / `Applied_Through` / `Found_From` is owned by HTP (`htp.config.json` `options`, else `columns.DEFAULT_OPTIONS`) and mirrored into Excel list validations (Add…, Sync dock, reinforce on write).
 - **Decoupled from Resumate** (`../resumate`): share files, never import its code. Same stack on purpose (FastAPI + Vue 3).
 - **Jev = pre-LLM filter.** Nouls gate which fields go into the LLM schema (include at >= 0.35). Work_Mode / Employment_Type choices are written directly at confidence >= 0.7, otherwise added to the schema as enums. `Role_Category` (second Jev call after subroles) always writes a value: keep the choice even below 0.7; fallback `Other tech`. Upload mode + required-doc nouls are hints for the Files tab.
-- **Manual columns, never sent to Jev or the LLM:** Applied_Date, Posting_URL, Application_Status, Outcome, Applied_Through, Found_From. Days_Since_Applied is a formula; Folder is written by the engine. Jev selects `Role_Category` after subroles from 18 fixed choices, including Applied AI and Game Engines. The LLM extracts free-text `Subrole_Categories`. New-application UI defaults `Applied_Date` to today.
-- **Folder name** `{Requisition_ID}_{Organization}_{Position_Title}_{Date_Created}` (creation date, never renamed). `null` for missing parts; `_{unix_ts}` only when the first three are all null; `_2`, `_3` on collision.
+- **Manual columns, never sent to Jev or the LLM:** Applied_Date, Posting_URL, Application_Status, Outcome, Applied_Through, Found_From. Days_Since_Applied is a formula; Folder is written by the engine. The engine only changes Outcome from Pending to Ghosted on Applied rows 21+ days after Applied_Date. Jev selects `Role_Category` after subroles from 18 fixed choices, including Applied AI and Game Engines. The LLM extracts free-text `Subrole_Categories`. New-application UI defaults `Applied_Date` to today.
+- **Folder name** `{Requisition_ID}_{Organization}_{Position_Title}_{Date_Created}` (creation date). `null` for missing parts; `_{unix_ts}` only when the first three are all null; `_2`, `_3` on collision. Editing/clearing Requisition_ID renames only the ID prefix after a 409 `rename_to` + `confirmed_folder` confirmation (date and suffix kept; folder move, Excel Folder link and session.json roll back together on failure).
 - **File names:** inputs `{count}_<name>.<ext>`; separate finals `{Candidate_Name}_{DocType}_{X}.<ext>`; combined `{Candidate_Name}_{X}.pdf` (combined output is PDF only).
 - **Q&A context** is one user-written `JobHunting/candidate_context.txt`, read fresh every call.
 - **Ports:** API 8010, UI 5180 (Resumate uses 8000 / 5173; both must run side by side).
@@ -33,7 +33,7 @@ backend/
   duplicates.py    posting_hash(), find_duplicates(), DuplicateError (409)
   logs.py          setup_logging() -> console + Applications/.htp_logs/htp.log; tail()
   main.py          FastAPI app (:8010), lifespan starts logging + lock watch, exception -> HTTP status mapping
-  api/             models.py, deps.py, routers/ (extract, sessions [+reextract], files, qa, settings [+PUT, /logs, /meta/options, /tracker/status])
+  api/             models.py, deps.py, routers/ (extract, sessions [+reextract], files, qa, questions (read-only index), settings [+PUT, /logs, /meta/options, /tracker/status])
   jev/             questions.py (question set + Excel mappings), client.py, derive.py
   llm/             schema_builder.py, prompts.py, client.py, postprocess.py
   excel/           tracker.py (writer + list DV), lock_watch.py (~$ watcher), dropdown_sync.py, status.py

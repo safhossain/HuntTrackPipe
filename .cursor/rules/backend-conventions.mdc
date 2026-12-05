@@ -1,5 +1,5 @@
 ---
-description: Backend Python conventions and provider constraints (Jev, Claude Haiku 5.5, openpyxl)
+description: Backend Python conventions and provider constraints (Jev, Claude Haiku 5.5, OpenAI, openpyxl)
 globs: backend/**/*.py
 alwaysApply: false
 ---
@@ -25,6 +25,7 @@ alwaysApply: false
 - Structured outputs reject `maxItems` (only `minItems` 0/1). Put caps in the description and enforce in code (see `MAX_ROLE_CATEGORIES`).
 - Every schema property is required + nullable; `additionalProperties: false`. Fields are ordered like Excel columns.
 - Pricing jumps 5x above 100k input tokens; `token_warn` (80k) guards it.
+- `llm.extract_provider` (`anthropic` | `openai`) picks the client via `selected_client(cfg)` in `llm/client.py`. `OpenAIClient` uses the Responses API with strict `text.format` JSON Schema and `reasoning.effort`; models/effort under the `openai` config block. Both share the same schemas.
 
 ## Excel (`backend/excel/`)
 - Locate columns by header name in table `Applications`, never by letter.

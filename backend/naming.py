@@ -72,6 +72,15 @@ def resolve_collision(name: str, existing: Iterable[str]) -> str:
     return f"{name}_{n}"
 
 
+def folder_with_requisition(folder: str, requisition_id: str | None, previous_ids: Iterable[str | None]) -> str:
+    """Replace only the existing ID component, preserving dates and collision suffixes."""
+    prefixes = {NULL, *(_or_null(value) for value in previous_ids)}
+    for prefix in sorted(prefixes, key=len, reverse=True):
+        if folder.startswith(prefix + "_"):
+            return _or_null(requisition_id) + folder[len(prefix):]
+    raise ValueError("Cannot identify the existing requisition ID in this folder name.")
+
+
 def folder_name(
     requisition_id: str | None,
     organization: str | None,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
-import { api, type DiffEntry, type FilesView, type QAView, type ReextractResponse, type Row, type RowValue, type SessionDetail } from '../api/client'
+import { useRoute, useRouter } from 'vue-router'
+import { api, ApiError, type DiffEntry, type FilesView, type QAView, type ReextractResponse, type Row, type RowValue, type SessionDetail } from '../api/client'
 import FieldInput from '../components/FieldInput.vue'
 import FilesPanel from '../components/FilesPanel.vue'
 import JevPanel from '../components/JevPanel.vue'
@@ -13,11 +13,15 @@ import { cleanPostingText, errorText, fmtDate, todayIso } from '../utils'
 const props = defineProps<{ folder: string }>()
 const app = useAppStore()
 const router = useRouter()
+const route = useRoute()
 
 const detail = ref<SessionDetail | null>(null)
 const loading = ref(false)
 const saving = ref(false)
-const tab = ref<'overview' | 'files' | 'questions' | 'notes' | 'log'>('overview')
+type SessionTab = 'overview' | 'files' | 'questions' | 'notes' | 'log'
+const TABS: readonly SessionTab[] = ['overview', 'files', 'questions', 'notes', 'log']
+// ?tab=questions (links from the Questions page) opens that tab directly.
+const tab = ref<SessionTab>(TABS.find((t) => t === route.query.tab) ?? 'overview')
 const showPosting = ref(false)
 const cleanedPosting = computed(() => cleanPostingText(detail.value?.session.posting.text ?? ''))
 const postingDraft = ref<string | null>(null)
@@ -90,15 +94,35 @@ watch(() => props.folder, () => {
   void load()
 })
 
+async function saveWithRenameConfirmation(values?: Row) {
+  const folder = props.folder
+  const submit = (confirmed?: string) => values
+    ? api.writeRow(folder, values, Object.keys(values), confirmed)
+    : api.retryRow(folder, confirmed)
+  let result
+  try {
+    result = await submit()
+  } catch (e) {
+    if (!(e instanceof ApiError) || !e.renameTo) throw e
+    if (props.folder !== folder || !window.confirm(`Rename this application and save your changes?\n\nFrom: ${folder}\nTo: ${e.renameTo}\n\nHTP will move the folder and update its Excel link.`)) return
+    result = await submit(e.renameTo)
+  }
+  if (props.folder !== folder) return
+  if (result.folder !== folder) await router.replace({ name: 'session', params: { folder: result.folder } })
+  return result
+}
+
 async function save() {
   if (!dirty.value.length) return
   saving.value = true
   try {
     const values: Row = {}
     for (const c of dirty.value) values[c] = form[c] ?? null
-    const { report, row } = await api.writeRow(props.folder, values, dirty.value)
+    const result = await saveWithRenameConfirmation(values)
+    if (!result) return
+    const { report, row } = result
     app.toast(`Saved ${Object.keys(report.written).length} cell(s) to row ${report.row}`, 'success')
-    if (detail.value) hydrate({ ...detail.value, row, session: { ...detail.value.session, review: { ...detail.value.session.review, pending_write: null } } })
+    if (detail.value?.session.folder === result.folder) hydrate({ ...detail.value, row, session: { ...detail.value.session, review: { ...detail.value.session.review, pending_write: null } } })
   } catch (e) {
     app.toast(errorText(e), 'error', 10000)
     await load()
@@ -110,7 +134,9 @@ async function save() {
 async function retry() {
   saving.value = true
   try {
-    const { report } = await api.retryRow(props.folder)
+    const result = await saveWithRenameConfirmation()
+    if (!result) return
+    const { report } = result
     app.toast(`Pending write flushed: ${Object.keys(report.written).join(', ') || 'nothing to write'}`, 'success')
     const skipped = Object.keys(report.skipped)
     if (skipped.length) app.toast(`Not overwritten: ${skipped.join(', ')}`, 'info', 8000)
@@ -248,7 +274,9 @@ async function applyReextract() {
   try {
     const values: Row = {}
     for (const d of reChosen.value) values[d.column] = d.proposed
-    const { report } = await api.writeRow(props.folder, values, Object.keys(values))
+    const result = await saveWithRenameConfirmation(values)
+    if (!result) return
+    const { report } = result
     app.toast(`Applied ${Object.keys(report.written).length} column(s) to row ${report.row}`, 'success')
     reResult.value = null
     await load()
@@ -339,7 +367,7 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
 
 <template>
   <div v-if="detail" class="space-y-4" :inert="deleting">
-    <PageHeader>
+    <PageHeader back>
       <template #default>
         <h1 class="font-mono text-lg font-semibold">{{ folder }}</h1>
         <p class="text-xs text-slate-500">
@@ -356,7 +384,7 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
 
     <div v-if="showDuplicate" class="card space-y-3 border-indigo-200">
       <div class="flex items-baseline justify-between gap-2">
-        <h3 class="font-semibold">Duplicate application <span class="text-xs font-normal text-slate-500">(new folder dated today; edit identifying fields before create — folder name is fixed after)</span></h3>
+        <h3 class="font-semibold">Duplicate application <span class="text-xs font-normal text-slate-500">(new folder dated today)</span></h3>
         <button type="button" class="text-sm text-slate-500 hover:text-slate-800" :disabled="duplicating" @click="showDuplicate = false">Cancel</button>
       </div>
       <p class="text-sm text-slate-600">Copies posting + Jev/LLM into a new session. Files and questions start empty. Change Requisition_ID (and anything else) here for a same-role / different-req listing.</p>
@@ -376,7 +404,7 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
     <div v-else-if="!detail.row" class="rounded-md bg-amber-50 p-3 text-sm text-amber-900">No row in the tracker for this folder yet. Saving will create one.</div>
 
     <nav class="flex gap-1 border-b border-slate-200 text-sm">
-      <button v-for="t in (['overview', 'files', 'questions', 'notes', 'log'] as const)" :key="t" class="-mb-px border-b-2 px-3 py-2 capitalize" :class="tab === t ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'" @click="tab = t">{{ tabLabel(t) }}</button>
+      <button v-for="t in TABS" :key="t" class="-mb-px border-b-2 px-3 py-2 capitalize" :class="tab === t ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'" @click="tab = t">{{ tabLabel(t) }}</button>
     </nav>
 
     <section v-if="tab === 'overview'" class="space-y-4">
@@ -495,7 +523,7 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
     </section>
   </div>
   <div v-else class="space-y-4">
-    <PageHeader title="Application" />
+    <PageHeader title="Application" back />
     <p class="text-sm text-slate-500">{{ loading ? 'Loading…' : 'Session not found.' }}</p>
   </div>
 </template>

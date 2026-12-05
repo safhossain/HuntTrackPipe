@@ -93,7 +93,7 @@ async function convertAllPdf() {
 
 <template>
   <div class="space-y-4">
-    <PageHeader title="Convert a file" />
+    <PageHeader title="Convert a file" back />
     <div class="mx-auto max-w-2xl space-y-4">
       <p class="text-sm text-slate-500">Standalone converter; nothing is stored. Drop one file for any target, or several and use → PDF. Office → PDF uses LibreOffice, PDF → DOCX uses pdf2docx (lossy), PDF → PNG/JPG gives one image per page (zipped when more than one).</p>
 

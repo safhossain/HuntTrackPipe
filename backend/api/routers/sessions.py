@@ -11,8 +11,9 @@ from fastapi import APIRouter, HTTPException
 from ...columns import EXTRACTED_COLUMNS, list_validation_options
 from ...duplicates import posting_hash
 from ...excel.tracker import TrackerError, TrackerLocked, tracker_write
+from ...naming import folder_with_requisition
 from ...pipeline import Extraction, create_application, duplicate_application, extract
-from ...sessions.models import Posting, utc_now
+from ...sessions.models import Posting
 from ..deps import coerce_row_values, get_settings, get_store, get_tracker, report_model
 from ..models import (
     CreateSessionRequest,
@@ -191,8 +192,24 @@ def write_row(folder: str, req: RowWriteRequest) -> RowWriteResponse:
     values = coerce_row_values(req.values)
     tracker = get_tracker()
     lists = list_validation_options(get_settings())
+    force = set(req.force_columns)
+    target = folder
     try:
-        report = tracker.write_row(folder, values, force_columns=set(req.force_columns), list_options=lists)
+        tracker.check_writable()
+        if "Requisition_ID" in values:
+            current = (tracker.read_row(folder) or {}).get("Requisition_ID")
+            requested = values["Requisition_ID"]
+            if "Requisition_ID" in force or (requested is not None and current in (None, "", requested)):
+                target = folder_with_requisition(folder, requested, [current, session.review.values.get("Requisition_ID")])
+                if target != folder and req.confirmed_folder != target:
+                    raise HTTPException(409, {"rename_to": target})
+        report = tracker.write_row(
+            folder, values, force_columns=force, list_options=lists,
+            new_folder=target if target != folder else None,
+            session_update=lambda result: store.update_with_workbook(folder, target, result.written),
+        )
+    except PermissionError as exc:
+        raise HTTPException(409, "Close Excel and any open application files, then retry.") from exc
     except TrackerLocked:
         prev = session.review.pending_write or {"values": {}, "force_columns": []}
         session.review.pending_write = {
@@ -201,11 +218,7 @@ def write_row(folder: str, req: RowWriteRequest) -> RowWriteResponse:
         }
         store.save(session)
         raise
-    session.review.values.update({k: v for k, v in values.items() if v is not None})
-    session.review.pending_write = None
-    session.review.written_at = utc_now()
-    store.save(session)
-    return RowWriteResponse(report=report_model(report), row=tracker.read_row(folder))
+    return RowWriteResponse(folder=target, report=report_model(report), row=tracker.read_row(target))
 
 
 def _norm(v: Any) -> Any:
@@ -261,21 +274,9 @@ def reextract(folder: str, req: ReextractRequest) -> ReextractResponse:
 
 @router.post("/{folder}/row/retry", response_model=RowWriteResponse)
 @tracker_write()
-def retry_pending(folder: str) -> RowWriteResponse:
-    store, session = _load_or_404(folder)
+def retry_pending(folder: str, confirmed_folder: str | None = None) -> RowWriteResponse:
+    _, session = _load_or_404(folder)
     pending = session.review.pending_write
     if not pending:
         raise HTTPException(400, "Nothing pending for this session.")
-    tracker = get_tracker()
-    values = coerce_row_values(pending.get("values", {}))
-    report = tracker.write_row(
-        folder,
-        values,
-        force_columns=set(pending.get("force_columns", [])),
-        list_options=list_validation_options(get_settings()),
-    )
-    session.review.values.update({k: v for k, v in values.items() if v is not None})
-    session.review.pending_write = None
-    session.review.written_at = utc_now()
-    store.save(session)
-    return RowWriteResponse(report=report_model(report), row=tracker.read_row(folder))
+    return write_row(folder, RowWriteRequest(**pending, confirmed_folder=confirmed_folder))

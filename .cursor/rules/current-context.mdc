@@ -3,11 +3,11 @@ description: Current implementation state of HuntTrackPipe, what's done, what's 
 alwaysApply: true
 ---
 
-# HuntTrackPipe - Current State (2026-10-31)
+# HuntTrackPipe - Current State (2026-12-05)
 
 ## Done: all 5 steps + post-step dropdown/lock work
 - **Step 1 (core + CLI)**: config, naming, session store, Jev client/questions/derive, schema builder, Claude client, post-processing, Excel writer (`backend/excel/tracker.py`), `backend/pipeline.py` (`extract()`, `create_application(..., allow_duplicate=)`), CLI `python -m backend.run` (`--allow-duplicate`, exit 5 on duplicate). Column lists / shipped dropdown defaults / `meta_payload()` live in `backend/columns.py`.
-- **Step 2 (webapp)**: FastAPI `backend/main.py` + `backend/api/` on :8010; Vue 3 / Vite 7 / Pinia / Tailwind v4 in `frontend/` on :5180 (`strictPort`, `/api` proxy). Root `npm run dev` runs both. Screens: `DashboardView`, `NewApplicationView`, `SessionView` (tabs overview / files / questions / log), `ConvertView`, `SettingsView`.
+- **Step 2 (webapp)**: FastAPI `backend/main.py` + `backend/api/` on :8010; Vue 3 / Vite 7 / Pinia / Tailwind v4 in `frontend/` on :5180 (`strictPort`, `/api` proxy). Root `npm run dev` runs both. Screens: `DashboardView`, `NewApplicationView`, `SessionView` (tabs overview / files / questions / notes / log), `ConvertView`, `SettingsView`.
 - **Step 3 (files)**: `backend/files/` (`convert.py`, `combine.py`, `manager.py` = `FileManager`), router `routers/files.py`, UI `components/FilesPanel.vue` + `/convert`. soffice uses persistent profile `%TEMP%/htp_lo_profile`; caches `<folder>/.converted/`, `.thumbs/`. Image outputs are named `{stem}_p{n}.png`.
 - **Step 4 (Q&A)**: `backend/qa/answer.py` (`answer_questions(session, cfg, client, ids=, feedback=, organization=, title=)`; one structured call, limit verification, one re-ask, `question.note`), router `routers/qa.py`, UI `components/QaPanel.vue`, `answers.md` rewritten on every change. User has written `JobHunting/candidate_context.txt`.
 - **Step 5 (hardening)**:
@@ -22,7 +22,7 @@ alwaysApply: true
   - Posting boxes show `cleanPostingText` + Copy all; create/dupe/re-extract use raw paste.
   - Dashboard: no Deadline column; row colors as before; icon-only list Refresh (reload sessions only).
 - **Editable dropdowns + Excel DV sync (2026-10-31):**
-  - `Settings.options` in config; `EDITABLE_OPTION_COLUMNS` = Application_Status, Applied_Through, Found_From. UI **Add…** via `POST /meta/options/{column}`; `POST /meta/options/sync`; `GET /tracker/status`.
+  - `Settings.options` in config; `EDITABLE_OPTION_COLUMNS` = Application_Status, Outcome (since 2026-12-05), Applied_Through, Found_From. UI **Add…** via `POST /meta/options/{column}`; `POST /meta/options/sync`; `GET /tracker/status`.
   - `excel/lock_watch.py` (`watchdog` on `~$` file) + probe; `dropdown_sync.py` compare/push; list formula parse strips spaces after commas.
   - UI: header status PNGs in `frontend/src/img/`; `SyncDock.vue` (refresh+Excel logo, blue/yellow/grey, min/max, diffs); Create/Save/Sync greyed when locked.
 - Errors: TrackerLocked 423, DuplicateError 409, TrackerError/ValueError/ConversionError 400, FileNotFoundError 404, CandidateContextMissing 412, upload > 50 MB 413, Jev/LLM 502, FileExistsError 409.
@@ -30,13 +30,19 @@ alwaysApply: true
 
 ## After sync placement (2026-11-12)
 - Dashboard table filter row (below Applications heading): funnel icon; Organization contains (case-insensitive); Status / Outcome / Work mode / Role category selects (All = no filter); Clear + showing N of M when active. Table only — metrics stay unfiltered.
-- Application_Status options: `AI Interview`, `Video Upload Request` (config + DEFAULT_OPTIONS; Excel DV synced). Row colors: AI Interview/Video Upload + Pending/blank/Early interest → yellow; Early interest + Applied/blank status → blue-grey. `Pending` is Outcome-only. Badge warnings (not row color): Not Applied on Status; Not Applied + Outcome not Pending/Withdrawn/blank → two yellow warnings on Outcome; blank Status + set Outcome → one yellow warning on each chip.
+- Application_Status options: `AI Interview`, `Video Upload Request` (config + DEFAULT_OPTIONS; Excel DV synced). Row colors: AI Interview/Video Upload + Pending/blank/Early interest → yellow; Early interest + Applied/blank status → blue-grey. `Pending` is Outcome-only. Badge warnings (not row color): Not Applied on Status; Not Applied + Outcome not Pending/Withdrawn/Role Closed/blank → two yellow warnings on Outcome; blank Status + set Outcome → one yellow warning on each chip.
+
+## Delete, Ghosted, Rejected split, folder rename (2026-12-05)
+- Delete application: Session **Delete…** confirms, then `DELETE /api/sessions/{folder}` stages the folder as `.htp-delete-<uuid>`, deletes the tracker row (`Tracker.delete_row`, shifts the table body up), restores the folder if the row delete fails, then removes the staged folder (`{warning}` if files are held open). 404 unmanaged, 423 locked, 409 open files.
+- Ghosted outcome: `Application_Status = Applied` + `Outcome = Pending` becomes `Ghosted` once 21 calendar days have passed since Applied_Date (`tracker._mark_ghosted`). Runs on every `write_row` (so re-setting Pending on such a row saves as Ghosted), and via `Tracker.mark_ghosted_applications` at API startup, local midnight (`main._check_at_midnight`), and Excel unlock (`_on_tracker_unlocked`). Row `stone-300` / hover `stone-400`; badge `bg-stone-300 text-stone-800`.
+- Outcome pie: Rejected gets one slice per status (`outcomeColorBuckets`): Applied → `Rejected`, others `Rejected — <status>`, blank → `Rejected — No status`.
+- Requisition_ID folder rename: editing/clearing Requisition_ID (forced, or filling an empty one) on `PUT /row` or `POST /row/retry` returns 409 `{detail: {rename_to}}`; `SessionView.saveWithRenameConfirmation` confirms and resends with `confirmed_folder` (body on PUT, query on retry). `naming.folder_with_requisition` swaps only the ID prefix (date + collision suffix kept). `tracker.write_row(new_folder=, session_update=store.update_with_workbook)` moves the folder, rewrites the Folder cell/hyperlink, and updates session.json in one save; all roll back on failure. Response `{folder, report, row}`. Forced columns with blank values now clear Excel cells.
 
 ## Next (ideas, none agreed yet)
 - Dashboard sorting; bulk status update; export of answers; Jev question tuning from real postings; CI for pytest + vue-tsc; pull Excel DV lists into config; Lists-sheet DV if inline 255-char limit is hit.
 
 ## Tracker state
-Table `Applications` includes `Role_Category` + `Subrole_Categories` (was `Role_Categories`); `Confirmation_#` removed. Location columns are free text. List DVs are **table-body only** (not whole-column); HTP syncs editable + code-owned lists (`Work_Mode`, `Employment_Type`, `Outcome`, `Role_Category`, …) on write. User keeps the workbook closed while the engine writes.
+Table `Applications` includes `Role_Category` + `Subrole_Categories` (was `Role_Categories`); `Confirmation_#` removed. Location columns are free text. List DVs are **table-body only** (not whole-column); HTP syncs editable (`Application_Status`, `Outcome`, …) + code-owned lists (`Work_Mode`, `Employment_Type`, `Role_Category`) on write. User keeps the workbook closed while the engine writes.
 `Employment_Type` labels: Permanent Full-/Part-time, Contract (+ Full-/Part-Time), Internship Full-/Part-time, Co-op Full-/Part-time, Temporary, Freelance, Unknown.
 One-time migrations live under `scripts/one_time/` (`python -m scripts.one_time.migrate_locations|migrate_role_category|migrate_employment_type`; Excel closed).
 
@@ -50,3 +56,13 @@ One-time migrations live under `scripts/one_time/` (`python -m scripts.one_time.
 - PageHeader.vue hosts SyncDock on every route: beside New application on Dashboard, after Copy path in Session, opposite the title on New application / Convert / Settings. Expansion shifts actions left and content down without changing its width. App.vue has no sync side column.
 - Starts minimized and expands on differences; yellow floats top-right after the action row leaves view and returns inline on scroll-back with expansion state retained. Blue scrolls normally on all pages. Yellow floating placement accounts for the pinned navbar and scrollbar width.
 - Typecheck passed; browser checked sync placement/expansion on New application, Convert, Settings, and Session. Posting-form width stays unchanged during expansion; Session Copy path and sync remain aligned at 32px height. Yellow scrolling was not exercised with live mismatched data.
+
+## Editable Outcome, Back button, filter/scroll restore (2026-12-05)
+- Outcome is in `EDITABLE_OPTION_COLUMNS`: **Add…** in FieldInput, seeded to `options.Outcome`, shown in the Sync dock. New outcomes get default badge/white row; keep `Pending` and `Ghosted`.
+- `PageHeader` `back` prop on New / Session / Questions / Convert / Settings: `router.back()` if `history.state.back`, else `/`. New application uses `router.replace` to the created session.
+- Dashboard filters mirror to the route query (`org`, `status`, `outcome`, `mode`, `role`). `router.ts` `scrollBehavior` restores saved positions after async content grows (timer poll, 5 s cap, aborts on user input); same-route navigations keep position; others go to top.
+- Browser-checked on a scratch tracker: Back button and browser back both restore `?org=priceline` and the exact scrollY; fresh-tab Back goes to `/`; Outcome Add… saved, synced to Excel, dock in_sync.
+- Role Closed (user-added Outcome in config) uses the Withdrawn row palette and badge; exempt from the Not Applied badge warning; separate pie slice sharing Withdrawn's color.
+
+## Questions page (2026-12-05)
+- `GET /api/questions` (`backend/api/routers/questions.py`) returns every session's questions with folder, created_at, organization, title; read-only, newest session first. `QuestionsView.vue` at `/questions` (navbar link): search + Organization + Answered/Pending filters in the route query, cards link to `/sessions/{folder}?tab=questions`, Copy answer. No grouping of identical questions and no editing (user decision); refresh to see edits.

@@ -6,7 +6,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from ..duplicates import DuplicateHit
-from ..sessions.models import QA, Files, JevDerived, JevRecord, LLMRecord, Limit, Session, UploadMode
+from ..sessions.models import QA, Files, JevDerived, JevRecord, LLMRecord, Limit, Question, Session, UploadMode
 
 
 class ExtractRequest(BaseModel):
@@ -163,9 +163,11 @@ class SessionListResponse(BaseModel):
 class RowWriteRequest(BaseModel):
     values: dict[str, Any]
     force_columns: list[str] = Field(default_factory=list)
+    confirmed_folder: str | None = None
 
 
 class RowWriteResponse(BaseModel):
+    folder: str
     report: WriteReportModel
     row: dict[str, Any] | None = None
 
@@ -214,6 +216,19 @@ class QAView(BaseModel):
     organization: str | None = None
     title: str | None = None
     warnings: list[str] = Field(default_factory=list)
+
+
+class QuestionIndexItem(BaseModel):
+    folder: str
+    created_at: str
+    organization: str | None = None
+    title: str | None = None
+    question: Question
+
+
+class QuestionIndexResponse(BaseModel):
+    items: list[QuestionIndexItem]
+    tracker_error: str | None = None
 
 
 class QuestionCreate(BaseModel):

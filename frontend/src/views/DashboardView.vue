@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, type SessionListResponse } from '../api/client'
 import DashboardMetrics from '../components/DashboardMetrics.vue'
 import PageHeader from '../components/PageHeader.vue'
@@ -20,11 +20,33 @@ const sessions = computed(() => (data.value?.sessions ?? []).map((session) => ({
   postingHref: postingUrlHref(session.row?.Posting_URL),
 })))
 
-const filterStatus = ref('')
-const filterOutcome = ref('')
-const filterWorkMode = ref('')
-const filterRoleCategory = ref('')
-const filterOrganization = ref('')
+// Filters live in the URL query so Back (in-app or browser) returns to the same filtered list.
+const route = useRoute()
+const router = useRouter()
+const queryText = (key: string) => {
+  const v = route.query[key]
+  return typeof v === 'string' ? v : ''
+}
+const filterStatus = ref(queryText('status'))
+const filterOutcome = ref(queryText('outcome'))
+const filterWorkMode = ref(queryText('mode'))
+const filterRoleCategory = ref(queryText('role'))
+const filterOrganization = ref(queryText('org'))
+
+watch([filterOrganization, filterStatus, filterOutcome, filterWorkMode, filterRoleCategory], ([org, status, outcome, mode, role]) => {
+  const query: Record<string, string> = {}
+  for (const [key, value] of Object.entries({ org, status, outcome, mode, role })) if (value) query[key] = value
+  if (JSON.stringify(query) !== JSON.stringify(route.query)) void router.replace({ query })
+})
+
+// The header logo links to a bare "/", which clears the filters.
+watch(() => route.query, () => {
+  filterOrganization.value = queryText('org')
+  filterStatus.value = queryText('status')
+  filterOutcome.value = queryText('outcome')
+  filterWorkMode.value = queryText('mode')
+  filterRoleCategory.value = queryText('role')
+})
 
 const statusOptions = computed(() => app.meta?.options.Application_Status ?? [])
 const outcomeOptions = computed(() => app.meta?.options.Outcome ?? [])
@@ -96,6 +118,8 @@ const outcomeCls: Record<string, string> = {
   Pending: 'bg-slate-100 text-slate-700',
   'Early interest': 'bg-[#E8EEF6] text-[#52647A]',
   Withdrawn: 'bg-slate-700 text-slate-50',
+  'Role Closed': 'bg-slate-700 text-slate-50',
+  Ghosted: 'bg-stone-300 text-stone-800',
   Rejected: 'bg-red-100 text-red-800',
   Offer: 'bg-emerald-100 text-emerald-800',
   Accepted: 'bg-emerald-600 text-white',

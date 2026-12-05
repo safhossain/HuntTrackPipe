@@ -62,7 +62,7 @@ class Settings(BaseModel):
     openai: OpenAISettings = Field(default_factory=OpenAISettings)
     files: FileSettings = Field(default_factory=FileSettings)
     backups_keep: int = 10
-    # Editable dropdown lists (Application_Status, Applied_Through, Found_From).
+    # Editable dropdown lists (Application_Status, Outcome, Applied_Through, Found_From).
     # Absent keys fall back to shipped defaults in columns.DEFAULT_OPTIONS.
     options: dict[str, list[str]] = Field(default_factory=dict)
 

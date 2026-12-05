@@ -1,6 +1,6 @@
 # HuntTrackPipe - Design Spec (v1)
 
-Status: core pipeline, CLI, webapp, files, Q&A, and hardening are implemented. This document describes the current implementation, including workflow and dashboard updates through 2026-11-07.
+Status: core pipeline, CLI, webapp, files, Q&A, and hardening are implemented. This document describes the current implementation, including workflow and dashboard updates through 2026-12-05.
 
 ## 1. Goal and scope
 
@@ -35,11 +35,12 @@ HuntTrackPipe/
   backend/
     main.py                 # FastAPI app + routers + error handlers + logging start-up
     config.py               # loads htp.config.json + .env; Settings model
-    naming.py               # sanitize(), folder_name(), final_file_name()
+    naming.py               # sanitize(), folder_name(), folder_with_requisition(), final_file_name()
     columns.py              # column registry; DEFAULT_OPTIONS + resolved_options() / meta_payload()
     pipeline.py             # extract(), create_application(), duplicate_application()
     duplicates.py           # posting hash + find_duplicates(); DuplicateError (409)
     logs.py                 # console + rotating file log under Applications/.htp_logs/
+    run.py                  # CLI: python -m backend.run
     jev/
       client.py             # one call: state + questions -> answers (retry/backoff)
       questions.py          # the fixed question set + Excel value mapping
@@ -48,6 +49,7 @@ HuntTrackPipe/
       client.py             # Claude Messages and OpenAI Responses clients, credit status
       schema_builder.py     # Jev-derived field list -> strict JSON schema
       prompts.py            # extraction + QA system prompts
+      postprocess.py        # LLM output -> Excel row values (trim, ISO dates, subrole join)
     excel/
       tracker.py            # open/locate table, find/append row, write, formula, hyperlink, backup, lock check, list DV sync/read
       lock_watch.py         # ~$ owner-file watcher (sigON/sigOFF) + exists() probe
@@ -57,18 +59,20 @@ HuntTrackPipe/
       models.py             # Pydantic models for session.json
       store.py              # create/load/save session.json per application folder
     files/
-      convert.py            # docx<->pdf, pdf<->png/jpg
+      convert.py            # docx<->pdf, pdf<->png/jpg, to_pdf(), thumbnail() (PyMuPDF first-page PNG)
       combine.py            # ordered inputs -> single PDF
-      thumbnails.py         # PyMuPDF page images for the UI
+      manager.py            # FileManager: manifest <-> disk, reorder, finals, thumbnail cache
     qa/
       answer.py             # pending questions -> selected provider -> answers.md
-    api/routers/
-      sessions.py, extract.py, files.py, qa.py, settings.py
+    api/
+      models.py, deps.py    # request/response models; settings/store/tracker accessors
+      routers/sessions.py, extract.py, files.py, qa.py, questions.py, settings.py
   frontend/                 # Vue app
     src/
       App.vue               # navbar logo, navigation, status icons; shared content shell
       applicationColors.ts  # shared row palette/priority + Outcome chart grouping
       views/DashboardView.vue
+      views/QuestionsView.vue # read-only cross-application questions list
       components/PageHeader.vue     # page title + actions + SyncDock on every route
       components/SyncDock.vue       # inline expansion; yellow-only floating panel
       components/DashboardMetrics.vue
@@ -79,6 +83,7 @@ HuntTrackPipe/
     tests/applicationColors.test.mjs  # Node tests for priority and row/chart agreement
     package.json            # dev, build, typecheck, test:colors, preview
   tests/                    # pytest suite (offline; synthetic tracker + fake Jev/Claude)
+  scripts/one_time/         # one-shot tracker migrations (locations, role category, employment type)
   pytest.ini
   docs/DESIGN.md
   htp.config.json           # non-secret settings (see section 13)
@@ -136,11 +141,11 @@ Applications/
 
 Source-of-truth rule: Excel owns every tracker **row value**. `review.values` is what the engine last wrote; on session open the engine re-reads the row (matched via the `Folder` column) and shows Excel's values. Session metadata (posting text, Jev/LLM raw output, file manifest, Q&A, `notes`, `review.compensation_estimated`) lives in `session.json`. The raw posting text is also saved to `posting.txt` on creation and when edited.
 
-**Dropdown vocabulary** for `Application_Status`, `Applied_Through`, and `Found_From` is owned by HTP (`htp.config.json` `options`, falling back to shipped defaults in `columns.DEFAULT_OPTIONS`). The UI can append values via **Add…** on those dropdowns (`POST /api/meta/options/{column}`). Tracker options appear alphabetically in the app and Excel, with `Other` last where present. Excel **table-body** list data-validations (not whole-column) are mirrored from those lists plus code-owned lists (`Work_Mode`, `Employment_Type`, `Outcome`, `Role_Category`) on every tracker write / Sync. Inline Excel lists often use `", "` spacing; `parse_list_formula` strips each item so drift compare is not a false positive.
+**Dropdown vocabulary** for `Application_Status`, `Outcome`, `Applied_Through`, and `Found_From` is owned by HTP (`htp.config.json` `options`, falling back to shipped defaults in `columns.DEFAULT_OPTIONS`). The UI can append values via **Add…** on those dropdowns (`POST /api/meta/options/{column}`). Tracker options appear alphabetically in the app and Excel, with `Other` last where present. Excel **table-body** list data-validations (not whole-column) are mirrored from those lists plus code-owned lists (`Work_Mode`, `Employment_Type`, `Role_Category`) on every tracker write / Sync. A user-added Outcome gets the default badge and white row until it is given colors; `Pending` (new-row default) and `Ghosted` must stay in the list for the Ghosted rule. Inline Excel lists often use `", "` spacing; `parse_list_formula` strips each item so drift compare is not a false positive.
 
 The `Role_Category` list exceeds Excel's 255-character limit for inline choices. Its validation points to a named range on the hidden `_HTP_Lists` worksheet.
 
-The stored Outcome vocabulary is `Pending`, `Early interest`, `Withdrawn`, `Rejected`, `Offer`, `Accepted`. The frontend recognizes legacy `Some interest` as `Early interest` for display/color compatibility. That alias does not migrate stored values. When renaming a dropdown option, update `backend/columns.py`, sync the workbook's validation list, and migrate affected Outcome cells plus `review.values.Outcome` and any queued `review.pending_write.values.Outcome`. Back up before migrating and verify the saved validation list and cells. A label-only change is not a completed data rename.
+The stored Outcome vocabulary is `Pending`, `Early interest`, `Ghosted`, `Withdrawn`, `Rejected`, `Offer`, `Accepted`. HTP changes an Applied row from Pending to Ghosted once 21 calendar days have elapsed since its Applied_Date. It checks each row on write and checks the workbook at API startup, local midnight, and Excel unlock. The frontend recognizes legacy `Some interest` as `Early interest` for display/color compatibility. That alias does not migrate stored values. When renaming a dropdown option, update `backend/columns.py`, sync the workbook's validation list, and migrate affected Outcome cells plus `review.values.Outcome` and any queued `review.pending_write.values.Outcome`. Back up before migrating and verify the saved validation list and cells. A label-only change is not a completed data rename.
 
 **Tracker lock signal:** Excel’s sibling `~$…xlsx` owner file is `sigON` / `sigOFF`. A filesystem watcher (`backend/excel/lock_watch.py`, `watchdog`) updates in-memory lock state; status reads also `exists()`-probe as backup. While locked, the UI greys out Create / Save row / Sync and shows a header banner. Dropdown drift compare (`GET /tracker/status`) runs only when unlocked (API start, unlock transition, status poll with cache by mtime + options fingerprint)—never by opening the workbook on a timer while Excel holds it.
 
@@ -225,7 +230,7 @@ Cost note: ~3k input + ~300 output tokens per posting is well under a cent. The 
 
 `sanitize(s)`: Unicode NFKC, trim, spaces -> `-`, drop `<>:"/\|?*` and control chars, collapse repeated `-`, strip trailing `.`/`-`, cap at 60 chars per component. Full path is kept under 200 chars by trimming the title component first.
 
-Folder: `{Requisition_ID}_{Organization}_{Position_Title}_{Date_Created}` (date is the session creation date, `YYYY-MM-DD`; the folder is never renamed). Missing components become `null`. If all three leading components are missing: `null_null_null_{Date_Created}_{unix_ts}`. Any other collision gets `_2`, `_3`, ...
+Folder: `{Requisition_ID}_{Organization}_{Position_Title}_{Date_Created}` (creation date in `YYYY-MM-DD`). Missing components become `null`. If all three leading components are missing: `null_null_null_{Date_Created}_{unix_ts}`. A collision at creation gets `_2`, `_3`, ... Editing or clearing the requisition ID can rename its folder after confirmation. The existing date, suffix, files and Excel row travel with the session. A rename to an occupied name is refused. Explicitly cleared editable cells are saved as Excel blanks.
 
 `{X}` for final files, first available: Requisition_ID; `{Organization}_{Position_Title}`; Organization; Position_Title; Date_Created.
 
@@ -241,7 +246,9 @@ Files:
 - Row lookup: match `Folder` column to the session folder; else first empty data row inside the table (row 2 at the start); else append and extend `table.ref`.
 - Writes: strings as-is; `Applied_Date` / parsed `Deadline` as real dates with `yyyy-mm-dd` format; `Days_Since_Applied` formula `=IF(Applications[[#This Row],[Applied_Date]]="","",TODAY()-Applications[[#This Row],[Applied_Date]])`; `Folder` as a relative hyperlink to the subfolder with the folder name as text.
 - New-row defaults: `Application_Status = Not Applied`, `Outcome = Pending`.
-- Fill-only-empty: a non-empty cell whose value differs is skipped and reported. "Re-extract" shows a per-cell diff and writes only approved cells.
+- Fill-only-empty: a non-empty cell whose value differs is skipped and reported, unless its column is in `force_columns`. A forced column with a blank value clears the cell (formula columns are never cleared). "Re-extract" shows a per-cell diff and writes only approved cells.
+- Every row write also runs the Ghosted check (section 4) on that row after the payload is applied, so a Pending outcome on an Applied row 21+ days old is saved as Ghosted.
+- `write_row(new_folder=, session_update=)` renames the row's `Folder` value and hyperlink and runs the session-folder move inside the same save; if either fails, both are rolled back (section 8).
 - Save: write to a temp file in the same directory, then `os.replace`. Before every save, copy the current file to `.htp_backup/` (keep last 10).
 - Lock: before saving, open the file for `r+b`; on `PermissionError` return HTTP 423, keep the payload in `session.review.pending_write` as `{values, force_columns}` (so the retry overwrites the same columns the user meant to overwrite), UI shows "Close Excel and retry" with a Retry button. Also refuses to run while `~$job_application_tracker.xlsx` exists.
 - Read-back: opening a session reads the row and shows Excel's current values (Excel wins).
@@ -272,21 +279,24 @@ Operations: add one or several questions (one per line) with optional limit; edi
 
 **Chrome (all pages):** the HuntTrackPipe PNG wordmark links to `/`, and browser tabs prefer the PNG favicon with an ICO fallback (asset locations in section 12.2). Excel green/red shows whether the tracker exists, and Jev green/red shows whether the TypeSafe key is configured. Each model provider shows black for a missing key, grey when configured but inactive, and red for an observed credit error while active. An active provider with a configured key and no recorded credit error shows orange for Claude or green for OpenAI. A locked tracker dims the Excel icon and shows an amber banner.
 
+**Back and scroll restoration:** `PageHeader.vue`'s `back` prop shows a **Back** button before the title on New application, Session (including loading/error states), Questions, Convert, and Settings. It calls `router.back()` when vue-router's `history.state.back` records an in-app previous page, else pushes `/`. `router.ts` `scrollBehavior`: back/forward (in-app or browser) waits until the page is tall enough for the saved offset (polling on a timer, not `requestAnimationFrame`, which pauses in background tabs; gives up after 5 s or on user wheel/touch/key/mouse input) and then restores it; same-route navigations (dashboard query changes, folder rename) keep the position; other navigations go to the top. Creating an application replaces `/new` in history, so Back from the new session returns to the page before New application.
+
 The clients record low-credit responses using separate provider markers under `<applications_dir>/.htp_state/` keyed by the credential's SHA-256 fingerprint. OpenAI's `credit_balance_exhausted` error sets its marker. A successful response clears the corresponding marker. The status survives restarts, and the header reads it through its existing two-second local status poll.
 
 Navbar and content share `.page-shell` (80rem maximum width, 1rem side padding). The right-aligned control group is Excel / Jev / Claude / OpenAI / pin, all 20×20px and vertically centered. The pin's right edge aligns with the dashboard table frame as the viewport changes, including when the navbar is pinned.
 
-**Sync dock** (`SyncDock.vue`): hosted by shared `PageHeader.vue` on Dashboard, New application, Session, Convert, and Settings (also Session loading/error states). It is the final control in each page's heading/action row: after New application on Dashboard, after Copy path in Session, at the right edge opposite the title elsewhere. App.vue no longer reserves a side column. Convert keeps its narrower centered form beneath the full-width header. Comparison covers the three editable dropdown columns only. Minimized = colored chrome only (refresh arrows + green Excel logo | min/max); maximized grows left and down, shifting page actions left and content down without reducing its width with a 300ms transition. It shows per-column diffs (only-in-HTP / only-in-Excel / order / missing DV). Button tone: blue = in sync (still clickable), yellow = differs, grey = locked. Sync pushes all mirrored lists, including code-owned Outcome, from HTP to Excel (`POST /meta/options/sync`). Distinct from the Dashboard list-refresh control (refresh icon only, no Excel logo).
+**Sync dock** (`SyncDock.vue`): hosted by shared `PageHeader.vue` on Dashboard, New application, Session, Convert, and Settings (also Session loading/error states). It is the final control in each page's heading/action row: after New application on Dashboard, after Copy path in Session, at the right edge opposite the title elsewhere. App.vue no longer reserves a side column. Convert keeps its narrower centered form beneath the full-width header. Comparison covers the editable dropdown columns only (`/meta` `editable_option_columns`: Application_Status, Outcome, Applied_Through, Found_From). Minimized = colored chrome only (refresh arrows + green Excel logo | min/max); maximized grows left and down, shifting page actions left and content down without reducing its width with a 300ms transition. It shows per-column diffs (only-in-HTP / only-in-Excel / order / missing DV). Button tone: blue = in sync (still clickable), yellow = differs, grey = locked. Sync pushes all mirrored lists, editable and code-owned, from HTP to Excel (`POST /meta/options/sync`). Distinct from the Dashboard list-refresh control (refresh icon only, no Excel logo).
 
 On each page, sync starts minimized and expands on detected differences. While yellow, it floats at the top right after the action row scrolls out of view, returning inline when that row reappears; expansion state is retained across position changes. Blue panels scroll away normally. A placeholder preserves document height during floating transitions. Floating placement and the visibility threshold account for the pinned navbar height; right alignment uses the viewport content width, excluding the scrollbar.
 
 `PageHeader.vue` accepts a title or custom heading slot plus an `actions` slot. It appends one `SyncDock` after those actions, including on Session loading/error screens. Page actions and the sync controls share the 32px `.toolbar-control` height and aligned top edges; sync/minimize remain separate hit targets within one colored bar. The expanded panel uses an inset outline so its frame does not shift the controls. Page content stays below the header, with no reserved sync sidebar.
 
-1. **Dashboard** - list of application folders with status/outcome read from Excel; icon-only **Refresh** reloads `GET /sessions` (does not sync dropdowns); "New application". A filter row sits between the Applications heading and the table (funnel icon + Organization contains search, case-insensitive; Status / Outcome / Work mode / Role category selects defaulting to All; Clear + “Showing N of M” when any filter is set). Filters affect the table only; metrics still use the full managed session list. Deadline is not a column here. Status, Outcome, Applied, and Days headers/cells are centered; Status/Outcome badges are centered within their cells and their text is centered inside the badges, including wrapped labels. Row colors and the Outcome pie/legend share one resolver; see section 12.1. Metrics at the bottom (`DashboardMetrics.vue`).
-2. **New application** - paste posting + URL -> Run -> three panels: Jev results (chips with probability/confidence), extracted fields (editable form; Compensation has a compact **Estimated.** toggle stored only in `session.json`), manual fields (Applied_Date, Posting_URL, Application_Status, Outcome, Applied_Through, Found_From). Dropdowns for Status / Applied Through / Found From include **Add…** to permanently grow the list (config + Excel DV). A "Possible duplicate" banner lists matching sessions (section 15); "Create" makes the folder and writes the row, asking for confirmation when a duplicate was flagged (disabled while tracker locked).
-3. **Session** - tabs: Overview (Excel read-back, edit row fields, write; Posting URL **Open** and **Copy link** controls; Compensation **Estimated.** flag via `PUT /flags`; **Duplicate…** edits identifying fields before creating a new folder dated today, copying posting/Jev/LLM, notes, upload preferences, and the estimate flag, with empty files/Q&A; **Re-extract** shows a per-column diff and applies selected columns using `force_columns`), Files (section 10), Questions (section 11; saving/answering/regenerating one question preserves unsaved drafts in other boxes while the panel is mounted), Notes (plain textarea; auto-saves to `session.notes` after a 500 ms typing pause and on blur), Log (raw Jev/LLM payloads of the latest run, usage). Save / Retry / Apply / Duplicate disabled while tracker locked.
-4. **Convert** - standalone converter (section 10); nothing is stored. Multi-file drop + **→ PDF** (`POST /files/convert-all-pdf`) downloads one PDF or a zip; already-PDF uploads are passed through.
-5. **Settings** - edits `htp.config.json` through `PUT /settings` (partial, deep-merged, validated; `settings()` cache cleared; retargets lock watch); shows key / tracker / candidate-context presence with paths on their own wrapping lines, and a tail of the log file. Dropdown sync uses the shared page-header dock, without a separate Settings sync card.
+1. **Dashboard** - list of application folders with status/outcome read from Excel; icon-only **Refresh** reloads `GET /sessions` (does not sync dropdowns); "New application". A filter row sits between the Applications heading and the table (funnel icon + Organization contains search, case-insensitive; Status / Outcome / Work mode / Role category selects defaulting to All; Clear + “Showing N of M” when any filter is set). Filters are mirrored into the route query (`org`, `status`, `outcome`, `mode`, `role`) with `router.replace`, so Back restores them; a bare `/` (header logo) clears them. Filters affect the table only; metrics still use the full managed session list. Deadline is not a column here. Status, Outcome, Applied, and Days headers/cells are centered; Status/Outcome badges are centered within their cells and their text is centered inside the badges, including wrapped labels. Row colors and the Outcome pie/legend share one resolver; see section 12.1. Metrics at the bottom (`DashboardMetrics.vue`).
+2. **New application** - paste posting + URL -> Run -> three panels: Jev results (chips with probability/confidence), extracted fields (editable form; Compensation has a compact **Estimated.** toggle stored only in `session.json`), manual fields (Applied_Date, Posting_URL, Application_Status, Outcome, Applied_Through, Found_From). Dropdowns for Status / Outcome / Applied Through / Found From include **Add…** to permanently grow the list (config + Excel DV). A "Possible duplicate" banner lists matching sessions (section 15); "Create" makes the folder and writes the row, asking for confirmation when a duplicate was flagged (disabled while tracker locked).
+3. **Session** - tabs: Overview (Excel read-back, edit row fields, write; edited fields are sent as `force_columns`, so a cleared field blanks its cell; a Requisition_ID change that would rename the folder shows a confirm dialog with the old and new names, then resends with `confirmed_folder` and navigates to the new folder; Posting URL **Open** and **Copy link** controls; Compensation **Estimated.** flag via `PUT /flags`; **Duplicate…** edits identifying fields before creating a new folder dated today, copying posting/Jev/LLM, notes, upload preferences, and the estimate flag, with empty files/Q&A; **Re-extract** shows a per-column diff and applies selected columns using `force_columns`), Files (section 10), Questions (section 11; saving/answering/regenerating one question preserves unsaved drafts in other boxes while the panel is mounted), Notes (plain textarea; auto-saves to `session.notes` after a 500 ms typing pause and on blur), Log (raw Jev/LLM payloads of the latest run, usage). **Delete…** (header action) confirms, then calls `DELETE /sessions/{folder}` and returns to the dashboard. Save / Retry / Apply / Duplicate / Delete disabled while tracker locked.
+4. **Questions** (`/questions`) - read-only compilation of every managed session's `qa.questions` from `GET /questions`, newest application first, each application's questions in saved order (pending included). Card: application link (Organization · Position_Title from the Excel row, else `review.values`; folder) to `/sessions/{folder}?tab=questions` (SessionView opens the tab named by `?tab=`), question, status chip, limit, answered date, note, answer with length vs limit, and **Copy**. Search (question/answer/organization/title, case-insensitive), Organization contains, Status All/Answered/Pending; filters mirror to the route query (`q`, `org`, `status`). No editing; changes appear on reload or the refresh icon. A tracker read error shows a banner and falls back to session values.
+5. **Convert** - standalone converter (section 10); nothing is stored. Multi-file drop + **→ PDF** (`POST /files/convert-all-pdf`) downloads one PDF or a zip; already-PDF uploads are passed through.
+6. **Settings** - edits `htp.config.json` through `PUT /settings` (partial, deep-merged, validated; `settings()` cache cleared; retargets lock watch); shows key / tracker / candidate-context presence with paths on their own wrapping lines, and a tail of the log file. Dropdown sync uses the shared page-header dock, without a separate Settings sync card.
 
 In Session Overview, **Edit posting** opens the raw posting text in an editor. **Save posting** preserves nonblank input as entered, refreshes `posting.hash` for duplicate detection, and discards any displayed re-extraction diff. The save prompt offers **Re-extract now** to run the enabled providers on the saved text. **Apply** writes the selected differences to Excel.
 
@@ -298,7 +308,8 @@ Apply these rules to the normalized Outcome (`Some interest` is treated as `Earl
 
 | Outcome condition | Status condition | Normal row background | Hover background |
 |---|---|---|---|
-| Withdrawn | Any | `slate-600` | `slate-700` |
+| Withdrawn or Role Closed | Any | `slate-600` | `slate-700` |
+| Ghosted | Any | `stone-300` | `stone-400` |
 | Rejected | Any | `red-100` | `red-200` |
 | Offer or Accepted | Any | `emerald-100` | `emerald-200` |
 | Pending, blank, or Early interest | AI Interview or Video Upload Request | `yellow-100` | `yellow-200` |
@@ -311,16 +322,16 @@ Apply these rules to the normalized Outcome (`Some interest` is treated as `Earl
 `Not Applied` never sets the row background. Badge warnings (yellow triangles; do not affect row color):
 
 - Status `Not Applied` still shows one warning inside the Status badge.
-- Status `Not Applied` + Outcome other than `Pending`, `Withdrawn`, or blank: two yellow warnings on the Outcome badge (before and after the text).
+- Status `Not Applied` + Outcome other than `Pending`, `Withdrawn`, `Role Closed`, or blank: two yellow warnings on the Outcome badge (before and after the text).
 - Blank Status + non-blank Outcome: one yellow warning on the Status badge (shown as `—`) and one on the Outcome badge.
 
-Unrecognized outcomes use white even if the status is recognized. Missing rows and blank/unrecognized statuses also fall back to white unless an outcome rule applies. Early interest foreground is `#52647A` on the blue-grey rows; Withdrawn uses `slate-50` text and `indigo-100` links. Other rows use `slate-900` text and `indigo-600` links. Status/outcome badges are styled independently and do not determine the row background.
+Unrecognized outcomes use white even if the status is recognized. Missing rows and blank/unrecognized statuses also fall back to white unless an outcome rule applies. Early interest foreground is `#52647A` on the blue-grey rows; Withdrawn and Role Closed use `slate-50` text and `indigo-100` links (Role Closed is a user-added Outcome; its badge matches Withdrawn's `slate-700`). In the Outcome pie they stay separate slices that share the color, like Offer and Accepted. Other rows use `slate-900` text and `indigo-600` links. Status/outcome badges are styled independently and do not determine the row background.
 
 **Chart grouping:** `outcomeColorBuckets(rows)` calls the same resolver for each application and groups by `(normalized outcome, resolved normal background)`. `DashboardMetrics.vue` uses each bucket's color for both its SVG slice and legend swatch. There is no separate Outcome chart color map. Hover colors affect table rows only.
 
 - Every managed application contributes to exactly one bucket; missing rows are included under `Not set`.
 - When an outcome has multiple background colors, labels include the contributing statuses, such as `Early interest — Applied` and `Early interest — Technical Interview`. If several statuses share one bucket, their names are joined with ` / `.
-- An outcome with only one background color keeps its plain outcome label, even when several statuses contribute.
+- Rejected has one slice per application status. Applied is labeled `Rejected`, other statuses use `Rejected — <status>`, and a blank status uses `Rejected — No status`. Other single-color outcomes keep their plain label.
 - Offer and Accepted remain distinct categories despite sharing the same green.
 - Buckets sort by count descending, then label. Slice tooltips show the label and count; subtle outlines keep white slices and legend swatches visible.
 
@@ -393,7 +404,7 @@ If no dates qualify, the card shows an explanatory message in place of these sta
 }
 ```
 
-`options` is optional; absent keys use the shipped defaults. The first successful `POST /meta/options/{column}` seeds all three editable lists into the config file.
+`options` is optional; absent keys use the shipped defaults. The first successful `POST /meta/options/{column}` seeds all four editable lists into the config file.
 
 ## 14. API (FastAPI, prefix `/api`)
 
@@ -402,18 +413,18 @@ If no dates qualify, the card shows an explanatory message in place of these sta
 | `GET /health` | cold-start poll |
 | `GET /meta` / `GET /settings` | column lists + resolved dropdown options (+ `editable_option_columns`); key presence, paths; settings also includes `tracker_status` |
 | `POST /meta/options/{column}` `{value}` | append to an editable dropdown list (`Application_Status` / `Applied_Through` / `Found_From`); persists to config; syncs Excel list DV (options still saved if Excel is locked — `excel_synced: false`) |
-| `POST /meta/options/sync` | push all mirrored HTP lists (editable + code-owned, including Outcome) into Excel table-body list DVs; 423 if locked |
+| `POST /meta/options/sync` | push all mirrored HTP lists (editable + code-owned) into Excel table-body list DVs; 423 if locked |
 | `GET /tracker/status?force=` | lock state (`~$` watch + probe), dropdown DV compare vs HTP (`in_sync` / `mismatched` / `locked` / …), and stored `claude_credit_low` and `openai_credit_low` flags. `suggest_sync` indicates unlocked dropdown drift. |
 | `GET /sessions` / `GET /sessions/{folder}` | list / load (includes Excel read-back and unmanaged folders) |
-| `DELETE /sessions/{folder}` | Session **Delete…** asks for confirmation, then removes the managed application folder and its matching tracker row. Close Excel before deleting. |
+| `DELETE /sessions/{folder}` | Session **Delete…** asks for confirmation, then removes the managed application folder and its matching tracker row (folder staged, row deleted, folder restored if the row delete fails). 404 for unknown/unmanaged folders; 423 if the tracker is locked; 409 if files are held open. Returns `{warning}` when the staged folder could not be fully removed. |
 | `POST /extract` | posting -> Jev answers + derived + LLM values in one call (`use_jev` / `use_llm` toggles); also returns `duplicates: [{folder, reason}]` |
 | `POST /sessions` | create folder + session.json + Excel row (extraction + manual values + row overrides); 409 `DuplicateError` (with `duplicates`) unless `allow_duplicate: true` |
 | `POST /sessions/{folder}/duplicate` | clone into a new folder dated today (`{values}` overrides applied before naming); copies posting, Jev/LLM, notes, estimate flag, upload preferences; files/Q&A empty; always allows same posting hash |
 | `PUT /sessions/{folder}/flags` | UI-only session flags (not Excel), currently `{compensation_estimated}` |
 | `PUT /sessions/{folder}/notes` | free-text Notes tab body (`{notes}`); session.json only |
 | `PUT /sessions/{folder}/posting` `{text}` | save nonblank raw text to `session.json` and `posting.txt` and recompute the duplicate hash |
-| `PUT /sessions/{folder}/row` | write edited fields; body `{values, force_columns}` — `force_columns` overwrite, others fill-only-empty |
-| `POST /sessions/{folder}/row/retry` | flush `review.pending_write` (`{values, force_columns}`) after Excel is closed |
+| `PUT /sessions/{folder}/row` | write edited fields; body `{values, force_columns, confirmed_folder?}` — `force_columns` overwrite (blank clears), others fill-only-empty. A forced Requisition_ID change, or filling an empty one, that changes the folder name returns 409 `{detail: {rename_to}}` until `confirmed_folder` equals that name; then the folder move, Excel Folder link, and session.json update happen together. Returns `{folder, report, row}` (`folder` is the new name after a rename) |
+| `POST /sessions/{folder}/row/retry?confirmed_folder=` | flush `review.pending_write` (`{values, force_columns}`) after Excel is closed; same 409 `rename_to` flow and response as `PUT /row` |
 | `POST /sessions/{folder}/reextract` `{use_jev, use_llm}` | run extraction again on the stored posting; returns `{extraction, row, diff:[{column, current, proposed, changed}]}` over the extracted columns; writes nothing to Excel, replaces `jev`/`llm` in session.json |
 | `GET|POST /sessions/{folder}/files` | manifest view (`FilesView`: files, upload mode, required docs, untracked, missing, `x`, tools) / multipart upload (`files[]`) |
 | `PUT .../files/order` `{order}` · `PUT .../files/{idx}` `{doc_type}` · `DELETE .../files/{idx}` | reorder (renumbers on disk), set doc type, delete input |
@@ -423,13 +434,14 @@ If no dates qualify, the card shows an explanatory message in place of these sta
 | `POST .../files/adopt` `{name}` · `PUT .../files/upload-mode` `{upload_mode}` | adopt an untracked file / override upload mode |
 | `GET .../files/thumb/{name}?width=` · `GET .../files/download/{name}?inline=` | first-page PNG / file download or inline open |
 | `GET /files/tools` · `POST /files/convert` (multipart `file` + `target`) · `POST /files/convert-all-pdf` (multipart `files`) | tool availability / standalone converter / multi-file → PDF (zip when >1; PDFs passed through) |
+| `GET /questions` | read-only index across sessions: `{items: [{folder, created_at, organization, title, question}], tracker_error}`; newest session first; organization/title from Excel, else `review.values` |
 | `GET /sessions/{folder}/qa` | `QAView`: questions, usage, context-file presence + path, `answers.md` presence, org/title |
 | `POST .../qa/questions` `{questions:[{text, limit?}]}` · `PUT .../qa/questions/order` `{order}` · `PUT .../qa/questions/{qid}` `{text?, limit?, clear_limit?, answer?}` · `DELETE .../qa/questions/{qid}` | manage questions; `answer` = manual answer |
 | `POST .../qa/answer` `{ids?}` · `POST .../qa/regenerate/{qid}` `{feedback?}` | answer pending (or given ids) in one call / redo one with feedback |
 | `GET/PUT /settings` | config view / partial update `{config}` written to `htp.config.json` (400 with field names on validation error) |
 | `GET /logs?lines=` | tail of `Applications/.htp_logs/htp.log` (1-2000 lines) |
 
-LLM/Jev failures return HTTP 502 with the provider message (as in Resumate); Excel lock returns 423; duplicate posting 409 (`type: "DuplicateError"`); conversion failures and invalid file operations 400; missing files 404; uploads over 50 MB 413; missing candidate context 412.
+LLM/Jev failures return HTTP 502 with the provider message (as in Resumate); Excel lock returns 423; duplicate posting 409 (`type: "DuplicateError"`); folder rename awaiting confirmation 409 (`detail.rename_to`); rename to an existing folder 409; conversion failures and invalid file operations 400; missing files 404; uploads over 50 MB 413; missing candidate context 412.
 
 ### Logging
 
@@ -465,7 +477,7 @@ LLM/Jev failures return HTTP 502 with the provider message (as in Resumate); Exc
 python -m pytest
 ```
 
-Run from the repo root with the venv active. `tests/conftest.py` points `HTP_CONFIG` at a scratch config before `backend` is imported and gives every test a fresh Applications dir, a synthetic tracker (22 headers, table `Applications`, seed row with the formula) and a candidate-context file under `tmp_path`. Jev and Claude are never called: `test_jev_schema.py` feeds synthetic answers to `derive()`, `test_qa.py` uses a scripted fake client, and `test_api.py` monkeypatches `extract` / `ClaudeClient` in the routers and drives the API through `TestClient`. LibreOffice is not required (PDF/PNG only).
+Run from the repo root with the venv active. `tests/conftest.py` points `HTP_CONFIG` at a scratch config before `backend` is imported and gives every test a fresh Applications dir, a synthetic tracker (22 headers, table `Applications`, seed row with the formula) and a candidate-context file under `tmp_path`. Jev and Claude are never called: `test_jev_schema.py` feeds synthetic answers to `derive()`, `test_qa.py` uses a scripted fake client, and `test_api.py` monkeypatches `extract` / `selected_client` in the routers (or the `anthropic` / `openai` SDK constructors) and drives the API through `TestClient`. LibreOffice is not required (PDF/PNG only).
 
 ### Frontend
 

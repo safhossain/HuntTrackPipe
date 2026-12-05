@@ -70,6 +70,66 @@ def test_delete_application_removes_folder_and_excel_row(client, env, session):
     assert client.delete(url).status_code == 404
 
 
+def test_clear_and_rename_requires_exact_confirmation(client, env, session):
+    tracker = Tracker(env.tracker_abs)
+    source = session.folder
+    suffix = source.removeprefix("R-12345_")
+    attachment = "example.txt"
+    (env.applications_abs / source / attachment).write_text("keep")
+    index = tracker.find_row(source)
+    for value, prefix in [("   ", "null"), ("REF_A", "REF_A"), ("REF_B", "REF_B")]:
+        target = f"{prefix}_{suffix}"
+        request = {"values": {"Requisition_ID": value, "Recruiter_Name": "  "},
+                   "force_columns": ["Requisition_ID", "Recruiter_Name"]}
+        url = f"/api/sessions/{source}/row"
+        before = tracker.read_row(source)
+        preview = client.put(url, json=request)
+        assert preview.status_code == 409 and preview.json()["detail"]["rename_to"] == target
+        assert client.put(url, json={**request, "confirmed_folder": "wrong"}).status_code == 409
+        assert tracker.read_row(source) == before
+        response = client.put(url, json={**request, "confirmed_folder": target})
+        assert response.status_code == 200 and response.json()["folder"] == target
+        assert tracker.find_row(target) == index and tracker.find_row(source) is None
+        assert not (env.applications_abs / source).exists()
+        assert (env.applications_abs / target / attachment).read_text() == "keep"
+        detail = client.get(f"/api/sessions/{target}").json()
+        assert detail["session"]["session_id"] == session.session_id
+        for values in (detail["row"], detail["session"]["review"]["values"]):
+            assert values["Requisition_ID"] == (value.strip() or None)
+            assert values["Recruiter_Name"] is None
+            assert values["Organization"] == before["Organization"]
+        wb, ws, table = tracker._open()
+        assert ws.cell(index, tracker._headers(ws, table)["Folder"]).hyperlink.target == target + "/"
+        wb.close()
+        source = target
+
+
+def test_queued_rename_collision_and_save_failure(client, env, session, monkeypatch):
+    tracker = Tracker(env.tracker_abs)
+    folder = session.folder
+    target = folder.replace("R-12345_", "NEW_", 1)
+    source = env.applications_abs / folder
+    destination = env.applications_abs / target
+    url = f"/api/sessions/{folder}/row"
+    tracker.owner_file.touch()
+    assert client.put(url, json={"values": {"Requisition_ID": "NEW"}, "force_columns": ["Requisition_ID"]}).status_code == 423
+    tracker.owner_file.unlink()
+    pending = (source / "session.json").read_bytes()
+    assert client.post(url + "/retry").json()["detail"]["rename_to"] == target
+    destination.mkdir()
+    assert client.post(url + "/retry", params={"confirmed_folder": target}).status_code == 409
+    destination.rmdir()
+    def fail_save(self, wb):
+        raise PermissionError("file open")
+    with monkeypatch.context() as patch:
+        patch.setattr(Tracker, "_save", fail_save)
+        assert client.post(url + "/retry", params={"confirmed_folder": target}).status_code == 409
+    assert (source / "session.json").read_bytes() == pending
+    assert not destination.exists()
+    assert tracker.read_row(folder)["Requisition_ID"] == "R-12345"
+    assert client.post(url + "/retry", params={"confirmed_folder": target}).json()["folder"] == target
+
+
 def test_delete_application_rollback_and_lock(client, env, session, monkeypatch):
     tracker = Tracker(env.tracker_abs)
     url = f"/api/sessions/{session.folder}"
@@ -122,7 +182,7 @@ def test_health_meta_settings(client):
     assert client.get("/api/health").json()["ok"] is True
     meta = client.get("/api/meta").json()
     assert meta["extracted_columns"][0] == "Requisition_ID" and "upload_modes" in meta
-    assert set(meta["editable_option_columns"]) == {"Application_Status", "Applied_Through", "Found_From"}
+    assert set(meta["editable_option_columns"]) == {"Application_Status", "Outcome", "Applied_Through", "Found_From"}
     assert "LinkedIn" in meta["options"]["Applied_Through"]
     s = client.get("/api/settings").json()
     assert s["config"]["candidate_name"] == "Test Candidate" and s["tracker_exists"] is True
@@ -584,16 +644,31 @@ def test_add_option_persists_and_syncs_excel(client, env):
     expected = ["AshbyHQ", "Email", "Greenhouse", "Indeed", "Lever", "LinkedIn", "Org-Portal", "UltiPro", "Workday", "Other"]
     assert body["value"] == "Lever" and body["excel_synced"] is True
     assert body["options"]["Applied_Through"] == expected
-    # First add seeds all three editable lists into config.
+    # First add seeds every editable list into config.
     on_disk = json.loads(config_mod.CONFIG_PATH.read_text(encoding="utf-8"))
     assert on_disk["options"]["Applied_Through"][-1] == "Lever"
-    assert "Application_Status" in on_disk["options"] and "Found_From" in on_disk["options"]
+    assert {"Application_Status", "Outcome", "Found_From"} <= on_disk["options"].keys()
     assert client.get("/api/meta").json()["options"]["Applied_Through"] == expected
     assert Tracker(env.tracker_abs).read_list_options(["Applied_Through"])["Applied_Through"] == expected
 
     assert client.post("/api/meta/options/Applied_Through", json={"value": "Lever"}).status_code == 409
-    assert client.post("/api/meta/options/Outcome", json={"value": "Maybe"}).status_code == 400
+    assert client.post("/api/meta/options/Work_Mode", json={"value": "Maybe"}).status_code == 400
     assert client.post("/api/meta/options/Applied_Through", json={"value": "A,B"}).status_code == 400
+
+
+def test_add_outcome_option_persists_and_syncs_excel(client, env):
+    from backend.excel.tracker import Tracker
+
+    r = client.post("/api/meta/options/Outcome", json={"value": "On hold"})
+    assert r.status_code == 200, r.text
+    assert r.json()["excel_synced"] is True
+    outcomes = r.json()["options"]["Outcome"]
+    assert "On hold" in outcomes and "Ghosted" in outcomes and "Pending" in outcomes
+    assert json.loads(config_mod.CONFIG_PATH.read_text(encoding="utf-8"))["options"]["Outcome"][-1] == "On hold"
+    assert Tracker(env.tracker_abs).read_list_options(["Outcome"])["Outcome"] == outcomes
+    assert client.post("/api/meta/options/Outcome", json={"value": "Pending"}).status_code == 409
+    status = client.get("/api/tracker/status?force=true").json()["dropdown_sync"]
+    assert any(c["column"] == "Outcome" and not c["changed"] for c in status["columns"])
 
 
 def test_add_option_defers_excel_when_locked(client, env):
@@ -649,3 +724,38 @@ def test_tracker_status_lock_and_dropdown_sync(client, env):
     assert r.json()["dropdown_sync"]["status"] == "in_sync"
     assert r.json()["suggest_sync"] is False
     assert tracker.read_list_options(["Applied_Through"])["Applied_Through"] == options["Applied_Through"]
+
+
+def test_questions_index_lists_every_session_newest_first(client, env, session):
+    from backend.pipeline import create_application
+
+    other, _ = create_application(
+        env, posting_text="Data Analyst at Globex", posting_url=None,
+        extraction=sample_extraction(Requisition_ID="G-1", Organization="Globex", Position_Title="Data Analyst"),
+    )
+    store = session_store.SessionStore(env.applications_abs)
+    other.created_at = "2099-01-01T00:00:00+00:00"
+    store.save(other)
+    assert client.get("/api/questions").json() == {"items": [], "tracker_error": None}
+
+    client.post(f"/api/sessions/{session.folder}/qa/questions",
+                json={"questions": [{"text": "Why Acme?"}, {"text": "Biggest project?", "limit": {"unit": "words", "value": 50}}]})
+    client.post(f"/api/sessions/{other.folder}/qa/questions", json={"questions": [{"text": "Why Globex?"}]})
+    qid = client.get(f"/api/sessions/{other.folder}/qa").json()["qa"]["questions"][0]["id"]
+    client.put(f"/api/sessions/{other.folder}/qa/questions/{qid}", json={"answer": "Data."})
+
+    body = client.get("/api/questions").json()
+    assert body["tracker_error"] is None
+    assert [(i["folder"], i["question"]["text"]) for i in body["items"]] == [
+        (other.folder, "Why Globex?"), (session.folder, "Why Acme?"), (session.folder, "Biggest project?"),
+    ]
+    first = body["items"][0]
+    assert first["organization"] == "Globex" and first["title"] == "Data Analyst"
+    assert first["question"]["status"] == "answered" and first["question"]["answer"] == "Data."
+    assert body["items"][2]["question"]["limit"] == {"unit": "words", "value": 50}
+    assert body["items"][1]["question"]["status"] == "pending"
+
+    # Excel unreadable: fall back to the engine's last written values.
+    env.tracker_abs.unlink()
+    body = client.get("/api/questions").json()
+    assert body["tracker_error"] and body["items"][1]["organization"] == "Acme Corp"

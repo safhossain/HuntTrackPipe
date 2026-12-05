@@ -1,8 +1,8 @@
 """Tracker column registry: which columns the engine extracts, which are
 manual, and the dropdown options (mirrors the Excel data validations).
 
-Shipped defaults live here. ``Application_Status``, ``Applied_Through`` and
-``Found_From`` can be overridden via ``htp.config.json`` ``options`` and grown
+Shipped defaults live here. ``Application_Status``, ``Outcome``, ``Applied_Through``
+and ``Found_From`` can be overridden via ``htp.config.json`` ``options`` and grown
 from the UI; Excel list validations are synced from the resolved lists.
 """
 from __future__ import annotations
@@ -46,9 +46,10 @@ ENGINE_COLUMNS: tuple[str, ...] = ("Days_Since_Applied", "Folder")
 
 DATE_COLUMNS: tuple[str, ...] = ("Applied_Date", "Deadline")
 
-# Columns the UI may grow; Work_Mode / Employment_Type / Outcome / Role_Category stay code-only.
+# Columns the UI may grow; Work_Mode / Employment_Type / Role_Category stay code-only.
 EDITABLE_OPTION_COLUMNS: tuple[str, ...] = (
     "Application_Status",
+    "Outcome",
     "Applied_Through",
     "Found_From",
 )
@@ -76,7 +77,7 @@ DEFAULT_OPTIONS: dict[str, list[str]] = {
         "Technical Interview",
         "Final Round",
     ],
-    "Outcome": ["Pending", "Early interest", "Withdrawn", "Rejected", "Offer", "Accepted"],
+    "Outcome": ["Pending", "Early interest", "Ghosted", "Withdrawn", "Rejected", "Offer", "Accepted"],
     "Applied_Through": ["Org-Portal", "Indeed", "LinkedIn", "Email", "Workday", "Greenhouse", "AshbyHQ", "UltiPro", "Other"],
     "Found_From": ["HiringCafe", "LinkedIn", "Indeed", "GCJobs", "CRA", "Other"],
     "Role_Category": list(ROLE_CATEGORY_VALUES.values()),

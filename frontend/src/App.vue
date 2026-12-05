@@ -155,6 +155,7 @@ const openaiStatus = computed(() => {
         <nav class="flex min-w-0 gap-4 overflow-x-auto whitespace-nowrap text-sm">
           <RouterLink to="/" class="hover:text-indigo-600" active-class="text-indigo-600 font-medium" exact-active-class="text-indigo-600 font-medium">Dashboard</RouterLink>
           <RouterLink to="/new" class="hover:text-indigo-600" active-class="text-indigo-600 font-medium">New application</RouterLink>
+          <RouterLink to="/questions" class="hover:text-indigo-600" active-class="text-indigo-600 font-medium">Questions</RouterLink>
           <RouterLink to="/convert" class="hover:text-indigo-600" active-class="text-indigo-600 font-medium">Convert</RouterLink>
           <RouterLink to="/settings" class="hover:text-indigo-600" active-class="text-indigo-600 font-medium">Settings</RouterLink>
         </nav>
