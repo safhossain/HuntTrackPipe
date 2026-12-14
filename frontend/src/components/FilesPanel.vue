@@ -205,7 +205,7 @@ const fromLabel = (idx: number | null) => (idx === null ? 'source removed' : (in
             :title="nonPdfCount ? `Convert ${nonPdfCount} non-PDF input(s) to PDF (results added as new inputs)` : 'No non-PDF inputs'"
             @click="convertAllPdf"
           />
-          <button class="btn-secondary" :class="finalsHighlight && 'ring-2 ring-indigo-300'" :disabled="!!busy || !typedIndices.length" @click="makeAllFinals" :title="`Copy each typed input to ${candidate}_{DocType}_${view.x}.<ext>`">
+          <button class="btn-secondary" :class="finalsHighlight && 'ring-2 ring-indigo-300'" :disabled="!!busy || !typedIndices.length" @click="makeAllFinals" :title="`Copy each typed input to ${candidate}_{DocType}_${view.x}.<ext> (ParseeResume: Parsee_${candidate}_Resume_${view.x}.<ext>)`">
             {{ busy === 'finals' ? 'Working…' : `Make finals (${typedIndices.length})` }}
           </button>
           <button class="btn-primary" :class="combineHighlight && 'ring-2 ring-indigo-300 ring-offset-1'" :disabled="!!busy || !inputs.length" @click="combineAll" :title="`Merge all inputs into ${combinedName}`">

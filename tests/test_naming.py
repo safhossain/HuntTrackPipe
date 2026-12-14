@@ -58,6 +58,7 @@ def test_file_names():
     assert input_file_name(0, "My Resume (final).PDF") == "0_My-Resume-(final).pdf"
     assert input_file_name(3, "noext") == "3_noext"
     assert final_file_name("Jane Doe", "Resume", "R-1", ".PDF") == "Jane-Doe_Resume_R-1.pdf"
+    assert final_file_name("Jane Doe", "ParseeResume", "R-1", "pdf") == "Parsee_Jane-Doe_Resume_R-1.pdf"
     assert combined_file_name("Jane Doe", "Acme_Dev") == "Jane-Doe_Acme_Dev.pdf"
     with pytest.raises(ValueError):
         final_file_name("Jane", "Letter", "x", "pdf")

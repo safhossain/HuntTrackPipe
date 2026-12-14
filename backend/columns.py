@@ -40,11 +40,16 @@ MANUAL_COLUMNS: tuple[str, ...] = (
     "Outcome",
     "Applied_Through",
     "Found_From",
+    "Reapplied_Date",
 )
+
+# Second application date (one re-apply at most). Optional tracker column; the
+# Session page sets it through POST /sessions/{folder}/reapply.
+REAPPLIED_COLUMN = "Reapplied_Date"
 
 ENGINE_COLUMNS: tuple[str, ...] = ("Days_Since_Applied", "Folder")
 
-DATE_COLUMNS: tuple[str, ...] = ("Applied_Date", "Deadline")
+DATE_COLUMNS: tuple[str, ...] = ("Applied_Date", "Reapplied_Date", "Deadline")
 
 # Columns the UI may grow; Work_Mode / Employment_Type / Role_Category stay code-only.
 EDITABLE_OPTION_COLUMNS: tuple[str, ...] = (

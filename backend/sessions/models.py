@@ -59,6 +59,16 @@ class Review(BaseModel):
     compensation_estimated: bool = False
 
 
+class Reapply(BaseModel):
+    """The one re-apply this application allows. ``date`` mirrors Excel's
+    Reapplied_Date; the previous status/outcome are history kept only here."""
+
+    date: str  # YYYY-MM-DD
+    previous_status: str | None = None
+    previous_outcome: str | None = None
+    at: str = Field(default_factory=utc_now)
+
+
 class InputFile(BaseModel):
     index: int
     file: str
@@ -129,3 +139,4 @@ class Session(BaseModel):
     files: Files = Field(default_factory=Files)
     qa: QA = Field(default_factory=QA)
     notes: str = ""  # free-text Notes tab; session.json only
+    reapply: Reapply | None = None

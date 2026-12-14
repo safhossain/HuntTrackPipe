@@ -3,7 +3,7 @@
 Folder:   {Requisition_ID}_{Organization}_{Position_Title}_{Date_Created}
 X token:  Requisition_ID | {Organization}_{Position_Title} | Organization | Position_Title | Date_Created
 Inputs:   {count}_<original-name>.<ext>
-Finals:   {Candidate_Name}_{DocType}_{X}.<ext>
+Finals:   {Candidate_Name}_{DocType}_{X}.<ext>  (ParseeResume: Parsee_{Candidate_Name}_Resume_{X}.<ext>)
 Combined: {Candidate_Name}_{X}.pdf
 """
 from __future__ import annotations
@@ -18,7 +18,10 @@ NULL = "null"
 COMPONENT_MAX = 60
 PATH_MAX = 200
 
-DOC_TYPES = ("Resume", "CoverLetter", "Transcript", "Portfolio", "References", "Other")
+DOC_TYPES = ("Resume", "ParseeResume", "CoverLetter", "Transcript", "Portfolio", "References", "Other")
+# Doc types whose finals are another type's name behind a prefix: doc_type -> (prefix, name part).
+# A ParseeResume final never collides with the Resume final, so neither gets a -2 suffix.
+PREFIXED_FINALS: dict[str, tuple[str, str]] = {"ParseeResume": ("Parsee_", "Resume")}
 
 _ILLEGAL = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _MULTI_DASH = re.compile(r"-{2,}")
@@ -138,7 +141,8 @@ def input_file_name(index: int, original_name: str) -> str:
 def final_file_name(candidate_name: str, doc_type: str, x: str, ext: str) -> str:
     if doc_type not in DOC_TYPES:
         raise ValueError(f"doc_type must be one of {DOC_TYPES}, got {doc_type!r}")
-    return f"{candidate_token(candidate_name)}_{doc_type}_{x}.{ext.lstrip('.').lower()}"
+    prefix, part = PREFIXED_FINALS.get(doc_type, ("", doc_type))
+    return f"{prefix}{candidate_token(candidate_name)}_{part}_{x}.{ext.lstrip('.').lower()}"
 
 
 def combined_file_name(candidate_name: str, x: str) -> str:

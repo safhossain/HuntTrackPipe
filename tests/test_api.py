@@ -759,3 +759,69 @@ def test_questions_index_lists_every_session_newest_first(client, env, session):
     env.tracker_abs.unlink()
     body = client.get("/api/questions").json()
     assert body["tracker_error"] and body["items"][1]["organization"] == "Acme Corp"
+
+
+def _set_row(env, folder: str, **values):
+    Tracker(env.tracker_abs).write_row(folder, values, force_columns=set(values))
+
+
+def test_reapply_records_dates_status_and_history(client, env, session):
+    from datetime import timedelta
+
+    folder = session.folder
+    applied = date.today() - timedelta(days=30)
+    url = f"/api/sessions/{folder}/reapply"
+    assert "Set Applied_Date" in client.post(url, json={}).json()["detail"]
+
+    _set_row(env, folder, Applied_Date=applied, Application_Status="Applied", Outcome="Rejected")
+    r = client.post(url, json={"date": (applied - timedelta(days=1)).isoformat()})
+    assert r.status_code == 400 and "before Applied_Date" in r.json()["detail"]
+
+    r = client.post(url, json={})
+    assert r.status_code == 200, r.text
+    row = r.json()["row"]
+    assert row["Applied_Date"] == applied.isoformat()
+    assert row["Reapplied_Date"] == date.today().isoformat()
+    assert row["Application_Status"] == "Applied" and row["Outcome"] == "Pending"
+
+    saved = client.get(f"/api/sessions/{folder}").json()["session"]
+    assert saved["reapply"]["date"] == date.today().isoformat()
+    assert saved["reapply"]["previous_status"] == "Applied"
+    assert saved["reapply"]["previous_outcome"] == "Rejected"
+    assert saved["review"]["values"]["Reapplied_Date"] == date.today().isoformat()
+
+    r = client.post(url, json={})
+    assert r.status_code == 409 and "Already re-applied" in r.json()["detail"]
+
+    listed = next(s for s in client.get("/api/sessions").json()["sessions"] if s["folder"] == folder)
+    assert listed["row"]["Reapplied_Date"] == date.today().isoformat()
+
+    dup = client.post(f"/api/sessions/{folder}/duplicate", json={"values": {"Requisition_ID": "R-2"}}).json()["session"]
+    assert Tracker(env.tracker_abs).read_row(dup["folder"])["Reapplied_Date"] is None
+    assert dup["reapply"] is None
+
+
+def test_reapply_old_date_is_ghosted_immediately(client, env, session):
+    from datetime import timedelta
+
+    applied = date.today() - timedelta(days=60)
+    _set_row(env, session.folder, Applied_Date=applied, Application_Status="Applied", Outcome="Ghosted")
+    r = client.post(f"/api/sessions/{session.folder}/reapply", json={"date": (applied + timedelta(days=10)).isoformat()})
+    assert r.status_code == 200 and r.json()["row"]["Outcome"] == "Ghosted"
+
+
+def test_reapply_needs_migrated_tracker_and_unlocked_workbook(client, env, session):
+    from .conftest import LEGACY_HEADERS, make_tracker
+
+    folder = session.folder
+    owner = env.tracker_abs.with_name(f"~${env.tracker_abs.name}")
+    owner.write_text("")
+    try:
+        assert client.post(f"/api/sessions/{folder}/reapply", json={}).status_code == 423
+    finally:
+        owner.unlink()
+
+    make_tracker(env.tracker_abs, LEGACY_HEADERS)
+    r = client.post(f"/api/sessions/{folder}/reapply", json={})
+    assert r.status_code == 400 and "migrate_reapplied_date" in r.json()["detail"]
+    assert client.get(f"/api/sessions/{folder}").json()["session"]["reapply"] is None

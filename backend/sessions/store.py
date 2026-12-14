@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Lock
@@ -89,8 +90,11 @@ class SessionStore:
         return Session.model_validate_json(path.read_text(encoding="utf-8"))
 
     @contextmanager
-    def update_with_workbook(self, folder: str, destination: str, written: dict):
-        """Keep the folder and review aligned with the pending atomic workbook save."""
+    def update_with_workbook(
+        self, folder: str, destination: str, written: dict, mutate: Callable[[Session], None] | None = None,
+    ):
+        """Keep the folder and review aligned with the pending atomic workbook save.
+        ``mutate`` applies further session changes that must land with the same save."""
         original = self.folder_path(folder)
         target = self.folder_path(destination)
         root = self.root.resolve()
@@ -112,6 +116,8 @@ class SessionStore:
                 session.review.values.update({k: v for k, v in written.items() if k != "Folder"})
                 session.review.pending_write = None
                 session.review.written_at = utc_now()
+                if mutate is not None:
+                    mutate(session)
                 self._save_session(target / SESSION_FILE, session)
                 try:
                     yield

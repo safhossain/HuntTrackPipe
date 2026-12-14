@@ -1,6 +1,7 @@
 """Pydantic request / response models for the API."""
 from __future__ import annotations
 
+from datetime import date as Date
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -164,6 +165,10 @@ class RowWriteRequest(BaseModel):
     values: dict[str, Any]
     force_columns: list[str] = Field(default_factory=list)
     confirmed_folder: str | None = None
+
+
+class ReapplyRequest(BaseModel):
+    date: Date | None = None  # default: today
 
 
 class RowWriteResponse(BaseModel):

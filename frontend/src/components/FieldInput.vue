@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One tracker column -> the right input (select for dropdown columns, date for Applied_Date, text otherwise).
+// One tracker column -> the right input (select for dropdown columns, date for Applied_Date / Reapplied_Date, text otherwise).
 // Editable option columns (Application_Status, Outcome, Applied_Through, Found_From) can grow via "Add…".
 // Compensation shows a compact "Estimated." toggle (session-only; not an Excel column).
 import { computed, ref } from 'vue'
@@ -23,7 +23,7 @@ const app = useAppStore()
 const ADD = '__htp_add__'
 const options = computed(() => app.meta?.options[props.column] ?? null)
 const editable = computed(() => Boolean(app.meta?.editable_option_columns?.includes(props.column)))
-const isDate = computed(() => props.column === 'Applied_Date')
+const isDate = computed(() => props.column === 'Applied_Date' || props.column === 'Reapplied_Date')
 const isCompensation = computed(() => props.column === 'Compensation')
 const str = computed(() => (props.modelValue === null || props.modelValue === undefined ? '' : String(props.modelValue)))
 const adding = ref(false)

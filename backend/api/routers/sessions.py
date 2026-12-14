@@ -8,12 +8,12 @@ from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
 
-from ...columns import EXTRACTED_COLUMNS, list_validation_options
+from ...columns import EXTRACTED_COLUMNS, REAPPLIED_COLUMN, list_validation_options
 from ...duplicates import posting_hash
 from ...excel.tracker import TrackerError, TrackerLocked, tracker_write
 from ...naming import folder_with_requisition
 from ...pipeline import Extraction, create_application, duplicate_application, extract
-from ...sessions.models import Posting
+from ...sessions.models import Posting, Reapply, Session
 from ..deps import coerce_row_values, get_settings, get_store, get_tracker, report_model
 from ..models import (
     CreateSessionRequest,
@@ -22,6 +22,7 @@ from ..models import (
     DuplicateSessionRequest,
     ExtractResponse,
     PostingText,
+    ReapplyRequest,
     ReextractRequest,
     ReextractResponse,
     RowWriteRequest,
@@ -219,6 +220,61 @@ def write_row(folder: str, req: RowWriteRequest) -> RowWriteResponse:
         store.save(session)
         raise
     return RowWriteResponse(folder=target, report=report_model(report), row=tracker.read_row(target))
+
+
+def _text(v: Any) -> str | None:
+    return (str(v).strip() or None) if v is not None else None
+
+
+@router.post("/{folder}/reapply", response_model=RowWriteResponse)
+@tracker_write()
+def reapply(folder: str, req: ReapplyRequest) -> RowWriteResponse:
+    """Mark the one allowed re-apply: Reapplied_Date = ``date`` (default today),
+    Application_Status = Applied, Outcome = Pending. The previous status and outcome
+    are kept in session.json, saved together with the workbook."""
+    store, session = _load_or_404(folder)
+    tracker = get_tracker()
+    tracker.check_writable()
+    if REAPPLIED_COLUMN not in tracker.headers():
+        raise HTTPException(
+            400,
+            f"The tracker has no {REAPPLIED_COLUMN} column yet. Close Excel and run: "
+            "python -m scripts.one_time.migrate_reapplied_date",
+        )
+    row = tracker.read_row(folder)
+    if row is None:
+        raise HTTPException(400, "This application has no tracker row yet. Save the row first.")
+    applied = _norm(row.get("Applied_Date"))
+    if not isinstance(applied, str) or len(applied) < 10:
+        raise HTTPException(400, "Set Applied_Date before marking a re-apply.")
+    if _norm(row.get(REAPPLIED_COLUMN)) is not None:
+        raise HTTPException(
+            409, f"Already re-applied on {_norm(row[REAPPLIED_COLUMN])}. Edit or clear Reapplied_Date in the tracker row instead.",
+        )
+    when = req.date or date.today()
+    try:
+        too_early = when < date.fromisoformat(applied[:10])
+    except ValueError:
+        raise HTTPException(400, f"Applied_Date {applied!r} is not a date; fix it before marking a re-apply.")
+    if too_early:
+        raise HTTPException(400, f"The re-apply date cannot be before Applied_Date ({applied[:10]}).")
+
+    snapshot = Reapply(
+        date=when.isoformat(),
+        previous_status=_text(row.get("Application_Status")),
+        previous_outcome=_text(row.get("Outcome")),
+    )
+
+    def record(s: Session) -> None:
+        s.reapply = snapshot
+
+    values = {REAPPLIED_COLUMN: when, "Application_Status": "Applied", "Outcome": "Pending"}
+    report = tracker.write_row(
+        folder, values, force_columns=set(values), list_options=list_validation_options(get_settings()),
+        session_update=lambda result: store.update_with_workbook(folder, folder, result.written, mutate=record),
+    )
+    log.info("reapply %s on %s (was %s / %s)", folder, snapshot.date, snapshot.previous_status, snapshot.previous_outcome)
+    return RowWriteResponse(folder=folder, report=report_model(report), row=tracker.read_row(folder))
 
 
 def _norm(v: Any) -> Any:

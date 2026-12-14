@@ -3,7 +3,7 @@ description: Current implementation state of HuntTrackPipe, what's done, what's 
 alwaysApply: true
 ---
 
-# HuntTrackPipe - Current State (2026-12-05)
+# HuntTrackPipe - Current State (2026-12-09)
 
 ## Done: all 5 steps + post-step dropdown/lock work
 - **Step 1 (core + CLI)**: config, naming, session store, Jev client/questions/derive, schema builder, Claude client, post-processing, Excel writer (`backend/excel/tracker.py`), `backend/pipeline.py` (`extract()`, `create_application(..., allow_duplicate=)`), CLI `python -m backend.run` (`--allow-duplicate`, exit 5 on duplicate). Column lists / shipped dropdown defaults / `meta_payload()` live in `backend/columns.py`.
@@ -66,3 +66,13 @@ One-time migrations live under `scripts/one_time/` (`python -m scripts.one_time.
 
 ## Questions page (2026-12-05)
 - `GET /api/questions` (`backend/api/routers/questions.py`) returns every session's questions with folder, created_at, organization, title; read-only, newest session first. `QuestionsView.vue` at `/questions` (navbar link): search + Organization + Answered/Pending filters in the route query, cards link to `/sessions/{folder}?tab=questions`, Copy answer. No grouping of identical questions and no editing (user decision); refresh to see edits.
+
+## Re-apply (2026-12-09)
+- One re-apply per application (user decision: two dates max). Optional tracker column `Reapplied_Date` (right edge, date); `Applied_Date` keeps the first date. Added by `python -m scripts.one_time.migrate_reapplied_date` (`Tracker.add_reapplied_column`): header + table column list + styles, Days_Since_Applied cells and table calculated formula switched to `TODAY()-IF(Reapplied_Date="",Applied_Date,Reapplied_Date)`. `tracker.formulas_for(headers)` keeps the original formula on trackers without the column (never reference a missing column). `ensure_columns` now also appends `tableColumns`.
+- `POST /sessions/{folder}/reapply {date?}`: needs row + Applied_Date + blank Reapplied_Date + date >= Applied_Date; forces Reapplied_Date / Application_Status=Applied / Outcome=Pending; `session.reapply {date, previous_status, previous_outcome, at}` saved with the workbook via `store.update_with_workbook(..., mutate=)`. Previous status/outcome are history only (session.json, user decision).
+- Ghosted counts 21 days from the latest date (`tracker.last_applied`). Duplicate drops Reapplied_Date. New application form and CLI never set it.
+- UI: Session **Re-applied…** header action + panel; history line under the title; Reapplied_Date editable in the row form only when the row carries the column. Dashboard Applied cell shows `↻ date`, Days from latest. Metrics: re-apply = second submission in Status stats and the submission-count chart; Total card shows `· N re-applied`.
+- Checked on a scratch copy of the real tracker: migration updated all 143 rows, Excel (COM, read-only) opened it with 23 table columns and Days_Since_Applied computed from the re-apply date; browser re-apply flow and dashboard verified. The real tracker is NOT migrated yet.
+
+## ParseeResume doc type (2026-12-09)
+- `naming.DOC_TYPES` includes `ParseeResume` (user's own term; no further meaning needed). `naming.PREFIXED_FINALS` makes its final `Parsee_{Candidate}_Resume_{X}.<ext>`, so it never collides with the Resume final (no `-2`). `guess_doc_type` maps names containing `parsee` to it (checked before Resume). UI dropdown comes from `/meta` `doc_types`.

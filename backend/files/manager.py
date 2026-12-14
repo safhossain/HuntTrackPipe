@@ -2,7 +2,7 @@
 
 Everything lives inside the application folder:
   {count}_<name>.<ext>              inputs (display order == count)
-  {Candidate}_{DocType}_{X}.<ext>   finals (copies of inputs, renamed)
+  {Candidate}_{DocType}_{X}.<ext>   finals (copies of inputs, renamed; ParseeResume -> Parsee_{Candidate}_Resume_{X})
   {Candidate}_{X}.pdf               combined PDF
   .converted/                       PDF cache for non-PDF inputs
   .thumbs/                          first-page thumbnails
@@ -31,6 +31,7 @@ ANSWERS_FILE = "answers.md"
 RESERVED = {SESSION_FILE, POSTING_FILE, ANSWERS_FILE}
 
 _DOC_TYPE_HINTS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"parsee", re.I), "ParseeResume"),  # before Resume: "parsee_resume.pdf"
     (re.compile(r"cover[\s_-]*letter|coverletter|\bcl\b|cover", re.I), "CoverLetter"),
     (re.compile(r"resume|résumé|\bcv\b|curriculum", re.I), "Resume"),
     (re.compile(r"transcript|grades|marks", re.I), "Transcript"),

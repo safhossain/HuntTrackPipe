@@ -36,7 +36,10 @@ let notesSeq = 0
 const form = reactive<Row>({})
 const original = reactive<Row>({})
 
-const columns = computed(() => [...(app.meta?.extracted_columns ?? []), ...(app.meta?.manual_columns ?? [])])
+// Reapplied_Date only shows once the tracker has that column (the row read back from Excel carries it).
+const hasReappliedColumn = computed(() => Boolean(detail.value?.row && 'Reapplied_Date' in detail.value.row))
+const columns = computed(() => [...(app.meta?.extracted_columns ?? []), ...(app.meta?.manual_columns ?? [])]
+  .filter((c) => c !== 'Reapplied_Date' || hasReappliedColumn.value))
 const dirty = computed(() => columns.value.filter((c) => (form[c] ?? null) !== (original[c] ?? null)))
 const folderPath = computed(() => {
   const base = app.settings?.paths.applications_dir ?? ''
@@ -183,6 +186,52 @@ async function deleteApplication() {
     app.toast(errorText(e), 'error', 10000)
   } finally {
     deleting.value = false
+  }
+}
+
+// ---- re-apply (one at most) ----
+const showReapply = ref(false)
+const reapplying = ref(false)
+const reapplyDate = ref(todayIso())
+const reappliedOn = computed(() => fmtDate(detail.value?.row?.Reapplied_Date ?? null))
+/** History is only shown while it matches the Excel date (the cell can be edited or cleared). */
+const reapplyHistory = computed(() => {
+  const r = detail.value?.session.reapply
+  return r && r.date === reappliedOn.value ? r : null
+})
+const reapplyBlocked = computed(() => {
+  if (app.trackerLocked) return 'Close Excel first'
+  if (!detail.value?.row) return 'No tracker row yet'
+  if (!hasReappliedColumn.value) return 'The tracker has no Reapplied_Date column yet: close Excel and run python -m scripts.one_time.migrate_reapplied_date'
+  if (!detail.value.row.Applied_Date) return 'Set Applied_Date first'
+  if (reappliedOn.value) return `Already re-applied on ${reappliedOn.value}`
+  if (dirty.value.length) return 'Save or undo your edits first'
+  return null
+})
+
+function openReapply() {
+  reapplyDate.value = todayIso()
+  showReapply.value = true
+}
+
+async function confirmReapply() {
+  const folder = props.folder
+  if (reapplyBlocked.value || !reapplyDate.value) return
+  reapplying.value = true
+  try {
+    const { report } = await api.reapply(folder, reapplyDate.value)
+    showReapply.value = false
+    const ghosted = report.written.Outcome === 'Ghosted'
+    app.toast(
+      ghosted ? `Re-applied on ${reapplyDate.value}; that was 21+ days ago, so Outcome is Ghosted.` : `Marked re-applied on ${reapplyDate.value}.`,
+      ghosted ? 'info' : 'success',
+      ghosted ? 10000 : 4000,
+    )
+    if (props.folder === folder) await load()
+  } catch (e) {
+    app.toast(errorText(e), 'error', 10000)
+  } finally {
+    reapplying.value = false
   }
 }
 
@@ -374,13 +423,36 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
           created {{ fmtDate(detail.session.created_at) }} · upload mode <span class="font-mono">{{ detail.session.upload_mode }}</span>
           <span v-if="detail.session.review.written_at"> · last Excel write {{ detail.session.review.written_at.slice(0, 16).replace('T', ' ') }}</span>
         </p>
+        <p v-if="reappliedOn" class="text-xs text-slate-600">
+          ↻ Re-applied {{ reappliedOn }}<template v-if="detail.row?.Applied_Date"> (first applied {{ fmtDate(detail.row.Applied_Date) }})</template>
+          <template v-if="reapplyHistory"> · before: {{ reapplyHistory.previous_status ?? '—' }} / {{ reapplyHistory.previous_outcome ?? '—' }}</template>
+        </p>
       </template>
       <template #actions>
         <button type="button" class="btn-secondary toolbar-control text-red-700" :disabled="loading || saving || duplicating || postingSaving || reextracting || deleting || app.trackerLocked || folder !== detail.session.folder" :title="app.trackerLocked ? 'Close Excel first' : undefined" @click="deleteApplication">{{ deleting ? 'Deleting…' : 'Delete…' }}</button>
+        <button class="btn-secondary toolbar-control" :disabled="Boolean(reapplyBlocked) || reapplying || saving" :title="reapplyBlocked ?? 'Mark that you applied to this role again'" @click="openReapply">Re-applied…</button>
         <button class="btn-secondary toolbar-control" :disabled="duplicating || app.trackerLocked" :title="app.trackerLocked ? 'Close Excel first' : undefined" @click="openDuplicate">Duplicate…</button>
         <button class="btn-secondary toolbar-control" @click="copyPath" title="Copy folder path">Copy path</button>
       </template>
     </PageHeader>
+
+    <div v-if="showReapply" class="card space-y-3 border-indigo-200">
+      <div class="flex items-baseline justify-between gap-2">
+        <h3 class="font-semibold">Mark re-applied</h3>
+        <button type="button" class="text-sm text-slate-500 hover:text-slate-800" :disabled="reapplying" @click="showReapply = false">Cancel</button>
+      </div>
+      <p class="text-sm text-slate-600">
+        Keeps Applied_Date ({{ fmtDate(detail.row?.Applied_Date ?? null) }}) and sets Reapplied_Date. Status becomes <b>Applied</b> and Outcome <b>Pending</b>;
+        the current values ({{ detail.row?.Application_Status || '—' }} / {{ detail.row?.Outcome || '—' }}) are kept as history. Days since applied and the Ghosted rule then count from the re-apply date.
+      </p>
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <label class="block">
+          <span class="label">Reapplied date</span>
+          <input v-model="reapplyDate" type="date" class="input" :min="fmtDate(detail.row?.Applied_Date ?? null)" />
+        </label>
+        <button class="btn-primary" :disabled="reapplying || !reapplyDate || Boolean(reapplyBlocked)" :title="reapplyBlocked ?? undefined" @click="confirmReapply">{{ reapplying ? 'Saving…' : 'Mark re-applied' }}</button>
+      </div>
+    </div>
 
     <div v-if="showDuplicate" class="card space-y-3 border-indigo-200">
       <div class="flex items-baseline justify-between gap-2">

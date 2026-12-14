@@ -75,12 +75,16 @@ function splitCategories(raw: string): string[] {
   return [...new Set(parts.length ? parts : [text])]
 }
 
-function appliedIso(s: SessionSummary): string | null {
-  const v = s.row?.Applied_Date
+function isoCell(s: SessionSummary, col: string): string | null {
+  const v = s.row?.[col]
   if (v === null || v === undefined || String(v).trim() === '') return null
   const iso = String(v).slice(0, 10)
   return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : null
 }
+
+const appliedIso = (s: SessionSummary) => isoCell(s, 'Applied_Date')
+/** A re-apply only counts when the original Applied_Date is set too. */
+const reappliedIso = (s: SessionSummary) => (appliedIso(s) ? isoCell(s, 'Reapplied_Date') : null)
 
 const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
 
@@ -204,6 +208,7 @@ function barHeight(items: Bucket[], n: number): string {
 }
 
 const total = computed(() => props.sessions.length)
+const reappliedTotal = computed(() => props.sessions.filter((s) => reappliedIso(s)).length)
 const byOutcome = computed(() => outcomeColorBuckets(props.sessions.map((s) => s.row)))
 const byStatus = computed(() => tally((s) => cell(s, 'Application_Status'), STATUS_COLOR))
 const byWorkMode = computed(() => tally((s) => cell(s, 'Work_Mode')))
@@ -217,8 +222,10 @@ const byChannel = computed(() => tally((s) => cell(s, 'Applied_Through')))
 const byCreated = computed(() => {
   const grain = createdGrain.value
   const map = new Map<string, { label: string; n: number; monthLabel?: string; weekLabel?: string }>()
-  for (const s of props.sessions) {
-    const bucket = createdPeriodBucket(s.created_at || '', grain)
+  // One submission per session (its creation), plus one on the re-apply date.
+  const events = props.sessions.flatMap((s) => [s.created_at || '', ...(reappliedIso(s) ? [reappliedIso(s)!] : [])])
+  for (const at of events) {
+    const bucket = createdPeriodBucket(at, grain)
     const cur = map.get(bucket.key)
     if (cur) cur.n += 1
     else {
@@ -247,18 +254,22 @@ const byCreated = computed(() => {
     })
 })
 
-/** Sent = has Applied_Date. Avg = sent / inclusive calendar span of first→last Applied_Date. */
+/** Sent = each Applied_Date plus each Reapplied_Date. Avg = sent / inclusive calendar span of first→last date. */
 const sentStats = computed(() => {
   const byDate = new Map<string, number>()
   const byOrg = new Map<string, number>()
   const dates: string[] = []
+  let reapplied = 0
   for (const s of props.sessions) {
-    const d = appliedIso(s)
-    if (!d) continue
-    dates.push(d)
-    byDate.set(d, (byDate.get(d) ?? 0) + 1)
-    const org = cell(s, 'Organization')
-    if (org !== 'Not set') byOrg.set(org, (byOrg.get(org) ?? 0) + 1)
+    const again = reappliedIso(s)
+    if (again) reapplied += 1
+    for (const d of [appliedIso(s), again]) {
+      if (!d) continue
+      dates.push(d)
+      byDate.set(d, (byDate.get(d) ?? 0) + 1)
+      const org = cell(s, 'Organization')
+      if (org !== 'Not set') byOrg.set(org, (byOrg.get(org) ?? 0) + 1)
+    }
   }
   if (!dates.length) return null
   dates.sort()
@@ -279,6 +290,7 @@ const sentStats = computed(() => {
     .map(([label, n]) => ({ label, n }))
   return {
     sent: dates.length,
+    reapplied,
     avgPerDay: dates.length / Math.max(1, spanDays),
     spanDays,
     peakDate,
@@ -308,7 +320,7 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
       <div class="card flex flex-col items-center justify-center text-center">
         <p class="text-xs font-medium uppercase tracking-wide text-slate-500">Total applications</p>
         <p class="mt-1 text-4xl font-semibold tabular-nums text-indigo-700">{{ total }}</p>
-        <p class="mt-1 text-xs text-slate-500">Managed sessions</p>
+        <p class="mt-1 text-xs text-slate-500">Managed sessions<template v-if="reappliedTotal"> · {{ reappliedTotal }} re-applied</template></p>
       </div>
 
       <div class="card">
@@ -522,7 +534,7 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
           <div class="rounded-md bg-slate-50 px-2.5 py-2">
             <p class="text-[11px] uppercase tracking-wide text-slate-500">Avg applications / day</p>
             <p class="mt-0.5 text-lg font-semibold tabular-nums text-indigo-700">{{ sentStats.avgPerDay.toFixed(2) }}</p>
-            <p class="text-[11px] text-slate-400">{{ sentStats.sent }} with Applied_Date · {{ sentStats.spanDays }} day span</p>
+            <p class="text-[11px] text-slate-400">{{ sentStats.sent }} sent<template v-if="sentStats.reapplied"> ({{ sentStats.reapplied }} re-applied)</template> · {{ sentStats.spanDays }} day span</p>
           </div>
           <div class="rounded-md bg-slate-50 px-2.5 py-2">
             <p class="text-[11px] uppercase tracking-wide text-slate-500">Busiest apply day</p>

@@ -12,7 +12,8 @@ from __future__ import annotations
 import logging
 import os
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from copy import copy
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -25,18 +26,26 @@ from openpyxl.utils import get_column_letter, quote_sheetname, range_boundaries
 from openpyxl.workbook import Workbook
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.datavalidation import DataValidation
-from openpyxl.worksheet.table import Table
+from openpyxl.worksheet.table import Table, TableColumn, TableFormula
 from openpyxl.worksheet.worksheet import Worksheet
 
 TABLE_NAME = "Applications"
 FOLDER_COL = "Folder"
+REAPPLIED_COL = "Reapplied_Date"
+_APPLIED_REF = "Applications[[#This Row],[Applied_Date]]"
+_REAPPLIED_REF = f"Applications[[#This Row],[{REAPPLIED_COL}]]"
+# Formulas for a tracker without the Reapplied_Date column (the original layout).
 FORMULA_COLS: dict[str, str] = {
+    "Days_Since_Applied": f'=IF({_APPLIED_REF}="","",TODAY()-{_APPLIED_REF})',
+}
+# Once Reapplied_Date exists, days are counted from the re-apply date when it is set.
+REAPPLIED_FORMULA_COLS: dict[str, str] = {
     "Days_Since_Applied": (
-        '=IF(Applications[[#This Row],[Applied_Date]]="","",'
-        "TODAY()-Applications[[#This Row],[Applied_Date]])"
+        f'=IF({_APPLIED_REF}="","",TODAY()-IF({_REAPPLIED_REF}="",{_APPLIED_REF},{_REAPPLIED_REF}))'
     ),
 }
-DATE_COLS = {"Applied_Date", "Deadline"}
+DATE_COLS = {"Applied_Date", REAPPLIED_COL, "Deadline"}
+GHOSTED_AFTER_DAYS = 21
 NEW_ROW_DEFAULTS = {"Application_Status": "Not Applied", "Outcome": "Pending"}
 DATE_FORMAT = "yyyy-mm-dd"
 BACKUP_DIR = ".htp_backup"
@@ -190,10 +199,45 @@ def _norm(v: Any) -> Any:
     return v
 
 
+def formulas_for(headers: Iterable[str]) -> dict[str, str]:
+    """Formula columns for this table layout. A formula must never reference a
+    missing column, so Reapplied_Date is only used once the header exists."""
+    return REAPPLIED_FORMULA_COLS if REAPPLIED_COL in headers else FORMULA_COLS
+
+
+def _append_table_columns(table: Table, names: list[str]) -> None:
+    """Keep the table's column list in step with a widened ``ref``. A loaded table
+    carries its own column list; leaving it short makes Excel repair the file."""
+    if not table.tableColumns:
+        return  # openpyxl builds the list from the header row on save
+    next_id = max(c.id for c in table.tableColumns) + 1
+    for offset, name in enumerate(names):
+        table.tableColumns.append(TableColumn(id=next_id + offset, name=name))
+
+
 def owner_file_for(tracker_path: Path) -> Path:
     """Excel's lock/owner file next to the workbook (``~$name.xlsx``)."""
     p = Path(tracker_path)
     return p.with_name(f"~${p.name}")
+
+
+def _cell_date(value: Any) -> date | None:
+    value = _norm(value)
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            return None
+    return value if isinstance(value, date) else None
+
+
+def last_applied(row: dict[str, Any]) -> date | None:
+    """The date the latest application was sent: Reapplied_Date when set, else Applied_Date.
+    None when either date is present but unreadable."""
+    reapplied = row.get(REAPPLIED_COL)
+    if not _is_empty(reapplied):
+        return _cell_date(reapplied)
+    return _cell_date(row.get("Applied_Date"))
 
 
 def _mark_ghosted(ws: Worksheet, headers: dict[str, int], row: int, today: date) -> bool:
@@ -202,13 +246,10 @@ def _mark_ghosted(ws: Worksheet, headers: dict[str, int], row: int, today: date)
     outcome = ws.cell(row, headers["Outcome"])
     if _norm(ws.cell(row, headers["Application_Status"]).value) != "Applied" or _norm(outcome.value) != "Pending":
         return False
-    applied = _norm(ws.cell(row, headers["Applied_Date"]).value)
-    if isinstance(applied, str):
-        try:
-            applied = date.fromisoformat(applied)
-        except ValueError:
-            return False
-    if not isinstance(applied, date) or (today - applied).days < 21:
+    applied = last_applied({
+        name: ws.cell(row, headers[name]).value for name in ("Applied_Date", REAPPLIED_COL) if name in headers
+    })
+    if applied is None or (today - applied).days < GHOSTED_AFTER_DAYS:
         return False
     outcome.value = "Ghosted"
     return True
@@ -422,7 +463,7 @@ class Tracker:
                 self._extend_table(table, bottom - 1)
             else:
                 # Excel tables retain one reusable, empty data row.
-                for name, formula in FORMULA_COLS.items():
+                for name, formula in formulas_for(headers).items():
                     if name in headers:
                         ws.cell(bottom, headers[name]).value = formula
             self._save(wb)
@@ -453,6 +494,7 @@ class Tracker:
         table.ref = ref
         if table.autoFilter is not None:
             table.autoFilter.ref = ref
+        _append_table_columns(table, missing)
         self._save(wb)
         log.info("added tracker columns: %s (table now %s)", missing, ref)
         return missing
@@ -553,6 +595,70 @@ class Tracker:
         return present
 
     @tracker_write()
+    def add_reapplied_column(self) -> dict[str, Any]:
+        """One-time migration: append ``Reapplied_Date`` to the table and switch the
+        Days_Since_Applied formula (each row and the table's calculated column) to
+        count from it when set. Idempotent; returns what changed."""
+        self.check_writable()
+        wb, ws, table = self._open()
+        try:
+            headers = self._headers(ws, table)
+            min_col, header_row, max_col, max_row = self._bounds(table)
+            added = REAPPLIED_COL not in headers
+            if added:
+                col = max_col + 1
+                if any(not _is_empty(ws.cell(r, col).value) for r in range(header_row, max_row + 1)):
+                    raise TrackerError(
+                        f"Column {get_column_letter(col)} next to the table is not empty; clear it before adding {REAPPLIED_COL}."
+                    )
+                header = ws.cell(header_row, col, REAPPLIED_COL)
+                header._style = copy(ws.cell(header_row, max_col)._style)
+                applied_col = headers.get("Applied_Date")
+                for r in range(header_row + 1, max_row + 1):
+                    cell = ws.cell(r, col)
+                    if applied_col:
+                        cell._style = copy(ws.cell(r, applied_col)._style)
+                    cell.number_format = DATE_FORMAT
+                if applied_col:
+                    width = ws.column_dimensions[get_column_letter(applied_col)].width
+                    if width:
+                        ws.column_dimensions[get_column_letter(col)].width = width
+                self._extend_table_cols(table, col)
+                _append_table_columns(table, [REAPPLIED_COL])
+                headers[REAPPLIED_COL] = col
+
+            formulas = formulas_for(headers)
+            updated = 0
+            calculated: list[str] = []
+            for name, formula in formulas.items():
+                if name not in headers:
+                    continue
+                c = headers[name]
+                for r in range(header_row + 1, max_row + 1):
+                    cell = ws.cell(r, c)
+                    if cell.value == FORMULA_COLS[name] != formula:
+                        cell.value = formula
+                        updated += 1
+                for tc in table.tableColumns:
+                    current = tc.calculatedColumnFormula.attr_text if tc.calculatedColumnFormula is not None else None
+                    if tc.name == name and current is not None and current != formula.removeprefix("="):
+                        tc.calculatedColumnFormula = TableFormula(attr_text=formula.removeprefix("="))
+                        calculated.append(name)
+            if added or updated or calculated:
+                self._save(wb)
+            log.info("reapplied migration: added=%s formulas_updated=%d calculated=%s", added, updated, calculated)
+            return {"added": added, "formulas_updated": updated, "calculated_columns": calculated}
+        finally:
+            wb.close()
+
+    def _extend_table_cols(self, table: Table, new_max_col: int) -> None:
+        min_col, min_row, _, max_row = self._bounds(table)
+        ref = f"{get_column_letter(min_col)}{min_row}:{get_column_letter(new_max_col)}{max_row}"
+        table.ref = ref
+        if table.autoFilter is not None:
+            table.autoFilter.ref = ref
+
+    @tracker_write()
     def write_row(
         self,
         folder: str,
@@ -626,9 +732,13 @@ class Tracker:
         if _mark_ghosted(ws, headers, row, date.today()):
             report.written["Outcome"] = "Ghosted"
 
-        for column, formula in FORMULA_COLS.items():
-            if column in headers and _is_empty(ws.cell(row, headers[column]).value):
-                ws.cell(row, headers[column]).value = formula
+        for column, formula in formulas_for(headers).items():
+            if column not in headers:
+                continue
+            cell = ws.cell(row, headers[column])
+            # Fill a blank formula cell; upgrade the original formula once Reapplied_Date exists.
+            if _is_empty(cell.value) or (cell.value == FORMULA_COLS[column] != formula):
+                cell.value = formula
 
         if list_options:
             _min_c, min_row, _max_c, max_row = self._bounds(table)

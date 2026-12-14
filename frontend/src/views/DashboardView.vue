@@ -18,6 +18,8 @@ const loading = ref(false)
 const sessions = computed(() => (data.value?.sessions ?? []).map((session) => ({
   ...session,
   postingHref: postingUrlHref(session.row?.Posting_URL),
+  // Days count from the re-apply when there is one (same rule as the Excel formula).
+  daysSince: session.row?.Applied_Date ? daysSince(session.row.Reapplied_Date || session.row.Applied_Date) : null,
 })))
 
 // Filters live in the URL query so Back (in-app or browser) returns to the same filtered list.
@@ -369,8 +371,15 @@ const outcomeCls: Record<string, string> = {
                 </svg>
               </span>
             </td>
-            <td class="px-3 py-2 text-center align-middle tabular-nums">{{ fmtDate(s.row?.Applied_Date) }}</td>
-            <td class="px-3 py-2 text-center align-middle tabular-nums">{{ daysSince(s.row?.Applied_Date) ?? '' }}</td>
+            <td class="px-3 py-2 text-center align-middle tabular-nums">
+              {{ fmtDate(s.row?.Applied_Date) }}
+              <span
+                v-if="s.row?.Reapplied_Date"
+                class="block whitespace-nowrap text-xs opacity-75"
+                :title="`Re-applied ${fmtDate(s.row.Reapplied_Date)}`"
+              >↻ {{ fmtDate(s.row.Reapplied_Date) }}</span>
+            </td>
+            <td class="px-3 py-2 text-center align-middle tabular-nums">{{ s.daysSince ?? '' }}</td>
             <td class="px-3 py-2">
               <RouterLink :to="{ name: 'session', params: { folder: s.folder } }" class="application-row-link font-mono text-xs hover:underline">{{ s.folder }}</RouterLink>
               <span v-if="s.pending_write" class="chip ml-1 bg-amber-100 text-amber-800" title="Excel write pending">pending</span>

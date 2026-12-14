@@ -29,7 +29,8 @@ const manual = reactive<Row>({
 const compensationEstimated = ref(false)
 
 const extractedCols = computed(() => app.meta?.extracted_columns ?? [])
-const manualCols = computed(() => app.meta?.manual_columns ?? [])
+// Reapplied_Date is set later from the Session page, never at creation.
+const manualCols = computed(() => (app.meta?.manual_columns ?? []).filter((c) => c !== 'Reapplied_Date'))
 const cleanedPosting = computed(() => cleanPostingText(posting.value))
 
 async function copyPosting() {

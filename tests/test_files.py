@@ -30,6 +30,7 @@ def fm(env) -> FileManager:
 
 def test_guess_doc_type_and_safe_name():
     assert guess_doc_type("Jane_Resume_2026.pdf") == "Resume"
+    assert guess_doc_type("Parsee_Resume.pdf") == "ParseeResume"
     assert guess_doc_type("cover letter.docx") == "CoverLetter"
     assert guess_doc_type("unofficial-transcript.pdf") == "Transcript"
     assert guess_doc_type("notes.txt") is None
@@ -76,6 +77,20 @@ def test_add_final_reorder_remove(env, session, fm):
     assert session.files.finals[0].from_index == 0
     store.save(session)
     assert store.load(session.folder).files.inputs[0].file == "0_My-Resume.pdf"
+
+
+def test_parsee_resume_final_does_not_bump_resume_final(env, session, fm):
+    folder = fm.folder(session)
+    fm.add_input_bytes(session, "resume.pdf", pdf_bytes(1, "resume"))
+    fm.add_input_bytes(session, "resume for parsee.pdf", pdf_bytes(1, "parsee"))
+    assert [i.doc_type for i in session.files.inputs] == ["Resume", "ParseeResume"]
+    parsee = fm.make_final(session, 1, "R-12345")
+    resume = fm.make_final(session, 0, "R-12345")
+    assert parsee.file == "Parsee_Test-Candidate_Resume_R-12345.pdf" and parsee.doc_type == "ParseeResume"
+    assert resume.file == "Test-Candidate_Resume_R-12345.pdf"
+    assert (folder / parsee.file).exists() and (folder / resume.file).exists()
+    fm.make_final(session, 1, "R-12345")  # re-making replaces, still unsuffixed
+    assert sorted(f.file for f in session.files.finals) == [parsee.file, resume.file]
 
 
 def test_combine_and_outputs(env, session, fm):

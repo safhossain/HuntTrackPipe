@@ -328,6 +328,8 @@ export interface Session {
   files: Files
   qa: QA
   notes: string
+  /** The one re-apply: date mirrors Reapplied_Date; previous status/outcome are history. */
+  reapply: { date: string; previous_status: string | null; previous_outcome: string | null; at: string } | null
 }
 
 export interface SessionSummary {
@@ -407,6 +409,11 @@ export const api = {
     request<{ folder: string; report: WriteReport; row: Row | null }>(`/sessions/${encodeURIComponent(folder)}/row`, {
       method: 'PUT',
       body: JSON.stringify({ values, force_columns, confirmed_folder }),
+    }),
+  reapply: (folder: string, date: string) =>
+    request<{ folder: string; report: WriteReport; row: Row | null }>(`/sessions/${encodeURIComponent(folder)}/reapply`, {
+      method: 'POST',
+      body: JSON.stringify({ date }),
     }),
   retryRow: (folder: string, confirmedFolder?: string) =>
     request<{ folder: string; report: WriteReport; row: Row | null }>(`/sessions/${encodeURIComponent(folder)}/row/retry${confirmedFolder ? '?confirmed_folder=' + encodeURIComponent(confirmedFolder) : ''}`, { method: 'POST' }),

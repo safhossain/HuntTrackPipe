@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from .columns import ENGINE_COLUMNS, EXTRACTED_COLUMNS, MANUAL_COLUMNS, list_validation_options
+from .columns import ENGINE_COLUMNS, EXTRACTED_COLUMNS, MANUAL_COLUMNS, REAPPLIED_COLUMN, list_validation_options
 from .config import Settings
 from .duplicates import DuplicateError, find_duplicates, posting_hash
 from .excel.tracker import Tracker, TrackerError, WriteReport
@@ -327,6 +327,7 @@ def duplicate_application(
     for col in ENGINE_COLUMNS:
         base.pop(col, None)
     base.pop("Folder", None)
+    base.pop(REAPPLIED_COLUMN, None)  # a duplicate is a new application, not a re-apply
 
     overrides = values or {}
     unknown = [k for k in overrides if k not in EXTRACTED_COLUMNS and k not in MANUAL_COLUMNS]

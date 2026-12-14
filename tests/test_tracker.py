@@ -4,9 +4,16 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from backend.excel.tracker import BACKUP_DIR, Tracker, TrackerError, TrackerLocked
+from backend.excel.tracker import (
+    BACKUP_DIR,
+    FORMULA_COLS,
+    REAPPLIED_FORMULA_COLS,
+    Tracker,
+    TrackerError,
+    TrackerLocked,
+)
 
-from .conftest import HEADERS, make_tracker
+from .conftest import HEADERS, LEGACY_HEADERS, make_tracker
 
 
 @pytest.fixture
@@ -53,7 +60,7 @@ def test_first_write_uses_seed_row_and_defaults(tracker: Tracker):
     assert row["Application_Status"] == "Not Applied" and row["Outcome"] == "Pending"
     assert str(row["Days_Since_Applied"]).startswith("=IF(")
     assert row["Position_Title"] is None
-    assert _table_ref(tracker.path) == "A1:V2"
+    assert _table_ref(tracker.path) == "A1:W2"
     assert "Position_Title" not in rep.written
 
 
@@ -61,7 +68,7 @@ def test_second_folder_appends_and_extends_table(tracker: Tracker):
     tracker.write_row("F1", {"Organization": "Acme"})
     rep = tracker.write_row("F2", {"Organization": "Beta"})
     assert rep.row == 3 and rep.created
-    assert _table_ref(tracker.path) == "A1:V3"
+    assert _table_ref(tracker.path) == "A1:W3"
     assert [r["Folder"] for r in tracker.read_all()] == ["F1", "F2"]
     assert str(tracker.read_row("F2")["Days_Since_Applied"]).startswith("=IF(")
 
@@ -108,6 +115,7 @@ def test_ensure_columns_appends_headers(tmp_path: Path):
     assert t.ensure_columns(["Location_Country", "Location_City"]) == ["Location_Country", "Location_City"]
     assert t.headers() == slim + ["Location_Country", "Location_City"]
     assert _table_ref(path) == "A1:E2"
+    assert [c.name for c in load_workbook(path)["Sheet1"].tables["Applications"].tableColumns] == t.headers()
     assert t.ensure_columns(["Location_Country", "Location_City"]) == []  # idempotent
     t.write_row("F1", {"Location_Country": "Canada", "Location_City": "Toronto"})
     row = t.read_row("F1")
@@ -252,3 +260,84 @@ def test_dropdown_compare_and_cache(env):
     assert c.status == "mismatched"
     assert any(d.column == "Found_From" and d.changed for d in c.columns)
     assert editable_list_options(env)["Found_From"] != ["X"]
+
+
+def test_days_formula_counts_from_reapplied_date(tracker: Tracker):
+    tracker.write_row("F1", {"Organization": "Acme"})
+    assert tracker.read_row("F1")["Days_Since_Applied"] == REAPPLIED_FORMULA_COLS["Days_Since_Applied"]
+
+
+def test_legacy_tracker_never_references_missing_column(tmp_path: Path):
+    t = Tracker(make_tracker(tmp_path / "legacy.xlsx", LEGACY_HEADERS))
+    t.write_row("F1", {"Organization": "Acme"})
+    t.write_row("F2", {"Organization": "Beta"})
+    for folder in ("F1", "F2"):
+        assert t.read_row(folder)["Days_Since_Applied"] == FORMULA_COLS["Days_Since_Applied"]
+    with pytest.raises(TrackerError):
+        t.write_row("F1", {"Reapplied_Date": date.today()})
+
+
+def test_ghosted_counts_from_reapplied_date(tracker: Tracker):
+    today = date.today()
+    base = {"Application_Status": "Applied", "Outcome": "Pending", "Applied_Date": today - timedelta(days=60)}
+    tracker.write_row("recent", {**base, "Reapplied_Date": today - timedelta(days=5)})
+    tracker.write_row("old", {**base, "Reapplied_Date": today - timedelta(days=21)})
+    tracker.write_row("bad", {**base, "Reapplied_Date": "soon"})
+    assert tracker.read_row("recent")["Outcome"] == "Pending"
+    assert tracker.read_row("old")["Outcome"] == "Ghosted"
+    assert tracker.read_row("bad")["Outcome"] == "Pending"
+    assert tracker.read_row("recent")["Reapplied_Date"] == today - timedelta(days=5)
+    assert tracker.mark_ghosted_applications(today + timedelta(days=16)) == 1
+    assert tracker.read_row("recent")["Outcome"] == "Ghosted"
+
+
+def test_add_reapplied_column_migrates_legacy_tracker(tmp_path: Path):
+    from openpyxl.worksheet.table import TableFormula
+
+    path = make_tracker(tmp_path / "legacy.xlsx", LEGACY_HEADERS)
+    t = Tracker(path, backups_keep=2)
+    t.write_row("F1", {"Organization": "Acme", "Applied_Date": date(2026, 11, 16)})
+    t.write_row("F2", {"Organization": "Beta"})
+    wb = load_workbook(path)
+    table = wb["Sheet1"].tables["Applications"]
+    for col in table.tableColumns:
+        if col.name == "Days_Since_Applied":
+            col.calculatedColumnFormula = TableFormula(attr_text=FORMULA_COLS["Days_Since_Applied"][1:])
+    wb.save(path)
+
+    result = t.add_reapplied_column()
+    assert result == {"added": True, "formulas_updated": 2, "calculated_columns": ["Days_Since_Applied"]}
+    assert t.headers() == HEADERS
+    assert _table_ref(path) == "A1:W3"
+    ws = load_workbook(path)["Sheet1"]
+    table = ws.tables["Applications"]
+    assert [c.name for c in table.tableColumns] == HEADERS
+    calc = next(c for c in table.tableColumns if c.name == "Days_Since_Applied").calculatedColumnFormula
+    assert calc.attr_text == REAPPLIED_FORMULA_COLS["Days_Since_Applied"][1:]
+    assert ws.cell(2, len(HEADERS)).number_format == "yyyy-mm-dd"
+    for folder in ("F1", "F2"):
+        assert t.read_row(folder)["Days_Since_Applied"] == REAPPLIED_FORMULA_COLS["Days_Since_Applied"]
+    assert t.read_row("F1")["Applied_Date"] == date(2026, 11, 16)
+
+    assert t.add_reapplied_column() == {"added": False, "formulas_updated": 0, "calculated_columns": []}
+    t.write_row("F1", {"Reapplied_Date": date(2026, 12, 9)})
+    assert t.read_row("F1")["Reapplied_Date"] == date(2026, 12, 9)
+
+
+def test_add_reapplied_column_refuses_occupied_neighbour(tmp_path: Path):
+    path = make_tracker(tmp_path / "legacy.xlsx", LEGACY_HEADERS)
+    wb = load_workbook(path)
+    wb["Sheet1"].cell(1, len(LEGACY_HEADERS) + 1).value = "my notes"
+    wb.save(path)
+    with pytest.raises(TrackerError):
+        Tracker(path).add_reapplied_column()
+
+
+def test_old_formula_is_upgraded_on_write(tmp_path: Path):
+    path = make_tracker(tmp_path / "t.xlsx")
+    wb = load_workbook(path)
+    wb["Sheet1"].cell(2, HEADERS.index("Days_Since_Applied") + 1).value = FORMULA_COLS["Days_Since_Applied"]
+    wb.save(path)
+    t = Tracker(path)
+    t.write_row("F1", {"Organization": "Acme"})
+    assert t.read_row("F1")["Days_Since_Applied"] == REAPPLIED_FORMULA_COLS["Days_Since_Applied"]
