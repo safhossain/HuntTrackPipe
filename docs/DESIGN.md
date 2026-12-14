@@ -83,6 +83,7 @@ HuntTrackPipe/
     tests/applicationColors.test.mjs  # Node tests for priority and row/chart agreement
     package.json            # dev, build, typecheck, test:colors, preview
   tests/                    # pytest suite (offline; synthetic tracker + fake Jev/Claude)
+  scripts/dev/              # sandbox runner, fake providers, synthetic tracker (section 17)
   scripts/one_time/         # one-shot tracker migrations (locations, role category, employment type)
   pytest.ini
   docs/DESIGN.md
@@ -489,6 +490,18 @@ python -m pytest
 ```
 
 Run from the repo root with the venv active. `tests/conftest.py` points `HTP_CONFIG` at a scratch config before `backend` is imported and gives every test a fresh Applications dir, a synthetic tracker (22 headers, table `Applications`, seed row with the formula) and a candidate-context file under `tmp_path`. Jev and Claude are never called: `test_jev_schema.py` feeds synthetic answers to `derive()`, `test_qa.py` uses a scripted fake client, and `test_api.py` monkeypatches `extract` / `selected_client` in the routers (or the `anthropic` / `openai` SDK constructors) and drives the API through `TestClient`. LibreOffice is not required (PDF/PNG only).
+
+### Sandbox (running app, no real data or paid calls)
+
+```powershell
+npm run sandbox               # UI http://localhost:5280, API :8110, fake providers :8111
+npm run sandbox -- --smoke    # start, run the main flows through the API, stop
+npm run sandbox -- --stop     # stop one left running in the background
+```
+
+`scripts/dev/sandbox.py` builds a synthetic tracker and sample applications in `%TEMP%\htp_sandbox` (rebuilt on each start unless `--keep`), then runs uvicorn and Vite against them with `HTP_CONFIG`, `HTP_API_PORT`, `HTP_UI_PORT` and `HTP_VITE_CACHE` set. `--provider openai` selects the other provider. The API runs without reload, so restart after backend edits; Vite reloads frontend edits itself. Killing only an outer shell (npm) can leave it running on Windows: use `--stop`.
+
+`scripts/dev/fake_providers.py` answers the Jev, Claude and OpenAI HTTP calls, so the real clients run unchanged (`jev.base_url` in the sandbox config, `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` and dummy keys in the environment). Answers come from pattern matching on the posting: they check plumbing, not model quality. Markers in a posting or question force `[[fail:jev]]`, `[[fail:llm]]`, `[[credit]]`, `[[slow:8]]` and `[[long]]` (answers over their limit). A locked tracker is simulated by creating `~$job_application_tracker.xlsx` next to the sandbox tracker.
 
 ### Frontend
 

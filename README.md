@@ -74,6 +74,8 @@ npm --prefix frontend run build
 
 The frontend build runs TypeScript checks and produces the production bundle. `test:colors` checks color priority, row/chart agreement, split-outcome counts, and legacy outcome labels without starting the API.
 
+Try the app on throwaway data with fake providers (no API cost, `JobHunting/` untouched, own ports 5280 / 8110): `npm run sandbox`. See [DESIGN section 17](docs/DESIGN.md#17-tests).
+
 ### Prereqs
 - Python 3.11+ (developed on 3.14 in the shared `resumate_env` venv)
 - Node 22.18+ (the color tests use Node's built-in TypeScript support)

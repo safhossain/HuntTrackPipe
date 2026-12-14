@@ -1,0 +1,244 @@
+"""Local stand-in for Jev, Claude and OpenAI (DESIGN.md section 17).
+
+The real clients talk to it over HTTP, so their request building and response
+parsing run unchanged; only the base URL differs. Answers come from simple
+pattern matching on the posting, so the same input always gives the same output.
+
+Markers placed anywhere in a posting or question force a behaviour:
+  [[fail:jev]]  Jev returns HTTP 400
+  [[fail:llm]]  Claude / OpenAI return HTTP 400
+  [[credit]]    Claude / OpenAI report exhausted credits
+  [[slow:8]]    Claude / OpenAI wait 8 seconds before answering
+  [[long]]      application answers ignore their length limit
+"""
+from __future__ import annotations
+
+import json
+import re
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+_SUBROLES = ("Python", "FastAPI", "React", "Vue", "TypeScript", "Java", "Kubernetes", "AWS", "Azure", "SQL", "Power BI")
+
+# First match wins, so the narrower buckets come first.
+_ROLE_CATEGORIES = (
+    ("fullstack", r"full[- ]?stack"),
+    ("frontend", r"front[- ]?end"),
+    ("backend", r"back[- ]?end"),
+    ("data_engineering", r"data engineer"),
+    ("data_analytics", r"data analyst|business intelligence"),
+    ("applied_ai", r"\bLLM\b|applied AI"),
+    ("ai_ml", r"machine learning"),
+    ("devops_sre", r"devops|\bSRE\b"),
+    ("cybersecurity", r"security"),
+    ("qa_testing", r"\bQA\b|quality assurance"),
+)
+
+
+def _find(pattern: str, text: str) -> str | None:
+    m = re.search(pattern, text, re.I | re.M)
+    return m.group(1).strip() if m else None
+
+
+def parse_posting(text: str) -> dict[str, Any]:
+    """What this fake "extracts". Keys match the LLM schema field names."""
+    first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    title, _, org_from_title = first.partition(" - ")
+    location = _find(r"^Location:\s*(.+)$", text)
+    city, _, country = (location or "").partition(",")
+    work_mode = next(
+        (v for p, v in ((r"hybrid", "Hybrid"), (r"remote", "Remote"), (r"on[- ]?site|in[- ]office", "In-person"))
+         if re.search(p, text, re.I)),
+        None,
+    )
+    employment = next(
+        (v for p, v in ((r"co-?op", "co_op"), (r"\bintern", "internship"), (r"contract", "contract"),
+                        (r"part[- ]time", "part_time"), (r"full[- ]time", "full_time"))
+         if re.search(p, text, re.I)),
+        None,
+    )
+    return {
+        "requisition_id": _find(r"(?:Req(?:uisition)?|Job|Reference)\s*(?:ID|#)\s*:\s*([\w-]+)", text),
+        "organization": _find(r"^Company:\s*(.+)$", text) or org_from_title.strip() or None,
+        "position_title": title.strip() or None,
+        "location_country": country.strip() or None,
+        "location_city": city.strip() or None,
+        "compensation": _find(r"^(?:Salary|Pay|Compensation):?\s*(.*\d.*?)\.?$", text),
+        "deadline": _find(r"Apply by\s*(\d{4}-\d{2}-\d{2})", text),
+        "recruiter_name": _find(r"^Contact:\s*([^,\n]+)", text),
+        "recruiter_contact": _find(r"([\w.+-]+@[\w-]+\.[\w.]+)", text),
+        "subrole_categories": [s for s in _SUBROLES if re.search(rf"\b{re.escape(s)}\b", text, re.I)][:3],
+        "position_level": _find(r"\b(Intern|Junior|Intermediate|Senior|Staff|Lead)\b", text),
+        "work_mode": work_mode,
+        "employment_type": employment,  # Jev choice key
+    }
+
+
+# -- Jev ----------------------------------------------------------------------
+
+_WORK_MODE_KEYS = {"In-person": "in_person", "Hybrid": "hybrid", "Remote": "remote"}
+
+
+def jev_answers(posting: str, questions: dict[str, dict]) -> dict[str, dict]:
+    found = parse_posting(posting)
+    docs = {"cover_letter": r"cover letter", "transcript": r"transcript", "portfolio": r"portfolio",
+            "references": r"references"}
+
+    def noul(yes: Any) -> dict:
+        return {"type": "noul", "noul": 0.95 if yes else 0.05}
+
+    def choice(value: str | None, fallback: str) -> dict:
+        # A low confidence makes the app ask the LLM instead, as with the real service.
+        return {"type": "choice", "choice": value or fallback, "confidence": 0.95 if value else 0.4}
+
+    out: dict[str, dict] = {}
+    for key in questions:
+        if key == "is_job_posting":
+            out[key] = noul(re.search(r"hiring|responsibilit|apply|salary", posting, re.I))
+        elif key.startswith("has_"):
+            out[key] = noul(found.get(key.removeprefix("has_")))
+        elif key.startswith("requires_"):
+            out[key] = noul(re.search(docs[key.removeprefix("requires_")], posting, re.I))
+        elif key == "work_mode":
+            out[key] = choice(_WORK_MODE_KEYS.get(found["work_mode"]), "unknown")
+        elif key == "employment_type":
+            out[key] = choice(found["employment_type"], "unknown")
+        elif key == "upload_mode":
+            mode = ("single_combined_file" if re.search(r"single (combined )?file|one file", posting, re.I)
+                    else "separate_uploads" if re.search(r"separate", posting, re.I) else None)
+            out[key] = choice(mode, "not_stated")
+        elif key == "role_category":
+            role = next((k for k, p in _ROLE_CATEGORIES if re.search(p, posting, re.I)), None)
+            out[key] = choice(role, "other_tech")
+    return out
+
+
+# -- LLM ----------------------------------------------------------------------
+
+
+def _answer(question: str, limit: tuple[int, str] | None, long: bool) -> str:
+    text = f"This is a sandbox answer to the question: {question} It is generated locally and says nothing real."
+    if long:
+        return " ".join([text] * 6)
+    if limit is None:
+        return text
+    value, unit = limit
+    return " ".join(text.split()[:value]) if unit == "words" else text[:value].rstrip()
+
+
+def llm_output(user: str, schema: dict[str, Any], long: bool = False) -> dict[str, Any]:
+    """JSON matching ``schema`` for either the extraction or the Q&A call."""
+    props = schema["properties"]
+    if list(props) == ["answers"]:
+        ids = props["answers"]["items"]["properties"]["id"]["enum"]
+        answers = []
+        for qid in ids:
+            block = re.search(rf"- id: {re.escape(qid)}\n  question: (.*)\n  limit: (.*)", user)
+            question, limit_text = (block.group(1), block.group(2)) if block else ("", "")
+            m = re.match(r"max (\d+) (char|word)", limit_text)
+            limit = (int(m.group(1)), "words" if m.group(2) == "word" else "chars") if m else None
+            answers.append({"id": qid, "answer": _answer(question, limit, long)})
+        return {"answers": answers}
+
+    found = parse_posting(user.removeprefix("<job_posting>\n").removesuffix("\n</job_posting>"))
+    out: dict[str, Any] = {}
+    for name, spec in props.items():
+        value = found.get(name)
+        if name in ("work_mode", "employment_type"):
+            allowed = spec["anyOf"][0]["enum"]
+            key = (value or "").replace("_", " ").replace("co op", "co-op").lower()
+            value = next((v for v in allowed if key and key in v.lower()), "Unknown")
+        out[name] = value
+    return out
+
+
+# -- HTTP ---------------------------------------------------------------------
+
+
+class _Handler(BaseHTTPRequestHandler):
+    def log_message(self, *_args: Any) -> None:  # keep the sandbox console readable
+        pass
+
+    def _send(self, status: int, body: dict) -> None:
+        data = json.dumps(body).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self) -> None:
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode("utf-8")
+        body = json.loads(raw or "{}")
+        path = self.path.split("?")[0]
+        if path == "/__stop":  # `npm run sandbox -- --stop`
+            self.server.stop_requested.set()
+            return self._send(200, {})
+        if path == "/v1/systemone":
+            if "[[fail:jev]]" in raw:
+                return self._send(400, {"error": "forced Jev failure"})
+            answers = jev_answers(body["state"]["posting"], body["questions"])
+            return self._send(200, {"model": "jev-sandbox", "answers": answers, "usage": {}})
+        if path not in ("/v1/messages", "/v1/responses"):
+            return self._send(404, {"error": f"unknown path {path}"})
+
+        claude = path == "/v1/messages"
+        slow = re.search(r"\[\[slow:(\d+)\]\]", raw)
+        if slow:
+            time.sleep(min(int(slow.group(1)), 60))
+        if "[[credit]]" in raw:
+            if claude:
+                return self._send(400, {"type": "error", "error": {
+                    "type": "invalid_request_error", "message": "Your credit balance is too low (sandbox)."}})
+            return self._send(429, {"error": {
+                "message": "sandbox", "type": "insufficient_quota", "code": "credit_balance_exhausted"}})
+        if "[[fail:llm]]" in raw:
+            return self._send(400, {"type": "error", "error": {
+                "type": "invalid_request_error", "message": "forced LLM failure"}})
+
+        if claude:
+            user, schema = body["messages"][0]["content"], body["output_config"]["format"]["schema"]
+        else:
+            user, schema = body["input"], body["text"]["format"]["schema"]
+        text = json.dumps(llm_output(user, schema, long="[[long]]" in raw))
+        tokens = {"input_tokens": len(raw) // 4, "output_tokens": len(text) // 4}
+        if claude:
+            return self._send(200, {
+                "id": "msg_sandbox", "type": "message", "role": "assistant", "model": body["model"],
+                "content": [{"type": "text", "text": text}], "stop_reason": "end_turn", "stop_sequence": None,
+                "usage": tokens,
+            })
+        return self._send(200, {
+            "id": "resp_sandbox", "object": "response", "created_at": 0, "model": body["model"],
+            "status": "completed", "parallel_tool_calls": False, "tool_choice": "auto", "tools": [],
+            "output": [{"id": "msg_sandbox", "type": "message", "role": "assistant", "status": "completed",
+                        "content": [{"type": "output_text", "text": text, "annotations": []}]}],
+            "usage": {**tokens, "total_tokens": sum(tokens.values()),
+                      "input_tokens_details": {"cached_tokens": 0},
+                      "output_tokens_details": {"reasoning_tokens": 0}},
+        })
+
+
+def start(port: int = 0) -> ThreadingHTTPServer:
+    """Serve on 127.0.0.1 in a background thread; ``port=0`` picks a free one."""
+    server = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
+    server.stop_requested = threading.Event()
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def provider_env(url: str) -> dict[str, str]:
+    """Environment that points the Claude and OpenAI SDKs at the fake server.
+
+    Setting the keys also stops ``.env`` from supplying real ones (dotenv never
+    overrides). Jev takes its base URL from ``jev.base_url`` in the config.
+    """
+    return {
+        "TYPESAFE_API_KEY": "sandbox-key",
+        "ANTHROPIC_API_KEY": "sandbox-key",
+        "OPENAI_API_KEY": "sandbox-key",
+        "ANTHROPIC_BASE_URL": url,
+        "OPENAI_BASE_URL": f"{url}/v1",
+    }
