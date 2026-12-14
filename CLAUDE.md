@@ -11,9 +11,10 @@ Python is the shared venv: `C:/Users/saf/Documents/coding/Python/Virtual_Environ
 | Task | Command |
 |---|---|
 | Backend tests | `$PY -m pytest` |
-| Frontend types | `npm --prefix frontend run typecheck` |
+| Frontend types (not `build`: it rewrites the tracked `frontend/dist/`) | `npm --prefix frontend run typecheck` |
 | Row color rules | `npm --prefix frontend run test:colors` |
 | Run main flows end to end | `npm run sandbox -- --smoke` |
+| Browser tests (starts its own sandbox, ~1 min) | `npm --prefix frontend run test:e2e` |
 | App to click through | `npm run sandbox` (in the background), open http://localhost:5280 |
 | Stop that sandbox | `npm run sandbox -- --stop` |
 
@@ -58,6 +59,6 @@ More conventions: `.cursor/rules/backend-conventions.mdc` and `frontend-conventi
 ## Done means
 
 1. Tests and typecheck pass, with a test for new backend behavior.
-2. The changed flow was run in the sandbox (in the browser for UI changes).
+2. The browser tests pass, with one added or updated for a changed UI flow (`frontend/e2e/`). Look at the page in the sandbox too when layout or styling changed.
 3. `docs/DESIGN.md` matches the change. Put detail there only; `README.md` changes when setup or a user-visible workflow does.
 4. Say what you didn't verify.

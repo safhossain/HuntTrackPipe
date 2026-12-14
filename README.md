@@ -69,6 +69,7 @@ Tests (venv active, repo root; never touches `JobHunting/`):
 ```powershell
 python -m pytest
 npm --prefix frontend run test:colors
+npm --prefix frontend run test:e2e
 npm --prefix frontend run build
 ```
 

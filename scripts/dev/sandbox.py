@@ -147,11 +147,12 @@ def require_free(port: int) -> None:
     raise SystemExit(f"Port {port} is already in use. Stop whatever is on it or pass another port.")
 
 
-def kill_children_with_parent(children: list[subprocess.Popen]):
+def kill_children_with_parent():
     """On Windows, killing this script would otherwise leave the servers running.
-    A job object ends them when our handle to it closes, however we die."""
+    Put ourselves in a job object: children inherit it, and it ends them all when
+    our handle closes, however we die."""
     if os.name != "nt":
-        return None
+        return
     import ctypes
     from ctypes import wintypes
 
@@ -167,15 +168,15 @@ def kill_children_with_parent(children: list[subprocess.Popen]):
     k32.CreateJobObjectW.restype = wintypes.HANDLE
     k32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
     k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
     job = k32.CreateJobObjectW(None, None)
     info = Extended()
     info.basic.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
     ok = k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))
-    for child in children:
-        ok = ok and k32.AssignProcessToJobObject(job, int(child._handle))
+    ok = ok and k32.AssignProcessToJobObject(job, k32.GetCurrentProcess())
     if not ok:
         print(f"warning: could not tie the servers to this process (error {ctypes.get_last_error()})")
-    return job
+    # The handle is deliberately never closed: process exit closes it.
 
 
 def wait_ready(url: str, children: list[subprocess.Popen], timeout_s: float = 60) -> None:
@@ -277,16 +278,15 @@ def main(argv: list[str] | None = None) -> int:
     if fresh:
         seed(root, a.provider, fake_url)
 
+    kill_children_with_parent()
     children: list[subprocess.Popen] = []
-    job = None
     try:
         children.append(subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "backend.main:app", "--port", str(a.api_port),
              "--log-level", "warning"], cwd=REPO, env=env))
+        wait_ready(f"http://127.0.0.1:{a.api_port}", children)  # before Vite, so it logs no proxy errors
         children.append(subprocess.Popen([node, str(vite)], cwd=REPO / "frontend", env=env))
-        job = kill_children_with_parent(children)
         url = f"http://localhost:{a.ui_port}"
-        wait_ready(f"http://127.0.0.1:{a.api_port}", children)  # first, so Vite logs no proxy errors
         wait_ready(url, children)
         if a.smoke:
             smoke(url, root)
@@ -315,7 +315,6 @@ def main(argv: list[str] | None = None) -> int:
             except subprocess.TimeoutExpired:
                 child.kill()
         fake.shutdown()
-        del job
 
 
 if __name__ == "__main__":

@@ -1,0 +1,68 @@
+import { expect, test } from './fixtures'
+
+const textFile = (name: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(`Sandbox ${name}`) })
+
+test('files: upload, make a final and combine into one PDF', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  await page.goto(`${application.url}?tab=files`)
+  let thumbnails = 0
+  page.on('response', (r) => {
+    if (r.url().includes('/files/thumb/')) thumbnails += 1
+  })
+  await page.locator('input[type=file]').setInputFiles([textFile('resume.txt'), textFile('cover-letter.txt')])
+  await expect(page.getByText('0_resume.txt', { exact: true })).toBeVisible()
+  await expect(page.getByText('1_cover-letter.txt', { exact: true })).toBeVisible()
+
+  // Let the previews finish: a second LibreOffice run alongside them can fail (see known-bugs).
+  await expect.poll(() => thumbnails, { timeout: 60_000 }).toBe(2)
+  await page.getByRole('button', { name: 'Make finals (2)' }).click()
+  const resumeFinal = `Sandbox-Candidate_Resume_${application.requisitionId}.txt`
+  await expect(page.getByRole('link', { name: resumeFinal })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Combine → PDF' }).click()
+  await expect(page.getByRole('link', { name: `Sandbox-Candidate_${application.requisitionId}.pdf` })).toBeVisible({
+    timeout: 60_000, // LibreOffice's first run creates its profile
+  })
+  await expect(page.getByText(/2 pages · 2 inputs/)).toBeVisible()
+})
+
+test('questions: add, answer, and find it on the Questions page', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  const question = `Why ${application.organization}?`
+  await page.goto(`${application.url}?tab=questions`)
+  await page.getByPlaceholder('Paste the question from the application form').fill(question)
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByRole('button', { name: 'Answer pending (1)' }).click()
+  await expect(page.locator('textarea').last()).toHaveValue(/sandbox answer/)
+
+  await page.getByRole('link', { name: 'Questions', exact: true }).click()
+  await page.getByLabel('Search').fill(application.organization)
+  await expect(page.getByRole('article')).toHaveCount(1)
+  await expect(page.getByRole('article')).toContainText('answered')
+})
+
+test('notes are saved', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  await page.goto(application.url)
+  await page.getByRole('button', { name: 'notes' }).click()
+  const saved = page.waitForResponse((r) => r.url().endsWith('/notes'))
+  await page.locator('textarea').fill('Call back on Friday')
+  await saved
+  await page.reload()
+  await page.getByRole('button', { name: 'notes' }).click()
+  await expect(page.locator('textarea')).toHaveValue('Call back on Friday')
+})
+
+test('the converter turns a text file into a downloaded PDF', async ({ page }) => {
+  await page.goto('/convert')
+  await page.locator('input[type=file]').setInputFiles(textFile('letter.txt'))
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Convert & download' }).click()
+  expect((await download).suggestedFilename()).toBe('letter.pdf')
+})
+
+test('settings shows the sandbox configuration', async ({ page }) => {
+  await page.goto('/settings')
+  await expect(page.getByText('ANTHROPIC_API_KEY set')).toBeVisible()
+  await expect(page.getByLabel('Candidate name (file names)')).toHaveValue('Sandbox Candidate')
+})

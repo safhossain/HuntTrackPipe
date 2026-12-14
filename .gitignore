@@ -7,5 +7,6 @@
 JobHunting/Applications/*
 JobHunting/candidate_context.txt
 htp.config.json
+frontend/test-results/
 prompt.txt
 JobHunting/misc/*
