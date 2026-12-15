@@ -175,7 +175,7 @@ const deleting = ref(false)
 async function deleteApplication() {
   const folder = props.folder
   if (deleting.value || folder !== detail.value?.session.folder) return
-  if (!window.confirm(`Delete “${folder}”?\n\nThis permanently removes the application folder, all files inside it, and its Excel tracker row.`)) return
+  if (!window.confirm(`Delete “${folder}”?\n\nThis moves the application folder, with all files inside it, to the Recycle Bin and removes its Excel tracker row.`)) return
   deleting.value = true
   try {
     const { warning } = await api.deleteSession(folder)

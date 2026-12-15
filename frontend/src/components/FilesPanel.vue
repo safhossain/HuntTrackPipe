@@ -123,8 +123,8 @@ async function move(from: number, to: number) {
 // ---- per-file actions ----
 const setDocType = (i: InputFile, v: string) => run('doctype', () => api.setDocType(props.folder, i.index, v || null))
 const remove = (i: InputFile) => {
-  if (!confirm(`Delete ${i.file} from the folder?`)) return
-  return run('delete', () => api.deleteInput(props.folder, i.index), `Deleted ${i.file}`)
+  if (!confirm(`Move ${i.file} to the Recycle Bin?`)) return
+  return run('delete', () => api.deleteInput(props.folder, i.index), `Moved ${i.file} to the Recycle Bin`)
 }
 const convertOne = (i: InputFile, target: string) => {
   if (!target) return
@@ -145,8 +145,8 @@ const convertAllPdf = () =>
     `Converted ${nonPdfCount.value} file(s) to PDF`,
   )
 const deleteOutput = (name: string) => {
-  if (!confirm(`Delete ${name}?`)) return
-  return run('delete-output', () => api.deleteOutput(props.folder, name), `Deleted ${name}`)
+  if (!confirm(`Move ${name} to the Recycle Bin?`)) return
+  return run('delete-output', () => api.deleteOutput(props.folder, name), `Moved ${name} to the Recycle Bin`)
 }
 const adopt = (name: string) => run('adopt', () => api.adoptFile(props.folder, name), `Adopted ${name}`)
 const setMode = (mode: string) => run('mode', () => api.setUploadMode(props.folder, mode))

@@ -274,6 +274,7 @@ def main(argv: list[str] | None = None) -> int:
         "HTP_VITE_CACHE": str(root / ".vite"),  # not shared with a running `npm run dev`
         "NO_PROXY": "127.0.0.1,localhost",
         "HTP_NO_REVEAL": "1",  # "Open in folder" logs instead of opening Explorer
+        "HTP_NO_RECYCLE": "1",  # throwaway data is deleted outright, not sent to the Recycle Bin
     })
     os.environ["HTP_CONFIG"] = env["HTP_CONFIG"]  # before the first `backend` import
     if fresh:

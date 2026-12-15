@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+import sys
+import time
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Lock
@@ -11,7 +13,64 @@ from .models import Posting, Session, utc_now
 
 SESSION_FILE = "session.json"
 POSTING_FILE = "posting.txt"
+LOCK_FILE = ".htp_sessions.lock"
+LOCK_TIMEOUT_S = 30.0
 _WRITE_LOCK = Lock()
+
+
+class SessionLockTimeout(TimeoutError):
+    pass
+
+
+@contextmanager
+def write_lock(root: Path, timeout: float | None = None) -> Iterator[None]:
+    """Serialize session.json writes across threads *and* processes (the API,
+    a maintenance script, a second server). The OS lock sits on
+    ``<applications_dir>/.htp_sessions.lock`` and is released if a process dies."""
+    with _WRITE_LOCK:
+        root.mkdir(parents=True, exist_ok=True)
+        with open(root / LOCK_FILE, "a+b") as fh:
+            _lock(fh, LOCK_TIMEOUT_S if timeout is None else timeout)
+            try:
+                yield
+            finally:
+                _unlock(fh)
+
+
+if sys.platform == "win32":
+    import msvcrt
+
+    def _lock(fh, timeout: float) -> None:
+        deadline = time.monotonic() + timeout
+        while True:
+            fh.seek(0)
+            try:
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+                return
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise SessionLockTimeout(f"Another HTP process held {LOCK_FILE} for {timeout:.0f}s.")
+                time.sleep(0.05)
+
+    def _unlock(fh) -> None:
+        fh.seek(0)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+else:
+    import fcntl
+
+    def _lock(fh, timeout: float) -> None:
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise SessionLockTimeout(f"Another HTP process held {LOCK_FILE} for {timeout:.0f}s.")
+                time.sleep(0.05)
+
+    def _unlock(fh) -> None:
+        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
 
 def _replace_file(path: Path, data: bytes) -> None:
@@ -47,7 +106,7 @@ class SessionStore:
         return path
 
     def save(self, session: Session) -> None:
-        with _WRITE_LOCK:
+        with write_lock(self.root):
             path = self.folder_path(session.folder) / SESSION_FILE
             if path.exists():
                 # A save for notes, files, or Q&A may have loaded before a posting edit.
@@ -62,7 +121,7 @@ class SessionStore:
         Requests that take a while (model calls, conversions) must write through
         this, changing only their own fields, so they do not undo edits saved
         in the meantime."""
-        with _WRITE_LOCK:
+        with write_lock(self.root):
             session = self.load(folder)
             mutate(session)
             self._save_session(self.folder_path(folder) / SESSION_FILE, session)
@@ -72,7 +131,7 @@ class SessionStore:
         folder_path = self.folder_path(folder)
         if folder_path.name != folder or folder_path.resolve().parent != self.root.resolve():
             raise FileNotFoundError(f"No session for folder {folder!r}")
-        with _WRITE_LOCK:
+        with write_lock(self.root):
             session = self.load(folder)
             posting_path = folder_path / POSTING_FILE
             try:
@@ -113,7 +172,7 @@ class SessionStore:
         for name, path in ((folder, original), (destination, target)):
             if name.startswith(".") or path.name != name or path.resolve() != root / name or path.is_symlink():
                 raise ValueError("Expected a managed application folder directly inside the applications directory.")
-        with _WRITE_LOCK:
+        with write_lock(self.root):
             saved = (original / SESSION_FILE).read_bytes()
             session = Session.model_validate_json(saved)
             if session.folder != folder:

@@ -24,6 +24,25 @@ test('files: upload, make a final and combine into one PDF', async ({ page, newA
   await expect(page.getByText(/2 pages · 2 inputs/)).toBeVisible()
 })
 
+test('files: deleting an input goes to the Recycle Bin and keeps its final', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  await page.goto(`${application.url}?tab=files`)
+  await page.locator('input[type=file]').setInputFiles([textFile('resume.txt')])
+  await page.getByRole('button', { name: 'Make finals (1)' }).click()
+  const resumeFinal = `Sandbox-Candidate_Resume_${application.requisitionId}.txt`
+  await expect(page.getByRole('link', { name: resumeFinal })).toBeVisible()
+
+  let asked = ''
+  page.once('dialog', (dialog) => {
+    asked = dialog.message()
+    void dialog.accept()
+  })
+  await page.getByTitle('Delete input').click()
+  await expect(page.getByText('0_resume.txt', { exact: true })).toHaveCount(0)
+  expect(asked).toBe('Move 0_resume.txt to the Recycle Bin?')
+  await expect(page.getByRole('link', { name: resumeFinal })).toBeVisible()
+})
+
 test('questions: add, answer, and find it on the Questions page', async ({ page, newApplication }) => {
   const application = await newApplication()
   const question = `Why ${application.organization}?`

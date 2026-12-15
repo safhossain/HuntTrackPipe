@@ -25,6 +25,7 @@ from ..sessions.models import CombinedFile, FinalFile, InputFile, Session, utc_n
 from ..sessions.store import POSTING_FILE, SESSION_FILE
 from . import convert as cv
 from .combine import merge_pdfs
+from .trash import discard
 
 log = logging.getLogger("htp.files")
 
@@ -138,9 +139,7 @@ class FileManager:
 
     def remove_input(self, session: Session, index: int) -> None:
         item = self._input(session, index)
-        p = self.folder(session) / item.file
-        if p.exists():
-            p.unlink()
+        discard(self.folder(session) / item.file)  # Recycle Bin: the user can undo it
         order = [i for i in range(len(session.files.inputs)) if i != index]
         self._apply_order(session, order)
 
@@ -262,7 +261,7 @@ class FileManager:
             if not match:
                 raise FileError(f"{name} is not a final or combined file")
             session.files.finals.remove(match[0])
-        self._delete_file(folder / name)
+        discard(folder / name)  # Recycle Bin: the user can undo it
 
     # -- listing / previews --------------------------------------------------------
     def untracked(self, session: Session) -> list[str]:

@@ -126,9 +126,14 @@ test('re-apply records today and keeps the previous status', async ({ page, newA
 test('delete removes the application', async ({ page, newApplication }) => {
   const application = await newApplication()
   await page.goto(application.url)
-  page.once('dialog', (dialog) => void dialog.accept())
+  let asked = ''
+  page.once('dialog', (dialog) => {
+    asked = dialog.message()
+    void dialog.accept()
+  })
   await page.getByRole('button', { name: 'Delete…' }).click()
   await expect(page.getByText('Application deleted.')).toBeVisible()
+  expect(asked).toContain('Recycle Bin')
   await expect(page.getByRole('link', { name: application.folder })).toHaveCount(0)
 })
 

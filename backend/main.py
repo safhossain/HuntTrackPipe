@@ -20,6 +20,7 @@ from .jev.client import JevError
 from .llm.client import LLMError
 from .logs import setup_logging
 from .qa.answer import CandidateContextMissing
+from .sessions.store import SessionLockTimeout
 
 log = logging.getLogger("htp.api")
 
@@ -124,6 +125,11 @@ async def _duplicate(_: Request, exc: DuplicateError):
         status_code=409,
         content={"detail": str(exc), "type": "DuplicateError", "duplicates": [d.model_dump() for d in exc.hits]},
     )
+
+
+@app.exception_handler(SessionLockTimeout)
+async def _session_lock(_: Request, exc: SessionLockTimeout):
+    return _err(423, exc)  # another HTP process (e.g. a maintenance script) is writing sessions
 
 
 @app.exception_handler(FileExistsError)

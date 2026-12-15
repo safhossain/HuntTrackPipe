@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import shutil
 from datetime import date, datetime
 from typing import Any
 from uuid import uuid4
@@ -11,6 +10,7 @@ from fastapi import APIRouter, HTTPException
 from ...columns import EXTRACTED_COLUMNS, REAPPLIED_COLUMN, list_validation_options
 from ...duplicates import posting_hash
 from ...excel.tracker import TrackerError, TrackerLocked, tracker_write
+from ...files.trash import discard
 from ...naming import folder_with_identity, folder_with_requisition, sanitize
 from ...pipeline import Extraction, create_application, duplicate_application, extract
 from ...sessions.models import Posting, Reapply, Session
@@ -134,7 +134,13 @@ def delete_session(folder: str) -> dict[str, str | None]:
     except PermissionError as exc:
         raise HTTPException(409, "Close Excel and any open application files, then retry.") from exc
     try:
-        shutil.rmtree(staged)
+        # Back under its own name first, so the Recycle Bin shows (and restores) the real folder.
+        try:
+            staged.rename(path)
+            staged = path
+        except OSError:
+            pass
+        discard(staged)
     except OSError:
         log.exception("Could not finish removing %s for %s", staged, folder)
         return {"warning": f"Application removed. Close any open files and remove the remaining folder: {staged}"}
