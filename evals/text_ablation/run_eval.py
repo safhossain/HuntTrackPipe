@@ -30,6 +30,8 @@ RESULTS = HERE / "results"
 CLAUDE = os.environ.get(
     "CLAUDE_EXE", str(Path(os.environ["APPDATA"]) / "Claude/claude-code/2.1.345/a93061786b48/claude.exe")
 )
+# The Python the replicates use: this interpreter (run the eval with the project venv).
+PYTHON = Path(sys.executable).as_posix()
 AGENT_MODEL = "claude-opus-5-5"
 CONDITIONS = ("A", "B", "C")
 TASKS = ("t1_bulk_status", "t2_tags")
@@ -86,10 +88,14 @@ def build_one(run_id: str, condition: str) -> Path:
             rel = path.relative_to(cond_dir)
             (dst / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, dst / rel)
+            if path.name == "CLAUDE.md":  # the texts carry {{PYTHON}} so this machine's path stays out of git
+                text = (dst / rel).read_text(encoding="utf-8").replace("{{PYTHON}}", PYTHON)
+                (dst / rel).write_text(text, encoding="utf-8")
     git(dst, "init", "-q", "-b", "main")
     git(dst, "add", "-A")
     git(dst, "-c", "user.name=eval", "-c", "user.email=eval@example.invalid", "commit", "-q", "-m", "baseline")
     link_node_modules(dst)
+    (dst / ".python-path").write_text(PYTHON + "\n", encoding="utf-8")  # gitignored; npm scripts read it
     return dst
 
 

@@ -17,9 +17,11 @@ Complementary to [Resumate](https://github.com/safhossain/Resumate) but delibera
 
 ## How to Run
 
-From the repo root. `npm run dev` and `npm run api` use the shared venv’s Python, so you do not need to activate it for the web app. Activate it for the CLI and tests:
+From the repo root. The npm scripts (`dev`, `api`, `sandbox`, `check`, `py`) run Python through `scripts/py.mjs`, which uses `HTP_PYTHON` if set, else the path on the first line of `.python-path` (gitignored), else `python` on PATH. Point it at the venv once (replace `<venv-directory>` with the path to your `resumate_env` directory), so the web app needs no activated venv:
 
-Replace `<venv-directory>` with the path to your `resumate_env` directory:
+> Set-Content .python-path "<venv-directory>\Scripts\python.exe"
+
+Activate the venv for the CLI:
 
 > & "<venv-directory>\Scripts\Activate.ps1"
 

@@ -6,7 +6,7 @@ This file is the starting point. Don't read the whole codebase for a task: use t
 
 ## Commands
 
-Python is the shared venv: `C:/Users/saf/Documents/coding/Python/Virtual_Environments/resumate_env/Scripts/python.exe` (`$PY` below).
+Python is the shared venv: `{{PYTHON}}` (`$PY` below).
 
 | Task | Command |
 |---|---|

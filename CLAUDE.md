@@ -4,7 +4,7 @@ Local, single-user job-application tracker: FastAPI (`backend/`) + Vue 3 (`front
 
 ## Commands
 
-Python is the shared venv `C:/Users/saf/Documents/coding/Python/Virtual_Environments/resumate_env/Scripts/python.exe`.
+Run Python as `npm run py -- <args>` (e.g. `npm run py -- -m pytest tests/test_api.py`). It uses this machine's interpreter (`HTP_PYTHON`, else `.python-path`, else `python`); `CLAUDE.local.md` says which one, if present.
 
 - `npm run check`: pytest, typecheck, color and convention tests. Don't run `npm --prefix frontend run build`: it rewrites the tracked `frontend/dist/`.
 - `npm --prefix frontend run test:e2e`: browser tests (start their own sandbox, ~1 min).

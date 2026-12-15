@@ -10,3 +10,6 @@ htp.config.json
 frontend/test-results/
 prompt.txt
 JobHunting/misc/*
+# Machine-specific: the local Python path and personal agent notes
+CLAUDE.local.md
+.python-path

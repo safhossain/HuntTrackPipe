@@ -4,10 +4,11 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "concurrently --names \"API,UI\" --prefix-colors \"cyan,magenta\" \"npm run api\" \"npm run ui\"",
-    "api": "\"C:/Users/saf/Documents/coding/Python/Virtual_Environments/resumate_env/Scripts/python.exe\" -m uvicorn backend.main:app --reload --reload-dir backend --port 8010",
+    "api": "node scripts/py.mjs -m uvicorn backend.main:app --reload --reload-dir backend --port 8010",
     "ui": "npm run dev --prefix frontend",
-    "sandbox": "\"C:/Users/saf/Documents/coding/Python/Virtual_Environments/resumate_env/Scripts/python.exe\" -m scripts.dev.sandbox",
-    "check": "\"C:/Users/saf/Documents/coding/Python/Virtual_Environments/resumate_env/Scripts/python.exe\" -m pytest && npm --prefix frontend run typecheck && npm --prefix frontend run test:colors && npm --prefix frontend run test:conventions"
+    "py": "node scripts/py.mjs",
+    "sandbox": "node scripts/py.mjs -m scripts.dev.sandbox",
+    "check": "node scripts/py.mjs -m pytest && npm --prefix frontend run typecheck && npm --prefix frontend run test:colors && npm --prefix frontend run test:conventions"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

@@ -222,7 +222,9 @@ def _tracked_files() -> list[str]:
     return [f for f in out if (REPO / f).is_file() and not f.startswith(("evals/", "frontend/dist/", "JobHunting/"))]
 
 
-RUNTIME_DOCS = {"answers.md"}  # written into application folders at runtime, not a repo doc
+# Not in git on purpose: answers.md is written into application folders at runtime;
+# CLAUDE.local.md is an optional, gitignored file of machine-specific agent notes.
+RUNTIME_DOCS = {"answers.md", "CLAUDE.local.md"}
 
 
 def test_doc_references_resolve():
