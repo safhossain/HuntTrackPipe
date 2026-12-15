@@ -45,6 +45,9 @@ REAPPLIED_FORMULA_COLS: dict[str, str] = {
     ),
 }
 DATE_COLS = {"Applied_Date", REAPPLIED_COL, "Deadline"}
+# The user's decision (ask before changing): an Applied row still Pending this many calendar
+# days after its latest application date becomes Ghosted. Needs the options pinned in
+# tests/test_rules.py::test_status_options_keep_the_values_the_engine_writes.
 GHOSTED_AFTER_DAYS = 21
 NEW_ROW_DEFAULTS = {"Application_Status": "Not Applied", "Outcome": "Pending"}
 DATE_FORMAT = "yyyy-mm-dd"
@@ -362,7 +365,7 @@ class Tracker:
     def _save(self, wb) -> None:
         self._backup()
         tmp = self.path.with_name(f".{self.path.stem}.tmp{self.path.suffix}")
-        wb.save(tmp)
+        wb.save(tmp)  # openpyxl drops charts and images on save; the tracker has none, recheck if that changes
         os.replace(tmp, self.path)
 
     # ---------------------------------------------------------------- read

@@ -247,3 +247,26 @@ def test_doc_references_resolve():
                 if not (REPO / Path(rel).parent / target).exists():
                     bad.append(f"{rel}: link {target}")
     assert not bad, "Dangling doc references; drop the pointer or restore the file:\n" + "\n".join(bad)
+
+
+def test_manual_columns_never_reach_jev_or_the_llm():
+    """Rule: the columns the user fills by hand are never asked of Jev or extracted by the LLM."""
+    norm = lambda name: name.replace("_", "").casefold()  # noqa: E731  schema fields are snake_case
+    manual = {norm(c) for c in MANUAL_COLUMNS}
+    schema = build_schema(derive({}, JevSettings()))  # no Jev answers: every gated field is present
+    in_schema = [f for f in schema["properties"] if norm(f) in manual]
+    in_jev = [col for col, _, _ in CHOICE_COLUMNS.values() if norm(col) in manual]
+    in_jev += [f for f in EXISTENCE.values() if norm(f) in manual]
+    assert not in_schema + in_jev, f"Manual columns must stay out of Jev and the LLM schema: {in_schema + in_jev}"
+
+
+def test_status_options_keep_the_values_the_engine_writes():
+    """Rule: new rows default to Not Applied / Pending, and the Ghosted rule reads Applied + Pending and
+    writes Ghosted, so the shipped dropdowns must keep those values."""
+    from backend.columns import DEFAULT_OPTIONS
+    from backend.excel.tracker import NEW_ROW_DEFAULTS
+
+    needed = {"Application_Status": {"Applied", NEW_ROW_DEFAULTS["Application_Status"]},
+              "Outcome": {"Ghosted", NEW_ROW_DEFAULTS["Outcome"]}}
+    missing = {col: sorted(vals - set(DEFAULT_OPTIONS[col])) for col, vals in needed.items()}
+    assert not any(missing.values()), f"Keep these options; the tracker engine writes or reads them: {missing}"

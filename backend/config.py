@@ -22,7 +22,9 @@ CONFIG_PATH = Path(os.environ.get("HTP_CONFIG", REPO_ROOT / "htp.config.json"))
 class JevSettings(BaseModel):
     model: str = "jev-1.13.0"
     base_url: str = "https://api.typesafe.ai"
+    # Low on purpose: an extra schema field only costs a `null`, a missing one loses data.
     noul_include_threshold: float = 0.35
+    # At or above this, Work_Mode / Employment_Type are written from Jev without the LLM.
     choice_direct_confidence: float = 0.7
     doc_noul_threshold: float = 0.5
     job_posting_warn_below: float = 0.5
@@ -36,7 +38,7 @@ class LLMSettings(BaseModel):
     qa_model: str = "claude-haiku-5-5"
     effort: str = "low"
     max_tokens: int = 2048
-    token_warn: int = 80_000
+    token_warn: int = 80_000  # Haiku's price jumps 5x above 100k input tokens; warn before the cliff
 
 
 class OpenAISettings(BaseModel):
@@ -44,7 +46,7 @@ class OpenAISettings(BaseModel):
     qa_model: str = "gpt-6-luna"
     effort: str = "none"
     max_tokens: int = 2048
-    token_warn: int = 80_000
+    token_warn: int = 80_000  # Haiku's price jumps 5x above 100k input tokens; warn before the cliff
 
 
 class FileSettings(BaseModel):

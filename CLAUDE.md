@@ -14,7 +14,7 @@ Python is the shared venv `C:/Users/saf/Documents/coding/Python/Virtual_Environm
 
 - Touch `JobHunting/` (real applications and personal context) unless asked.
 - Read or print `.env`.
-- Make real Jev / Claude / OpenAI calls. Tests and the sandbox fake them.
+- Use real Jev / Claude / OpenAI calls *by default*. Preferably, use tests and the sandbox fake them. Use real Jev / Claude / OpenAI calls when you believe it's the best option for the task, and confirm with user first.
 - Use ports 8010 / 5180: that is the user's own running app.
 - Commit or push unless asked. Commits go straight to `main`.
 
