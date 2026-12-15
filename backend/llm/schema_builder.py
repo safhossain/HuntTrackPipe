@@ -11,6 +11,7 @@ from typing import Any
 
 from ..jev.questions import EMPLOYMENT_TYPE_VALUES, WORK_MODE_VALUES
 from ..sessions.models import JevDerived
+from ..subroles import SUBROLE_CATEGORIES
 
 MAX_ROLE_CATEGORIES = 3
 
@@ -81,8 +82,10 @@ FIELD_SPECS: dict[str, dict[str, Any]] = {
         "type": "array",
         "items": {"type": "string"},
         "description": (
-            f"Between 1 and {MAX_ROLE_CATEGORIES} short fine-grained labels for the role's technical sub-areas, "
-            "most specific first (e.g. 'React', 'FastAPI', 'Kubernetes', 'SOC', 'Power BI', 'PyTorch'). "
+            f"Between 1 and {MAX_ROLE_CATEGORIES} short labels for the role's main sub-areas, most specific first. "
+            f"Preferred labels (use the exact spelling when one fits): {'; '.join(SUBROLE_CATEGORIES)}. "
+            "This list is a guide, not a limit: you are allowed to use a label that is not in it. "
+            "When none of the preferred labels describes a sub-area well, write your own short label (no commas). "
             f"Never more than {MAX_ROLE_CATEGORIES}. Empty array if it cannot be inferred."
         ),
     },

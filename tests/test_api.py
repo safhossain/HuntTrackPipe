@@ -360,7 +360,7 @@ def test_openai_extraction_and_credit_status(client, session, monkeypatch):
     assert response.status_code == 200, response.text
     result = response.json()
     assert result["values"]["Organization"] == "OpenAI extracted"
-    assert result["values"]["Subrole_Categories"] == "FastAPI"
+    assert result["values"]["Subrole_Categories"] == "Python"  # FastAPI folds into Python
     assert result["llm"]["model"] == "gpt-6-luna-snapshot"
     assert result["llm"]["usage"] == {"input_tokens": 120, "output_tokens": 28}
     request, = openai_calls

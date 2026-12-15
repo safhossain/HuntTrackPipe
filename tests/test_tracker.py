@@ -193,7 +193,9 @@ def test_role_category_validation_roundtrip_and_growth(tracker: Tracker):
     options = list_validation_options(Settings())
     roles = options["Role_Category"]
     assert "Game Engines" in roles
-    legacy_roles = [role for role in roles if role != "Game Engines"]
+    # A short legacy list still fits Excel's inline limit; the full list needs the hidden-sheet range.
+    legacy_roles = [role for role in roles if role != "Game Engines"][:10]
+    assert len(",".join(legacy_roles)) <= 255 < len(",".join(roles))
     tracker.sync_list_validations({"Role_Category": legacy_roles})
     assert tracker.read_list_options(["Role_Category"]) == {"Role_Category": legacy_roles}
     assert load_workbook(tracker.path).sheetnames == ["Sheet1"]

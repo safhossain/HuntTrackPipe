@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any
 
 from ..sessions.models import JevDerived
+from ..subroles import normalize_subroles
 from .schema_builder import FIELD_TO_COLUMN, MAX_ROLE_CATEGORIES
 
 _ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -40,7 +41,7 @@ def row_values(derived: JevDerived, llm_output: dict[str, Any]) -> dict[str, Any
             continue
         raw = llm_output[fld]
         if fld == "subrole_categories":
-            cats = [c for c in (_clean_str(x) for x in (raw or [])) if c][:MAX_ROLE_CATEGORIES]
+            cats = normalize_subroles((str(x) for x in (raw or []) if x is not None), MAX_ROLE_CATEGORIES)
             out[column] = ", ".join(cats) if cats else None
         elif fld == "deadline":
             out[column] = parse_iso_date(raw) or _clean_str(raw)

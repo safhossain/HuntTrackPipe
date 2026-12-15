@@ -24,6 +24,9 @@ _SUBROLES = ("Python", "FastAPI", "React", "Vue", "TypeScript", "Java", "Kuberne
 
 # First match wins, so the narrower buckets come first.
 _ROLE_CATEGORIES = (
+    ("talent_pool", r"talent pool|candidate pool|general application"),
+    ("solutions_engineering", r"solutions engineer|forward[- ]deployed"),
+    ("enterprise_platforms", r"salesforce|servicenow|power platform"),
     ("fullstack", r"full[- ]?stack"),
     ("frontend", r"front[- ]?end"),
     ("backend", r"back[- ]?end"),

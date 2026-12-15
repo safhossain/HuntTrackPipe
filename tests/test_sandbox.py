@@ -39,6 +39,16 @@ def test_real_clients_extract_and_answer(fake, session, provider):
     assert len(run.answered) == 1 and len(run.answered[0].answer.split()) <= 5
 
 
+@pytest.mark.parametrize("extra, role", [
+    ("This is a general application to our talent pool.", "Talent Pool"),
+    ("You will work as a forward-deployed engineer with clients.", "Solutions / Customer Engineering"),
+    ("You will build apps on ServiceNow.", "Enterprise Platforms / Low-code"),
+])
+def test_fake_classifies_new_role_categories(fake, extra, role):
+    ex = extract(posting("Developer", "Northwind", "NW-2", extra), fake)
+    assert ex.values["Role_Category"] == role
+
+
 @pytest.mark.parametrize("provider, credit_low", [("anthropic", claude_credit_low), ("openai", openai_credit_low)])
 def test_markers_force_failures(fake, provider, credit_low):
     fake.llm.extract_provider = provider

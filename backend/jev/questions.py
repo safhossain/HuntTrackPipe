@@ -69,6 +69,9 @@ ROLE_CATEGORY_VALUES: dict[str, str] = {
     "game_engines": "Game Engines",
     "it_support": "IT Support / Help Desk",
     "network_telecom": "Network / Telecom",
+    "solutions_engineering": "Solutions / Customer Engineering",
+    "enterprise_platforms": "Enterprise Platforms / Low-code",
+    "talent_pool": "Talent Pool",
     "other_tech": "Other tech",
     "non_tech": "Non-tech",
 }
@@ -154,7 +157,9 @@ QUESTIONS: dict[str, dict] = {
     ),
     "role_category": _choice(
         "Pick exactly one high-level role category for this posting. Prefer the single best fit. "
-        "Use the posting and any provided subrole_categories list. Use other_tech only when it is clearly technical "
+        "Use the posting and any provided subrole_categories list. Use talent_pool whenever the posting recruits "
+        "into a general pool, cohort or placement program where the team or exact position is decided after "
+        "applying, even if it names a tech stack. Use other_tech only when it is clearly technical "
         "but fits none of the other tech buckets. Use non_tech for sales, marketing, HR, finance, pure GTM, etc.",
         {
             "frontend": "UI/client-side web or similar (React, Vue, CSS, browser apps)",
@@ -173,6 +178,12 @@ QUESTIONS: dict[str, dict] = {
             "game_engines": "Developing or maintaining game engines as a primary responsibility, including engine systems such as real-time rendering, physics, animation, runtime performance, or engine tooling",
             "it_support": "Help desk, desktop support, IT operations support, service desk",
             "network_telecom": "Network engineering, telecom, connectivity (non-cloud-primary)",
+            "solutions_engineering": "Customer-facing engineering: solutions engineer, forward-deployed engineer, "
+            "implementation, customer onboarding and integrations, GTM engineering (not a help-desk ticket queue)",
+            "enterprise_platforms": "Building on a vendor business platform rather than general-purpose code: "
+            "Salesforce, ServiceNow, Microsoft Power Platform, Dynamics 365, Copilot Studio, low-code apps",
+            "talent_pool": "General application, candidate pool, graduate or rotation program, or placement program; "
+            "the team or exact position is not settled when applying",
             "other_tech": "Clearly a tech/engineering role that does not fit the buckets above",
             "non_tech": "Non-engineering role (sales, marketing, recruiting, finance, ops without coding focus)",
         },

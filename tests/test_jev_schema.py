@@ -45,6 +45,16 @@ def test_question_set_shape():
     assert "Game Engines" in meta_payload()["options"]["Role_Category"]
 
 
+def test_role_categories_include_pool_solutions_and_platforms():
+    assert len(ROLE_CATEGORY_VALUES) == 21
+    new = {"talent_pool": "Talent Pool", "solutions_engineering": "Solutions / Customer Engineering",
+           "enterprise_platforms": "Enterprise Platforms / Low-code"}
+    assert new.items() <= ROLE_CATEGORY_VALUES.items()
+    assert set(new.values()) <= set(meta_payload()["options"]["Role_Category"])
+    assert not any("," in v for v in ROLE_CATEGORY_VALUES.values())  # Excel list delimiter
+    assert "talent_pool" in QUESTIONS["role_category"]["instructions"]
+
+
 def test_derive_gates_fields_and_choices():
     cfg = JevSettings()
     d = derive(answers(has_compensation=noul(0.2), has_deadline=noul(0.35)), cfg)
