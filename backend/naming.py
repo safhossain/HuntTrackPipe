@@ -1,4 +1,4 @@
-"""Folder and file naming rules (DESIGN.md section 8).
+"""Folder and file naming rules.
 
 Folder:   {Requisition_ID}_{Organization}_{Position_Title}_{Date_Created}
 X token:  Requisition_ID | {Organization}_{Position_Title} | Organization | Position_Title | Date_Created

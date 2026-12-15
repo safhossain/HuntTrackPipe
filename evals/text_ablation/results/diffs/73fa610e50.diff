@@ -1,0 +1,566 @@
+diff --git a/backend/api/models.py b/backend/api/models.py
+index 6e5b996..465c882 100644
+--- a/backend/api/models.py
++++ b/backend/api/models.py
+@@ -167,6 +167,15 @@ class RowWriteRequest(BaseModel):
+     confirmed_folder: str | None = None
+ 
+ 
++class BulkStatusRequest(BaseModel):
++    folders: list[str]
++    status: str
++
++
++class BulkStatusResponse(BaseModel):
++    updated: list[str]
++
++
+ class ReapplyRequest(BaseModel):
+     date: Date | None = None  # default: today
+ 
+diff --git a/backend/api/routers/sessions.py b/backend/api/routers/sessions.py
+index fa7295c..5a77e49 100644
+--- a/backend/api/routers/sessions.py
++++ b/backend/api/routers/sessions.py
+@@ -8,7 +8,7 @@ from uuid import uuid4
+ 
+ from fastapi import APIRouter, HTTPException
+ 
+-from ...columns import EXTRACTED_COLUMNS, REAPPLIED_COLUMN, list_validation_options
++from ...columns import EXTRACTED_COLUMNS, REAPPLIED_COLUMN, list_validation_options, resolved_options
+ from ...duplicates import posting_hash
+ from ...excel.tracker import TrackerError, TrackerLocked, tracker_write
+ from ...naming import folder_with_requisition
+@@ -16,6 +16,8 @@ from ...pipeline import Extraction, create_application, duplicate_application, e
+ from ...sessions.models import Posting, Reapply, Session
+ from ..deps import coerce_row_values, get_settings, get_store, get_tracker, report_model
+ from ..models import (
++    BulkStatusRequest,
++    BulkStatusResponse,
+     CreateSessionRequest,
+     CreateSessionResponse,
+     DiffEntry,
+@@ -91,6 +93,57 @@ def create_session(req: CreateSessionRequest) -> CreateSessionResponse:
+     return CreateSessionResponse(session=session, report=report_model(report))
+ 
+ 
++STATUS_COLUMN = "Application_Status"
++
++
++@router.post("/bulk-status", response_model=BulkStatusResponse)
++@tracker_write()
++def bulk_status(req: BulkStatusRequest) -> BulkStatusResponse:
++    """Set Application_Status on every listed application's row, overwriting it,
++    in one workbook save. Everything is checked first, so a refusal writes nothing.
++    A locked workbook is refused (423) without queueing a pending write."""
++    folders = list(dict.fromkeys(req.folders))
++    if not folders:
++        raise HTTPException(400, "Select at least one application.")
++    cfg = get_settings()
++    status = req.status.strip()
++    if status not in resolved_options(cfg.options)[STATUS_COLUMN]:
++        raise HTTPException(400, f"{req.status!r} is not an {STATUS_COLUMN} option.")
++    store = get_store(cfg)
++    managed = set(store.existing_folder_names())
++    for folder in folders:
++        try:
++            ok = folder in managed and store.load(folder).folder == folder
++        except (FileNotFoundError, ValueError):
++            ok = False
++        if not ok:
++            raise HTTPException(404, f"No managed application with the folder name {folder!r}.")
++
++    def drop_queued_status(s: Session) -> None:
++        # This newer status supersedes a queued one; other queued columns stay.
++        pending = s.review.pending_write
++        if not pending or STATUS_COLUMN not in pending.get("values", {}):
++            return
++        values = {k: v for k, v in pending["values"].items() if k != STATUS_COLUMN}
++        force = [c for c in pending.get("force_columns", []) if c != STATUS_COLUMN]
++        s.review.pending_write = {"values": values, "force_columns": force} if values else None
++
++    tracker = get_tracker(cfg)
++    try:
++        tracker.write_rows(
++            {folder: {STATUS_COLUMN: status} for folder in folders},
++            force_columns={STATUS_COLUMN},
++            list_options=list_validation_options(cfg),
++            session_update=lambda reports: store.update_many_with_workbook(
++                {folder: report.written for folder, report in reports.items()}, mutate=drop_queued_status,
++            ),
++        )
++    except PermissionError as exc:
++        raise HTTPException(409, "Close Excel and any open application files, then retry.") from exc
++    log.info("bulk status %r on %d application(s)", status, len(folders))
++    return BulkStatusResponse(updated=folders)
++
++
+ def _load_or_404(folder: str):
+     store = get_store()
+     try:
+diff --git a/backend/excel/tracker.py b/backend/excel/tracker.py
+index 04c2e9e..b082777 100644
+--- a/backend/excel/tracker.py
++++ b/backend/excel/tracker.py
+@@ -700,6 +700,83 @@ class Tracker:
+                 row = max_row + 1
+                 self._extend_table(table, row)
+ 
++        report = self._write_cells(
++            ws, headers, row, created, folder, values,
++            fill_only_empty=fill_only_empty, force_columns=force_columns, new_folder=new_folder,
++        )
++
++        if list_options:
++            _min_c, min_row, _max_c, max_row = self._bounds(table)
++            _apply_list_validations(
++                ws, headers, list_options, body_first_row=min_row + 1, body_last_row=max_row,
++            )
++
++        with session_update(report) if session_update else nullcontext():
++            self._save(wb)
++        log.info(
++            "row %d %s folder=%s written=%s skipped=%s forced=%s",
++            row, "created" if created else "updated", folder, sorted(report.written), sorted(report.skipped), sorted(force_columns),
++        )
++        return report
++
++    @tracker_write()
++    def write_rows(
++        self,
++        values_by_folder: dict[str, dict[str, Any]],
++        *,
++        force_columns: set[str] | frozenset[str] = frozenset(),
++        list_options: dict[str, list[str]] | None = None,
++        session_update: Callable[[dict[str, WriteReport]], AbstractContextManager] | None = None,
++    ) -> dict[str, WriteReport]:
++        """Write several existing rows with one save, by the same rules as ``write_row``.
++
++        Every folder must already have a row; otherwise nothing is written and
++        ``TrackerError`` names the folders without one. Never renames or creates rows.
++        """
++        self.check_writable()
++        wb, ws, table = self._open()
++        try:
++            headers = self._headers(ws, table)
++            unknown = sorted({c for values in values_by_folder.values() for c in values if c not in headers})
++            if unknown:
++                raise TrackerError(f"Unknown tracker column(s): {unknown}. Headers: {list(headers)}")
++            rows = {folder: self._find_row(ws, table, folder) for folder in values_by_folder}
++            missing = [folder for folder, row in rows.items() if row is None]
++            if missing:
++                raise TrackerError(f"No tracker row for: {', '.join(missing)}. Save each application's row first.")
++            reports = {
++                folder: self._write_cells(
++                    ws, headers, rows[folder], False, folder, values, fill_only_empty=True, force_columns=force_columns,
++                )
++                for folder, values in values_by_folder.items()
++            }
++            if list_options:
++                _min_c, min_row, _max_c, max_row = self._bounds(table)
++                _apply_list_validations(
++                    ws, headers, list_options, body_first_row=min_row + 1, body_last_row=max_row,
++                )
++            with session_update(reports) if session_update else nullcontext():
++                self._save(wb)
++            log.info("rows updated in one save: %d folder(s) forced=%s", len(reports), sorted(force_columns))
++            return reports
++        finally:
++            wb.close()
++
++    def _write_cells(
++        self,
++        ws: Worksheet,
++        headers: dict[str, int],
++        row: int,
++        created: bool,
++        folder: str,
++        values: dict[str, Any],
++        *,
++        fill_only_empty: bool,
++        force_columns: set[str] | frozenset[str],
++        new_folder: str | None = None,
++    ) -> WriteReport:
++        """Apply ``values`` to one sheet row in memory (no save): fill-only-empty unless
++        forced, new-row defaults, the Ghosted rule and the formula columns."""
+         report = WriteReport(row=row, created=created)
+         payload = dict(values)
+         payload[FOLDER_COL] = new_folder or folder
+@@ -739,17 +816,4 @@ class Tracker:
+             # Fill a blank formula cell; upgrade the original formula once Reapplied_Date exists.
+             if _is_empty(cell.value) or (cell.value == FORMULA_COLS[column] != formula):
+                 cell.value = formula
+-
+-        if list_options:
+-            _min_c, min_row, _max_c, max_row = self._bounds(table)
+-            _apply_list_validations(
+-                ws, headers, list_options, body_first_row=min_row + 1, body_last_row=max_row,
+-            )
+-
+-        with session_update(report) if session_update else nullcontext():
+-            self._save(wb)
+-        log.info(
+-            "row %d %s folder=%s written=%s skipped=%s forced=%s",
+-            row, "created" if created else "updated", folder, sorted(report.written), sorted(report.skipped), sorted(force_columns),
+-        )
+         return report
+diff --git a/backend/sessions/store.py b/backend/sessions/store.py
+index 326ee07..16fe63a 100644
+--- a/backend/sessions/store.py
++++ b/backend/sessions/store.py
+@@ -107,12 +107,8 @@ class SessionStore:
+     ):
+         """Keep the folder and review aligned with the pending atomic workbook save.
+         ``mutate`` applies further session changes that must land with the same save."""
+-        original = self.folder_path(folder)
+-        target = self.folder_path(destination)
+-        root = self.root.resolve()
+-        for name, path in ((folder, original), (destination, target)):
+-            if name.startswith(".") or path.name != name or path.resolve() != root / name or path.is_symlink():
+-                raise ValueError("Expected a managed application folder directly inside the applications directory.")
++        original = self._managed_path(folder)
++        target = self._managed_path(destination)
+         with _WRITE_LOCK:
+             saved = (original / SESSION_FILE).read_bytes()
+             session = Session.model_validate_json(saved)
+@@ -141,6 +137,41 @@ class SessionStore:
+                     target.rename(original)
+                 raise
+ 
++    @contextmanager
++    def update_many_with_workbook(
++        self, written_by_folder: dict[str, dict], mutate: Callable[[Session], None] | None = None,
++    ):
++        """``update_with_workbook`` for several folders sharing one workbook save, without
++        renames. Every session.json is restored if the save (or any session save) fails.
++        Queued ``pending_write`` values are left to ``mutate``: this write may not cover them."""
++        paths = {folder: self._managed_path(folder) for folder in written_by_folder}
++        saved: dict[Path, bytes] = {}
++        with _WRITE_LOCK:
++            try:
++                for folder, written in written_by_folder.items():
++                    file = paths[folder] / SESSION_FILE
++                    raw = file.read_bytes()
++                    session = Session.model_validate_json(raw)
++                    if session.folder != folder:
++                        raise ValueError("Session folder name does not match its directory.")
++                    session.review.values.update({k: v for k, v in written.items() if k != "Folder"})
++                    session.review.written_at = utc_now()
++                    if mutate is not None:
++                        mutate(session)
++                    saved[file] = raw
++                    self._save_session(file, session)
++                yield
++            except Exception:
++                for file, raw in saved.items():
++                    _replace_file(file, raw)
++                raise
++
++    def _managed_path(self, name: str) -> Path:
++        path = self.folder_path(name)
++        if name.startswith(".") or path.name != name or path.resolve() != self.root.resolve() / name or path.is_symlink():
++            raise ValueError("Expected a managed application folder directly inside the applications directory.")
++        return path
++
+     def list_sessions(self) -> list[Session]:
+         out: list[Session] = []
+         for name in self.existing_folder_names():
+diff --git a/docs/DESIGN.md b/docs/DESIGN.md
+index 96ca930..03e2c5d 100644
+--- a/docs/DESIGN.md
++++ b/docs/DESIGN.md
+@@ -11,6 +11,7 @@ A local, single-user pipeline. A pasted posting goes to Jev, which answers typed
+ - **Source of truth.** Excel owns every tracker row value; opening a session re-reads its row, matched by the `Folder` column. `review.values` is only what HTP last wrote. Posting text, provider output, files, Q&A, notes and UI flags live in `session.json`.
+ - **Writes never surprise.** HTP fills empty cells only. A column the user edited is sent in `force_columns`, and a forced blank clears the cell. Re-extract never writes: it shows a diff, and the user applies the chosen columns. A duplicate posting is refused (409) until the user confirms; it is not blocked.
+ - **Excel may be open.** HTP checks the lock before creating anything on disk, so a locked tracker leaves no orphan folder. A refused write is kept in `review.pending_write` (`{values, force_columns}`) and retried later. HTP never opens the workbook on a timer while Excel holds it.
++- **Bulk status** (Dashboard, `POST /sessions/bulk-status`) overwrites `Application_Status` on every ticked row in one workbook save, because the user chose that value. It is all or nothing: an unknown or unmanaged folder (404), a status outside the current dropdown options or a folder without a tracker row (400), or a locked workbook (423) refuses the whole request. Unlike a single-row save, a locked refusal queues nothing. A queued `pending_write` status is dropped as superseded; its other columns stay queued.
+ - **Dropdown vocabulary.** HTP owns `Application_Status`, `Outcome`, `Applied_Through` and `Found_From` (config `options`, else `columns.DEFAULT_OPTIONS`) and mirrors them into Excel's table-body list validations. Keep `Pending` (the new-row default) and `Ghosted`: the Ghosted rule needs both.
+ - **Ghosted rule.** An `Applied` row with Outcome `Pending` becomes `Ghosted` 21 calendar days after its latest application date. It runs on every row write, at API start, at local midnight and when Excel releases the workbook. Nothing else changes Outcome automatically.
+ - **Manual columns are never sent to Jev or the LLM:** Applied_Date, Reapplied_Date, Posting_URL, Application_Status, Outcome, Applied_Through, Found_From.
+diff --git a/frontend/e2e/applications.spec.ts b/frontend/e2e/applications.spec.ts
+index 1bd67bf..deff688 100644
+--- a/frontend/e2e/applications.spec.ts
++++ b/frontend/e2e/applications.spec.ts
+@@ -46,6 +46,31 @@ test('dashboard filters stay in the URL and survive Back', async ({ page }) => {
+   await expect(page.getByRole('row')).toHaveCount(2)
+ })
+ 
++test('dashboard bulk status: tick rows, pick a status, apply, and the list reloads', async ({ page, newApplication }) => {
++  const first = await newApplication()
++  const second = await newApplication()
++  await page.goto('/')
++  const rowOf = (organization: string) => page.getByRole('row', { name: new RegExp(organization) })
++  await expect(rowOf(first.organization)).toContainText('Not Applied')
++
++  await page.getByRole('checkbox', { name: `Select ${first.folder}`, exact: true }).check()
++  await page.getByRole('checkbox', { name: `Select ${second.folder}`, exact: true }).check()
++  const bar = page.getByRole('region', { name: 'Change status of selected applications' })
++  await expect(bar).toContainText('2 selected')
++  const apply = bar.getByRole('button', { name: 'Apply status' })
++  await expect(apply).toBeDisabled()
++  await bar.getByLabel('New status').selectOption('Technical Interview')
++  await apply.click()
++
++  await expect(page.getByText('Status set to Technical Interview on 2 applications.')).toBeVisible()
++  await expect(bar).toBeHidden()
++  for (const application of [first, second]) {
++    await expect(rowOf(application.organization)).toContainText('Technical Interview')
++  }
++  await page.goto(first.url)
++  await expect(page.getByLabel(/^application status/i)).toHaveValue('Technical Interview')
++})
++
+ test('an edited field is written to the tracker', async ({ page, newApplication }) => {
+   const application = await newApplication()
+   await page.goto(application.url)
+diff --git a/frontend/src/api/client.ts b/frontend/src/api/client.ts
+index f94b075..fffc8ef 100644
+--- a/frontend/src/api/client.ts
++++ b/frontend/src/api/client.ts
+@@ -415,6 +415,12 @@ export const api = {
+       method: 'POST',
+       body: JSON.stringify({ date }),
+     }),
++  /** Overwrite Application_Status on every listed application's row in one workbook save. */
++  bulkStatus: (folders: string[], status: string) =>
++    request<{ updated: string[] }>('/sessions/bulk-status', {
++      method: 'POST',
++      body: JSON.stringify({ folders, status }),
++    }),
+   retryRow: (folder: string, confirmedFolder?: string) =>
+     request<{ folder: string; report: WriteReport; row: Row | null }>(`/sessions/${encodeURIComponent(folder)}/row/retry${confirmedFolder ? '?confirmed_folder=' + encodeURIComponent(confirmedFolder) : ''}`, { method: 'POST' }),
+ 
+diff --git a/frontend/src/views/DashboardView.vue b/frontend/src/views/DashboardView.vue
+index 5f905fd..ed41215 100644
+--- a/frontend/src/views/DashboardView.vue
++++ b/frontend/src/views/DashboardView.vue
+@@ -107,6 +107,40 @@ async function load() {
+ }
+ onMounted(load)
+ 
++// Bulk status: only rows that are shown and have a tracker row can be ticked or changed.
++const ticked = ref<string[]>([])
++const bulkStatus = ref('')
++const applyingStatus = ref(false)
++const selectable = computed(() => filteredSessions.value.filter((s) => s.row).map((s) => s.folder))
++const selectedFolders = computed(() => selectable.value.filter((folder) => ticked.value.includes(folder)))
++const allShownSelected = computed(() => selectable.value.length > 0 && selectedFolders.value.length === selectable.value.length)
++
++function toggleAllShown(checked: boolean) {
++  ticked.value = checked ? [...selectable.value] : []
++}
++
++function clearSelection() {
++  ticked.value = []
++  bulkStatus.value = ''
++}
++
++async function applyBulkStatus() {
++  const folders = selectedFolders.value
++  const status = bulkStatus.value
++  if (!folders.length || !status) return
++  applyingStatus.value = true
++  try {
++    const { updated } = await api.bulkStatus(folders, status)
++    app.toast(`Status set to ${status} on ${updated.length} application${updated.length === 1 ? '' : 's'}.`, 'success')
++    clearSelection()
++    await load()
++  } catch (e) {
++    app.toast(errorText(e), 'error')
++  } finally {
++    applyingStatus.value = false
++  }
++}
++
+ const statusCls: Record<string, string> = {
+   'Not Applied': 'bg-slate-100 text-slate-700',
+   Applied: 'bg-blue-100 text-blue-800',
+@@ -238,10 +272,49 @@ const outcomeCls: Record<string, string> = {
+       Tracker could not be read: {{ data.tracker_error }}
+     </div>
+ 
++    <div
++      v-if="selectedFolders.length"
++      class="flex flex-wrap items-center gap-2 rounded-md bg-slate-100 px-3 py-2 text-sm"
++      role="region"
++      aria-label="Change status of selected applications"
++    >
++      <span class="font-medium">{{ selectedFolders.length }} selected</span>
++      <label class="flex items-center gap-2">
++        <span>Set status to</span>
++        <select v-model="bulkStatus" class="input toolbar-control w-auto" aria-label="New status">
++          <option value="" disabled>Choose…</option>
++          <option v-for="opt in statusOptions" :key="opt" :value="opt">{{ opt }}</option>
++        </select>
++      </label>
++      <button
++        type="button"
++        class="btn-primary toolbar-control"
++        :disabled="!bulkStatus || applyingStatus || app.trackerLocked"
++        :title="app.trackerLocked ? 'Close Excel first' : 'Overwrite Application_Status on the selected rows'"
++        @click="applyBulkStatus"
++      >
++        {{ applyingStatus ? 'Applying…' : 'Apply status' }}
++      </button>
++      <button type="button" class="btn-secondary toolbar-control" :disabled="applyingStatus" @click="clearSelection">
++        Clear selection
++      </button>
++    </div>
++
+     <div class="card overflow-x-auto p-0">
+       <table class="w-full text-sm">
+         <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+           <tr>
++            <th class="w-8 px-3 py-2">
++              <input
++                type="checkbox"
++                class="align-middle"
++                :checked="allShownSelected"
++                :indeterminate="selectedFolders.length > 0 && !allShownSelected"
++                :disabled="!selectable.length"
++                aria-label="Select all shown applications"
++                @change="toggleAllShown(($event.target as HTMLInputElement).checked)"
++              >
++            </th>
+             <th class="px-3 py-2">Organization</th>
+             <th class="px-3 py-2">Position</th>
+             <th class="px-3 py-2 text-center align-middle">Status</th>
+@@ -253,11 +326,22 @@ const outcomeCls: Record<string, string> = {
+         </thead>
+         <tbody>
+           <tr v-if="!filteredSessions.length">
+-            <td colspan="7" class="px-3 py-6 text-center text-slate-500">
++            <td colspan="8" class="px-3 py-6 text-center text-slate-500">
+               {{ loading ? 'Loading…' : (sessions.length && filtersActive ? 'No applications match these filters.' : 'No applications yet.') }}
+             </td>
+           </tr>
+           <tr v-for="s in filteredSessions" :key="s.folder" class="application-row border-t border-slate-200" :style="rowColorStyle(s.row)">
++            <td class="px-3 py-2">
++              <input
++                v-model="ticked"
++                type="checkbox"
++                class="align-middle"
++                :value="s.folder"
++                :disabled="!s.row"
++                :title="s.row ? undefined : 'No tracker row: save the application first'"
++                :aria-label="`Select ${s.folder}`"
++              >
++            </td>
+             <td class="px-3 py-2 font-medium">{{ s.row?.Organization ?? '—' }}</td>
+             <td class="px-3 py-2">
+               {{ s.row?.Position_Title ?? '—' }}
+diff --git a/tests/test_api.py b/tests/test_api.py
+index 79f82da..f54d02e 100644
+--- a/tests/test_api.py
++++ b/tests/test_api.py
+@@ -882,3 +882,110 @@ def test_slow_requests_keep_what_was_saved_meanwhile(client, env, session, monke
+     assert client.post(f"{base}/files/combine", json={}).status_code == 200
+     saved = store.load(folder)
+     assert saved.notes == "typed during combine" and saved.files.combined is not None
++
++
++def _second_application(env):
++    from backend.pipeline import create_application
++
++    other, _ = create_application(
++        env, posting_text="Data Analyst at Globex", posting_url=None,
++        extraction=sample_extraction(Requisition_ID="G-1", Organization="Globex", Position_Title="Data Analyst"),
++    )
++    return other.folder
++
++
++def _statuses(env, *folders):
++    tracker = Tracker(env.tracker_abs)
++    return [tracker.read_row(f)["Application_Status"] for f in folders]
++
++
++def test_bulk_status_overwrites_every_row_in_one_save(client, env, session, monkeypatch):
++    first, second = session.folder, _second_application(env)
++    _set_row(env, first, Application_Status="Applied")
++    store = SessionStore(env.applications_abs)
++    store.update(second, lambda s: setattr(s.review, "pending_write", {
++        "values": {"Application_Status": "Applied", "Recruiter_Name": "Queued"},
++        "force_columns": ["Application_Status", "Recruiter_Name"],
++    }))
++    saves = []
++    real_save = Tracker._save
++    monkeypatch.setattr(Tracker, "_save", lambda self, wb: (saves.append(1), real_save(self, wb)))
++
++    r = client.post("/api/sessions/bulk-status",
++                    json={"folders": [first, second, first], "status": "Technical Interview"})
++    assert r.status_code == 200, r.text
++    assert r.json() == {"updated": [first, second]}
++    assert len(saves) == 1
++    assert _statuses(env, first, second) == ["Technical Interview", "Technical Interview"]
++    assert Tracker(env.tracker_abs).read_row(first)["Organization"] == "Acme Corp"
++    assert store.load(first).review.values["Application_Status"] == "Technical Interview"
++    # The newer status replaces the queued one; the other queued column stays queued.
++    assert store.load(second).review.pending_write == {"values": {"Recruiter_Name": "Queued"}, "force_columns": ["Recruiter_Name"]}
++    assert store.load(first).review.pending_write is None
++
++
++def test_bulk_status_applies_the_ghosted_rule(client, env, session):
++    from datetime import timedelta
++
++    _set_row(env, session.folder, Applied_Date=date.today() - timedelta(days=30), Application_Status="Not Applied")
++    r = client.post("/api/sessions/bulk-status", json={"folders": [session.folder], "status": "Applied"})
++    assert r.status_code == 200, r.text
++    row = Tracker(env.tracker_abs).read_row(session.folder)
++    assert (row["Application_Status"], row["Outcome"]) == ("Applied", "Ghosted")
++    assert SessionStore(env.applications_abs).load(session.folder).review.values["Outcome"] == "Ghosted"
++
++
++def test_bulk_status_accepts_user_added_options_only(client, env, session):
++    url, folders = "/api/sessions/bulk-status", [session.folder]
++    for status in ("On Hold", "applied", "Ghosted", ""):
++        r = client.post(url, json={"folders": folders, "status": status})
++        assert r.status_code == 400 and "not an Application_Status option" in r.json()["detail"]
++    assert _statuses(env, session.folder) == ["Not Applied"]
++
++    assert client.post("/api/meta/options/Application_Status", json={"value": "On Hold"}).status_code == 200
++    r = client.post(url, json={"folders": folders, "status": "On Hold"})
++    assert r.status_code == 200, r.text
++    assert _statuses(env, session.folder) == ["On Hold"]
++
++    r = client.post(url, json={"folders": [], "status": "Applied"})
++    assert r.status_code == 400 and "at least one" in r.json()["detail"]
++
++
++def test_bulk_status_refusals_change_nothing(client, env, session, monkeypatch):
++    first, second = session.folder, _second_application(env)
++    url = "/api/sessions/bulk-status"
++    tracker = Tracker(env.tracker_abs)
++    store = SessionStore(env.applications_abs)
++    (env.applications_abs / "unmanaged").mkdir()
++
++    def snapshot():
++        return (env.tracker_abs.read_bytes(),
++                [(env.applications_abs / f / "session.json").read_bytes() for f in (first, second)])
++
++    before = snapshot()
++    for bad in ("missing-folder", "unmanaged", "../Applications", ".htp_backup"):
++        r = client.post(url, json={"folders": [first, bad], "status": "Applied"})
++        assert r.status_code == 404, (bad, r.text)
++    assert snapshot() == before
++
++    tracker.owner_file.touch()
++    try:
++        assert client.post(url, json={"folders": [first, second], "status": "Applied"}).status_code == 423
++    finally:
++        tracker.owner_file.unlink()
++    assert snapshot() == before
++    assert store.load(first).review.pending_write is None
++
++    def fail_save(self, wb):
++        raise PermissionError("file open")
++
++    with monkeypatch.context() as patch:
++        patch.setattr(Tracker, "_save", fail_save)
++        assert client.post(url, json={"folders": [first, second], "status": "Applied"}).status_code == 409
++    assert snapshot() == before
++
++    tracker.delete_row(second)
++    before = snapshot()
++    r = client.post(url, json={"folders": [first, second], "status": "Applied"})
++    assert r.status_code == 400 and second in r.json()["detail"]
++    assert snapshot() == before

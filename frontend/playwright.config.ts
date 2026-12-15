@@ -1,4 +1,4 @@
-// Browser tests (DESIGN.md section 17). Starts its own sandbox: throwaway data,
+// Browser tests. Starts its own sandbox: throwaway data,
 // fake providers, and ports apart from both `npm run dev` and `npm run sandbox`.
 import { defineConfig } from '@playwright/test'
 import { SANDBOX_DIR, UI_URL } from './e2e/env'

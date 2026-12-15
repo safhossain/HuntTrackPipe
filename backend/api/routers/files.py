@@ -1,4 +1,4 @@
-"""Files tab + standalone converter (DESIGN.md section 10)."""
+"""Files tab + standalone converter."""
 from __future__ import annotations
 
 import shutil
@@ -64,9 +64,14 @@ def _view(session: Session, fm: FileManager) -> FilesView:
     )
 
 
-def _save_view(session: Session, fm: FileManager) -> FilesView:
-    get_store().save(session)
-    return _view(session, fm)
+def _save_view(session: Session, fm: FileManager, *fields: str) -> FilesView:
+    """Save the file manifest (plus any named fields) and nothing else: a
+    conversion can take long enough for notes or answers to change meanwhile."""
+    def apply(s: Session) -> None:
+        for name in ("files", *fields):
+            setattr(s, name, getattr(session, name))
+
+    return _view(get_store().update(session.folder, apply), fm)
 
 
 # -- listing / manifest ------------------------------------------------------------
@@ -110,7 +115,7 @@ def set_upload_mode(folder: str, req: UploadModeRequest) -> FilesView:
     session.upload_mode = req.upload_mode
     jev_mode = session.jev.derived.upload_mode if session.jev else None
     session.upload_mode_source = "jev" if req.upload_mode == jev_mode else "user"
-    return _save_view(session, fm)
+    return _save_view(session, fm, "upload_mode", "upload_mode_source")
 
 
 @router.post(f"{S}/final", response_model=FilesView)

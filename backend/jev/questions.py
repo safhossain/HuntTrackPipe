@@ -1,4 +1,4 @@
-"""The fixed Jev question set (DESIGN.md section 6) and its mapping to Excel.
+"""The fixed Jev question set and its mapping to Excel.
 
 Question keys are internal; Jev never sees them. ``EXISTENCE`` keys gate LLM
 schema fields, ``CHOICE_COLUMNS`` map choice keys to Excel columns + values.

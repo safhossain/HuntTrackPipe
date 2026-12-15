@@ -1,4 +1,4 @@
-"""Excel tracker writer (DESIGN.md section 9).
+"""Excel tracker writer.
 
 * Columns are located by header name inside the ``Applications`` table.
 * A row is matched by the ``Folder`` column; otherwise the first empty data row

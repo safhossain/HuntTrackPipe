@@ -67,6 +67,26 @@ test('changing the requisition ID renames the folder after confirmation', async 
   await expect(page.getByLabel(/^requisition id/i)).toHaveValue(renamed)
 })
 
+test('re-extract ticks real changes but never pre-selects blanking a cell', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  await page.goto(application.url)
+  await page.getByLabel(/^position title/i).fill('Renamed Role')
+  await page.getByRole('button', { name: 'Save (1)' }).click()
+  await expect(page.getByText(/Saved \d+ cell/)).toBeVisible()
+
+  const reextract = page.getByRole('button', { name: 'Re-extract', exact: true })
+  const row = (column: string) => page.locator('tbody tr', { hasText: column })
+  await reextract.click()
+  await expect(row('Position_Title').getByRole('checkbox')).toBeChecked()
+
+  // Without the model the run finds almost nothing, so the proposals are blanks.
+  await page.getByRole('checkbox', { name: 'Claude' }).uncheck()
+  await reextract.click()
+  await expect(row('Organization').getByRole('checkbox')).not.toBeChecked()
+  await expect(page.locator('tbody input[type=checkbox]:checked')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Apply' })).toBeDisabled()
+})
+
 test('re-apply records today and keeps the previous status', async ({ page, newApplication }) => {
   const application = await newApplication()
   await page.goto(application.url)

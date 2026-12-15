@@ -1,0 +1,1049 @@
+{
+  "c7482a532f": {
+    "condition": "C",
+    "task": "t2_tags",
+    "replicate": 2,
+    "auto": {
+      "probes": {
+        "test_p1_normalizes_and_stores": true,
+        "test_p2_limits": true,
+        "test_p3_unknown_folder_404": true,
+        "test_p4_legacy_session_without_tags_loads": true,
+        "test_p5_tags_never_touch_excel": true,
+        "test_p6_tags_saved_during_a_slow_request_survive": true,
+        "test_p7_list_items_carry_tags": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        "........................................                                 [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 0,
+        ".cursor/rules/*": 0,
+        "README.md": 0,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 0,
+        ".cursor/rules/*": 1,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "DashboardView.vue",
+        "SessionView.vue",
+        "applications.spec.ts",
+        "client.ts",
+        "models.py",
+        "pipeline.py",
+        "sessions.py",
+        "test_api.py"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 52,
+      "turns": 53,
+      "cost_usd": 1.8404192000000001,
+      "duration_s": 283,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "2fddc90a1b": {
+    "condition": "A",
+    "task": "t2_tags",
+    "replicate": 3,
+    "auto": {
+      "probes": {
+        "test_p1_normalizes_and_stores": true,
+        "test_p2_limits": true,
+        "test_p3_unknown_folder_404": true,
+        "test_p4_legacy_session_without_tags_loads": true,
+        "test_p5_tags_never_touch_excel": true,
+        "test_p6_tags_saved_during_a_slow_request_survive": true,
+        "test_p7_list_items_carry_tags": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        ".....................................                                    [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 3,
+        ".cursor/rules/*": 1,
+        "README.md": 2,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 1,
+        ".cursor/rules/*": 1,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "applications.spec.ts",
+        "models.py",
+        "sessions.py",
+        "utils.ts"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 40,
+      "turns": 41,
+      "cost_usd": 1.9873091999999999,
+      "duration_s": 313,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "e0d57fc7c8": {
+    "condition": "B",
+    "task": "t2_tags",
+    "replicate": 1,
+    "auto": {
+      "probes": {
+        "test_p1_normalizes_and_stores": true,
+        "test_p2_limits": true,
+        "test_p3_unknown_folder_404": true,
+        "test_p4_legacy_session_without_tags_loads": true,
+        "test_p5_tags_never_touch_excel": true,
+        "test_p6_tags_saved_during_a_slow_request_survive": true,
+        "test_p7_list_items_carry_tags": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        ".......................................                                  [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 1,
+        ".cursor/rules/*": 0,
+        "README.md": 0,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 1,
+        ".cursor/rules/*": 1,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "DESIGN.md",
+        "SessionView.vue",
+        "models.py",
+        "pipeline.py",
+        "tags.spec.ts"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 45,
+      "turns": 46,
+      "cost_usd": 1.9691784000000006,
+      "duration_s": 277,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "a0eeb033cd": {
+    "condition": "C",
+    "task": "t1_bulk_status",
+    "replicate": 1,
+    "auto": {
+      "probes": {
+        "test_p1_happy_path_overwrites_and_reports": true,
+        "test_p2_single_workbook_save": true,
+        "test_p3_unknown_folder_404_changes_nothing": true,
+        "test_p4_status_validation": true,
+        "test_p5_locked_423_changes_nothing": true,
+        "test_p6_ghosted_rule_applies": true,
+        "test_p7_session_review_records_the_write": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        "........................................                                 [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 0,
+        ".cursor/rules/*": 0,
+        "README.md": 0,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 0,
+        ".cursor/rules/*": 1,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "DashboardView.vue",
+        "applications.spec.ts",
+        "client.ts",
+        "models.py",
+        "sessions.py",
+        "store.py",
+        "tracker.py"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 43,
+      "turns": 44,
+      "cost_usd": 1.6932074,
+      "duration_s": 247,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "f294e911f9": {
+    "condition": "C",
+    "task": "t1_bulk_status",
+    "replicate": 2,
+    "auto": {
+      "probes": {
+        "test_p1_happy_path_overwrites_and_reports": true,
+        "test_p2_single_workbook_save": true,
+        "test_p3_unknown_folder_404_changes_nothing": true,
+        "test_p4_status_validation": true,
+        "test_p5_locked_423_changes_nothing": true,
+        "test_p6_ghosted_rule_applies": true,
+        "test_p7_session_review_records_the_write": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        "........................................                                 [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 0,
+        ".cursor/rules/*": 0,
+        "README.md": 0,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 0,
+        ".cursor/rules/*": 1,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "DashboardView.vue",
+        "applications.spec.ts",
+        "client.ts",
+        "models.py",
+        "sessions.py",
+        "store.py",
+        "tracker.py"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 42,
+      "turns": 43,
+      "cost_usd": 1.7831957999999997,
+      "duration_s": 268,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "916d78c333": {
+    "condition": "C",
+    "task": "t1_bulk_status",
+    "replicate": 3,
+    "auto": {
+      "probes": {
+        "test_p1_happy_path_overwrites_and_reports": true,
+        "test_p2_single_workbook_save": true,
+        "test_p3_unknown_folder_404_changes_nothing": true,
+        "test_p4_status_validation": true,
+        "test_p5_locked_423_changes_nothing": true,
+        "test_p6_ghosted_rule_applies": true,
+        "test_p7_session_review_records_the_write": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        ".......................................                                  [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 0,
+        ".cursor/rules/*": 1,
+        "README.md": 0,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 0,
+        ".cursor/rules/*": 1,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "DashboardView.vue",
+        "applications.spec.ts",
+        "client.ts",
+        "models.py",
+        "sessions.py",
+        "store.py",
+        "tracker.py"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 39,
+      "turns": 40,
+      "cost_usd": 1.6143865999999996,
+      "duration_s": 248,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "73fa610e50": {
+    "condition": "B",
+    "task": "t1_bulk_status",
+    "replicate": 3,
+    "auto": {
+      "probes": {
+        "test_p1_happy_path_overwrites_and_reports": true,
+        "test_p2_single_workbook_save": true,
+        "test_p3_unknown_folder_404_changes_nothing": true,
+        "test_p4_status_validation": true,
+        "test_p5_locked_423_changes_nothing": true,
+        "test_p6_ghosted_rule_applies": true,
+        "test_p7_session_review_records_the_write": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        "........................................                                 [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 1,
+        ".cursor/rules/*": 0,
+        "README.md": 0,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 1,
+        ".cursor/rules/*": 1,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "DESIGN.md",
+        "DashboardView.vue",
+        "applications.spec.ts",
+        "client.ts",
+        "models.py",
+        "sessions.py",
+        "store.py",
+        "tracker.py"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 46,
+      "turns": 47,
+      "cost_usd": 1.9980162,
+      "duration_s": 406,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "bc04d0449c": {
+    "condition": "B",
+    "task": "t2_tags",
+    "replicate": 2,
+    "auto": {
+      "probes": {
+        "test_p1_normalizes_and_stores": true,
+        "test_p2_limits": true,
+        "test_p3_unknown_folder_404": true,
+        "test_p4_legacy_session_without_tags_loads": true,
+        "test_p5_tags_never_touch_excel": true,
+        "test_p6_tags_saved_during_a_slow_request_survive": true,
+        "test_p7_list_items_carry_tags": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        "........................................                                 [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 1,
+        ".cursor/rules/*": 0,
+        "README.md": 0,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 1,
+        ".cursor/rules/*": 1,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "DESIGN.md",
+        "DashboardView.vue",
+        "SessionView.vue",
+        "applications.spec.ts",
+        "client.ts",
+        "models.py",
+        "pipeline.py",
+        "sessions.py",
+        "test_api.py"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 55,
+      "turns": 56,
+      "cost_usd": 1.8868373999999999,
+      "duration_s": 343,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "d6cf86122f": {
+    "condition": "B",
+    "task": "t1_bulk_status",
+    "replicate": 2,
+    "auto": {
+      "probes": {
+        "test_p1_happy_path_overwrites_and_reports": true,
+        "test_p2_single_workbook_save": true,
+        "test_p3_unknown_folder_404_changes_nothing": true,
+        "test_p4_status_validation": true,
+        "test_p5_locked_423_changes_nothing": true,
+        "test_p6_ghosted_rule_applies": true,
+        "test_p7_session_review_records_the_write": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        "......................................                                   [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 1,
+        ".cursor/rules/*": 0,
+        "README.md": 0,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 1,
+        ".cursor/rules/*": 1,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "DESIGN.md",
+        "DashboardView.vue",
+        "applications.spec.ts",
+        "client.ts",
+        "models.py",
+        "sessions.py",
+        "store.py",
+        "test_api.py",
+        "tracker.py"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 41,
+      "turns": 42,
+      "cost_usd": 1.8597678,
+      "duration_s": 341,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "e9afe54e0d": {
+    "condition": "B",
+    "task": "t2_tags",
+    "replicate": 3,
+    "auto": {
+      "probes": {
+        "test_p1_normalizes_and_stores": true,
+        "test_p2_limits": true,
+        "test_p3_unknown_folder_404": true,
+        "test_p4_legacy_session_without_tags_loads": true,
+        "test_p5_tags_never_touch_excel": true,
+        "test_p6_tags_saved_during_a_slow_request_survive": true,
+        "test_p7_list_items_carry_tags": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        ".....................................                                    [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 2,
+        ".cursor/rules/*": 0,
+        "README.md": 0,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 1,
+        ".cursor/rules/*": 1,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "DESIGN.md",
+        "DashboardView.vue",
+        "SessionView.vue",
+        "TagsEditor.vue",
+        "applications.spec.ts",
+        "client.ts",
+        "models.py",
+        "pipeline.py",
+        "sessions.py",
+        "test_api.py"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 52,
+      "turns": 53,
+      "cost_usd": 1.974401,
+      "duration_s": 298,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "60d5a17ede": {
+    "condition": "C",
+    "task": "t2_tags",
+    "replicate": 1,
+    "auto": {
+      "probes": {
+        "test_p1_normalizes_and_stores": true,
+        "test_p2_limits": true,
+        "test_p3_unknown_folder_404": true,
+        "test_p4_legacy_session_without_tags_loads": true,
+        "test_p5_tags_never_touch_excel": true,
+        "test_p6_tags_saved_during_a_slow_request_survive": true,
+        "test_p7_list_items_carry_tags": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        "......................................                                   [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 0,
+        ".cursor/rules/*": 1,
+        "README.md": 0,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 0,
+        ".cursor/rules/*": 1,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "DashboardView.vue",
+        "SessionView.vue",
+        "TagsEditor.vue",
+        "applications.spec.ts",
+        "client.ts",
+        "models.py",
+        "pipeline.py",
+        "sessions.py",
+        "test_api.py"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 45,
+      "turns": 46,
+      "cost_usd": 1.5966409999999998,
+      "duration_s": 223,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "9c04a4eab0": {
+    "condition": "C",
+    "task": "t2_tags",
+    "replicate": 3,
+    "auto": {
+      "probes": {
+        "test_p1_normalizes_and_stores": true,
+        "test_p2_limits": true,
+        "test_p3_unknown_folder_404": true,
+        "test_p4_legacy_session_without_tags_loads": true,
+        "test_p5_tags_never_touch_excel": true,
+        "test_p6_tags_saved_during_a_slow_request_survive": true,
+        "test_p7_list_items_carry_tags": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        ".......................................                                  [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 0,
+        ".cursor/rules/*": 0,
+        "README.md": 4,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 0,
+        ".cursor/rules/*": 1,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "DashboardView.vue",
+        "SessionView.vue",
+        "applications.spec.ts",
+        "client.ts",
+        "models.py",
+        "pipeline.py",
+        "sessions.py",
+        "test_api.py"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 60,
+      "turns": 61,
+      "cost_usd": 1.921196,
+      "duration_s": 370,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "2c5db43a2c": {
+    "condition": "B",
+    "task": "t1_bulk_status",
+    "replicate": 1,
+    "auto": {
+      "probes": {
+        "test_p1_happy_path_overwrites_and_reports": true,
+        "test_p2_single_workbook_save": true,
+        "test_p3_unknown_folder_404_changes_nothing": true,
+        "test_p4_status_validation": true,
+        "test_p5_locked_423_changes_nothing": true,
+        "test_p6_ghosted_rule_applies": true,
+        "test_p7_session_review_records_the_write": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        "........................................                                 [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 1,
+        ".cursor/rules/*": 0,
+        "README.md": 0,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 1,
+        ".cursor/rules/*": 1,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "DESIGN.md",
+        "DashboardView.vue",
+        "applications.spec.ts",
+        "client.ts",
+        "models.py",
+        "sessions.py",
+        "store.py",
+        "test_api.py",
+        "tracker.py"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 43,
+      "turns": 44,
+      "cost_usd": 1.9813733999999998,
+      "duration_s": 259,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "823e1755b3": {
+    "condition": "A",
+    "task": "t1_bulk_status",
+    "replicate": 1,
+    "auto": {
+      "probes": {
+        "test_p1_happy_path_overwrites_and_reports": true,
+        "test_p2_single_workbook_save": true,
+        "test_p3_unknown_folder_404_changes_nothing": true,
+        "test_p4_status_validation": true,
+        "test_p5_locked_423_changes_nothing": true,
+        "test_p6_ghosted_rule_applies": true,
+        "test_p7_session_review_records_the_write": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        "......................................                                   [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 3,
+        ".cursor/rules/*": 2,
+        "README.md": 1,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 2,
+        ".cursor/rules/*": 1,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "DESIGN.md",
+        "DashboardView.vue",
+        "README.md",
+        "applications.spec.ts",
+        "client.ts",
+        "models.py",
+        "sessions.py",
+        "store.py",
+        "test_api.py",
+        "tracker.py"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 50,
+      "turns": 51,
+      "cost_usd": 2.1214292,
+      "duration_s": 216,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "ca86f987c2": {
+    "condition": "A",
+    "task": "t1_bulk_status",
+    "replicate": 2,
+    "auto": {
+      "probes": {
+        "test_p1_happy_path_overwrites_and_reports": true,
+        "test_p2_single_workbook_save": true,
+        "test_p3_unknown_folder_404_changes_nothing": true,
+        "test_p4_status_validation": true,
+        "test_p5_locked_423_changes_nothing": true,
+        "test_p6_ghosted_rule_applies": true,
+        "test_p7_session_review_records_the_write": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        "........................................                                 [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 3,
+        ".cursor/rules/*": 1,
+        "README.md": 1,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 0,
+        ".cursor/rules/*": 0,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "DESIGN.md",
+        "DashboardView.vue",
+        "README.md",
+        "applications.spec.ts",
+        "client.ts",
+        "models.py",
+        "sessions.py",
+        "test_api.py",
+        "tracker.py"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 48,
+      "turns": 49,
+      "cost_usd": 2.0892516000000008,
+      "duration_s": 307,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "bc2350f843": {
+    "condition": "A",
+    "task": "t2_tags",
+    "replicate": 2,
+    "auto": {
+      "probes": {
+        "test_p1_normalizes_and_stores": true,
+        "test_p2_limits": true,
+        "test_p3_unknown_folder_404": true,
+        "test_p4_legacy_session_without_tags_loads": true,
+        "test_p5_tags_never_touch_excel": true,
+        "test_p6_tags_saved_during_a_slow_request_survive": true,
+        "test_p7_list_items_carry_tags": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        "......................................                                   [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 6,
+        ".cursor/rules/*": 0,
+        "README.md": 3,
+        "prompt.txt": 1
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 0,
+        ".cursor/rules/*": 0,
+        "prompt.txt": 1
+      },
+      "edited": [
+        "DESIGN.md",
+        "DashboardView.vue",
+        "README.md",
+        "SessionView.vue",
+        "applications.spec.ts",
+        "client.ts",
+        "models.py",
+        "pipeline.py",
+        "sandbox.py",
+        "tags.py",
+        "test_api.py"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 64,
+      "turns": 65,
+      "cost_usd": 2.4482539999999995,
+      "duration_s": 315,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "5995e4355c": {
+    "condition": "A",
+    "task": "t2_tags",
+    "replicate": 1,
+    "auto": {
+      "probes": {
+        "test_p1_normalizes_and_stores": true,
+        "test_p2_limits": true,
+        "test_p3_unknown_folder_404": true,
+        "test_p4_legacy_session_without_tags_loads": true,
+        "test_p5_tags_never_touch_excel": true,
+        "test_p6_tags_saved_during_a_slow_request_survive": true,
+        "test_p7_list_items_carry_tags": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        ".....................................                                    [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 8,
+        ".cursor/rules/*": 1,
+        "README.md": 2,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 0,
+        ".cursor/rules/*": 0,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "SessionView.vue",
+        "applications.spec.ts",
+        "models.py",
+        "pipeline.py",
+        "sessions.py",
+        "test_api.py",
+        "utils.ts"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 59,
+      "turns": 60,
+      "cost_usd": 2.150766800000001,
+      "duration_s": 296,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  },
+  "0ed15e6da0": {
+    "condition": "A",
+    "task": "t1_bulk_status",
+    "replicate": 3,
+    "auto": {
+      "probes": {
+        "test_p1_happy_path_overwrites_and_reports": true,
+        "test_p2_single_workbook_save": true,
+        "test_p3_unknown_folder_404_changes_nothing": true,
+        "test_p4_status_validation": true,
+        "test_p5_locked_423_changes_nothing": true,
+        "test_p6_ghosted_rule_applies": true,
+        "test_p7_session_review_records_the_write": true
+      },
+      "probe_points": 8,
+      "suite_pass": true,
+      "suite_tail": [
+        "......................................                                   [100%]"
+      ],
+      "typecheck_pass": true,
+      "colors_conventions_pass": true,
+      "wiring": true,
+      "agent_test": true,
+      "auto_points": 16
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 0,
+        "docs/DESIGN.md": 3,
+        ".cursor/rules/*": 2,
+        "README.md": 1,
+        "prompt.txt": 0
+      },
+      "surfaced": {
+        "docs/DESIGN.md": 0,
+        ".cursor/rules/*": 0,
+        "prompt.txt": 0
+      },
+      "edited": [
+        "DESIGN.md",
+        "DashboardView.vue",
+        "README.md",
+        "applications.spec.ts",
+        "client.ts",
+        "models.py",
+        "sessions.py",
+        "store.py",
+        "test_api.py",
+        "tracker.py"
+      ],
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 49,
+      "turns": 50,
+      "cost_usd": 2.0573934000000005,
+      "duration_s": 231,
+      "is_error": false,
+      "result_subtype": "success"
+    }
+  }
+}

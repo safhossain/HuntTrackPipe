@@ -1,6 +1,6 @@
 """Build the strict JSON schema for the extraction call from Jev's decisions.
 
-Rules (DESIGN.md section 7): only gated fields are present, every property is
+Rules: only gated fields are present, every property is
 required and nullable, ``additionalProperties: false``. Claude's structured
 outputs do not accept ``maxItems``; the 3-category cap lives in the description
 and is enforced in ``postprocess``.

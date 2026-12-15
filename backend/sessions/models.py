@@ -1,4 +1,4 @@
-"""Pydantic models for ``session.json`` (DESIGN.md section 4)."""
+"""Pydantic models for ``session.json``."""
 from __future__ import annotations
 
 from datetime import datetime, timezone

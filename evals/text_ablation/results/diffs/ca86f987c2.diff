@@ -1,0 +1,470 @@
+diff --git a/README.md b/README.md
+index 96c88c2..a9be7ea 100644
+--- a/README.md
++++ b/README.md
+@@ -100,7 +100,7 @@ The tracker must contain a table named `Applications` with these headers (order
+ - **Header (all pages):** The HuntTrackPipe logo links to the dashboard, and an amber banner appears while the tracker is open in Excel. For Claude and OpenAI, black means the key is missing, grey means the configured provider is inactive, and red means the active provider reported exhausted credits. A successful call clears the saved warning and restores Claude orange or OpenAI green. Credit warnings survive restarts.
+ - **Sync (all pages):** The sync dock sits at the far right of every page's heading/action row (beside New application on the Dashboard, after Copy path in a session, and opposite the title on New application, Convert, and Settings). It expands left/down, shifting actions left and content down without narrowing the page; it floats at the top right on scroll only when differences exist. It starts minimized and expands when differences are detected. Scrolling back returns the yellow panel to its page header; blue panels scroll away normally. Floating panels sit below the pinned navbar. It shows differences for the four editable lists (`Application_Status`, `Outcome`, `Applied_Through`, `Found_From`); sync also refreshes code-owned lists such as Work_Mode and Role_Category. Blue = in sync, yellow = differs, grey = locked.
+ - **Back (all pages except Dashboard):** a **Back** button left of the page title returns to the previous page in the app, the same as the browser's back. Opened from a pasted link or fresh tab, it goes to the Dashboard.
+-- **Dashboard** (`/`): every managed session with its row read back from Excel (status, outcome, applied date, days since), metrics. Row colors and the Outcome pie chart share the same priority rules. Icon-only **Refresh** reloads the session list only (not dropdown sync). Filters are kept in the URL (`/?org=priceline&status=Applied`), so going back from an application returns to the same filtered list, scrolled to where you left it. The header logo opens a bare `/` and clears the filters.
++- **Dashboard** (`/`): every managed session with its row read back from Excel (status, outcome, applied date, days since), metrics. Row colors and the Outcome pie chart share the same priority rules. Icon-only **Refresh** reloads the session list only (not dropdown sync). Filters are kept in the URL (`/?org=priceline&status=Applied`), so going back from an application returns to the same filtered list, scrolled to where you left it. The header logo opens a bare `/` and clears the filters. Tick rows, pick a status under **Set status**, and **Apply** to overwrite Application_Status on all of them in one Excel save.
+ - **New application** (`/new`): paste the posting, run Jev and the selected extraction provider (either can be toggled off), review Jev's answers and the extracted fields, fill the manual fields (Applied_Date, Posting_URL, status, outcome, Applied_Through, Found_From). Status / Outcome / Applied Through / Found From dropdowns have **Add…** to grow the list in config + Excel. If the posting text or requisition ID matches an existing application a **Possible duplicate** banner links to it and Create asks for confirmation.
+ - **Session** (`/sessions/{folder}`): Overview tab edits the tracker row (edited fields overwrite Excel, untouched fields never do); if Excel has the workbook open the write is kept as a pending write and a Retry button flushes it later. Changing or clearing Requisition_ID asks to rename the folder (only the ID prefix changes; date and any `_2` suffix are kept); confirming moves the folder, updates the Excel Folder link, and saves together, rolling back if any part fails. Clearing an edited field blanks its Excel cell. **Delete…** asks for confirmation, then removes the application folder (with its files) and its tracker row; close Excel first. **Duplicate…** creates a new application dated today after you review identifying fields such as Requisition_ID. It copies posting/extraction records, notes, and the compensation estimate flag; files and Q&A start empty (and Reapplied_Date stays blank). **Re-applied…** records the one allowed re-apply: it keeps Applied_Date, sets Reapplied_Date (default today, not before Applied_Date), and sets Status to Applied and Outcome to Pending; the previous status/outcome are kept in `session.json` and shown under the title. Days since applied and the Ghosted rule then count from the re-apply date. Edit or clear Reapplied_Date in the tracker row to correct or undo it. Log shows raw Jev/LLM output of the latest run.
+ - **Posting text** in Session Overview has an **Edit posting** button. **Save posting** stores nonblank text as entered in `session.json` and `posting.txt`, refreshes the duplicate hash, and clears any displayed re-extraction diff. Choose **Re-extract now** from the prompt to run Jev and the selected extraction provider on the saved text and review differences. Excel changes only when you select differences and choose **Apply**.
+diff --git a/backend/api/models.py b/backend/api/models.py
+index 6e5b996..ac42fc9 100644
+--- a/backend/api/models.py
++++ b/backend/api/models.py
+@@ -171,6 +171,15 @@ class ReapplyRequest(BaseModel):
+     date: Date | None = None  # default: today
+ 
+ 
++class BulkStatusRequest(BaseModel):
++    folders: list[str]
++    status: str
++
++
++class BulkStatusResponse(BaseModel):
++    updated: list[str]
++
++
+ class RowWriteResponse(BaseModel):
+     folder: str
+     report: WriteReportModel
+diff --git a/backend/api/routers/sessions.py b/backend/api/routers/sessions.py
+index fa7295c..51eb95a 100644
+--- a/backend/api/routers/sessions.py
++++ b/backend/api/routers/sessions.py
+@@ -8,14 +8,16 @@ from uuid import uuid4
+ 
+ from fastapi import APIRouter, HTTPException
+ 
+-from ...columns import EXTRACTED_COLUMNS, REAPPLIED_COLUMN, list_validation_options
++from ...columns import EXTRACTED_COLUMNS, REAPPLIED_COLUMN, list_validation_options, resolved_options
+ from ...duplicates import posting_hash
+ from ...excel.tracker import TrackerError, TrackerLocked, tracker_write
+ from ...naming import folder_with_requisition
+ from ...pipeline import Extraction, create_application, duplicate_application, extract
+-from ...sessions.models import Posting, Reapply, Session
++from ...sessions.models import Posting, Reapply, Session, utc_now
+ from ..deps import coerce_row_values, get_settings, get_store, get_tracker, report_model
+ from ..models import (
++    BulkStatusRequest,
++    BulkStatusResponse,
+     CreateSessionRequest,
+     CreateSessionResponse,
+     DiffEntry,
+@@ -91,6 +93,57 @@ def create_session(req: CreateSessionRequest) -> CreateSessionResponse:
+     return CreateSessionResponse(session=session, report=report_model(report))
+ 
+ 
++def _is_managed(store, folder: str, existing: set[str]) -> bool:
++    """A plain folder name directly inside the applications dir with a matching session.json."""
++    if folder not in existing or store.folder_path(folder).resolve() != store.root.resolve() / folder:
++        return False
++    try:
++        return store.load(folder).folder == folder
++    except (OSError, ValueError):
++        return False
++
++
++@router.post("/bulk-status", response_model=BulkStatusResponse)
++@tracker_write()
++def bulk_status(req: BulkStatusRequest) -> BulkStatusResponse:
++    """Overwrite Application_Status on every listed application's row in one workbook save.
++    Validation, lock and missing-row failures change nothing."""
++    column = "Application_Status"
++    folders = list(dict.fromkeys(req.folders))
++    if not folders:
++        raise HTTPException(400, "Select at least one application.")
++    cfg = get_settings()
++    status = req.status.strip()
++    if status not in resolved_options(cfg.options)[column]:
++        raise HTTPException(400, f"{req.status!r} is not an {column} option.")
++    store = get_store(cfg)
++    existing = set(store.existing_folder_names())
++    unknown = [f for f in folders if not _is_managed(store, f, existing)]
++    if unknown:
++        raise HTTPException(404, f"No managed application for: {', '.join(unknown)}")
++
++    written = get_tracker(cfg).force_column(folders, column, status, list_options=list_validation_options(cfg))
++
++    # Excel is saved; mirror what was written into each session (review.values is the last write).
++    for folder, values in written.items():
++        def record(s: Session, values: dict[str, Any] = values) -> None:
++            s.review.values.update(values)
++            s.review.written_at = utc_now()
++            pending = s.review.pending_write
++            if pending and column in pending.get("values", {}):
++                # A queued older status must not overwrite this one on Retry.
++                rest = {k: v for k, v in pending["values"].items() if k != column}
++                force = [c for c in pending.get("force_columns", []) if c != column]
++                s.review.pending_write = {"values": rest, "force_columns": force} if rest else None
++
++        try:
++            store.update(folder, record)
++        except Exception:
++            log.exception("bulk status: saved to Excel but could not update session.json for %s", folder)
++    log.info("bulk status set on %d application(s)", len(written))
++    return BulkStatusResponse(updated=list(written))
++
++
+ def _load_or_404(folder: str):
+     store = get_store()
+     try:
+diff --git a/backend/excel/tracker.py b/backend/excel/tracker.py
+index 04c2e9e..439f0d4 100644
+--- a/backend/excel/tracker.py
++++ b/backend/excel/tracker.py
+@@ -658,6 +658,56 @@ class Tracker:
+         if table.autoFilter is not None:
+             table.autoFilter.ref = ref
+ 
++    @tracker_write()
++    def force_column(
++        self,
++        folders: list[str],
++        column: str,
++        value: Any,
++        *,
++        list_options: dict[str, list[str]] | None = None,
++    ) -> dict[str, dict[str, Any]]:
++        """Overwrite ``column`` with ``value`` on the row of every folder, in one save.
++
++        Every folder must already have a row; otherwise nothing is saved. Each
++        changed row gets the Ghosted check, like ``write_row``. Returns
++        ``{folder: {column: value written}}``.
++        """
++        if not folders:
++            return {}
++        self.check_writable()
++        wb, ws, table = self._open()
++        try:
++            headers = self._headers(ws, table)
++            if column not in headers or column in FORMULA_COLS or column == FOLDER_COL:
++                raise TrackerError(f"Cannot set tracker column {column!r}. Headers: {list(headers)}")
++            if FOLDER_COL not in headers:
++                raise TrackerError(f"Column '{FOLDER_COL}' missing from table '{TABLE_NAME}'")
++            _, header, _, bottom = self._bounds(table)
++            rows: dict[str, int] = {}
++            for r in range(header + 1, bottom + 1):
++                rows.setdefault(_norm(ws.cell(r, headers[FOLDER_COL]).value), r)
++            missing = [f for f in folders if f not in rows]
++            if missing:
++                raise TrackerError(f"No tracker row for: {', '.join(missing)}. Save each application's row first.")
++
++            today = date.today()
++            written: dict[str, dict[str, Any]] = {}
++            for folder in folders:
++                row = rows[folder]
++                ws.cell(row, headers[column]).value = value
++                written[folder] = {column: value}
++                if _mark_ghosted(ws, headers, row, today):
++                    written[folder]["Outcome"] = "Ghosted"
++            if list_options:
++                _apply_list_validations(ws, headers, list_options, body_first_row=header + 1, body_last_row=bottom)
++            self.check_writable()
++            self._save(wb)
++            log.info("forced %s on %d row(s)", column, len(folders))
++            return written
++        finally:
++            wb.close()
++
+     @tracker_write()
+     def write_row(
+         self,
+diff --git a/docs/DESIGN.md b/docs/DESIGN.md
+index 939093d..26a9383 100644
+--- a/docs/DESIGN.md
++++ b/docs/DESIGN.md
+@@ -261,6 +261,7 @@ Files:
+ - New-row defaults: `Application_Status = Not Applied`, `Outcome = Pending`.
+ - Fill-only-empty: a non-empty cell whose value differs is skipped and reported, unless its column is in `force_columns`. A forced column with a blank value clears the cell (formula columns are never cleared). "Re-extract" shows a per-cell diff and writes only approved cells.
+ - Every row write also runs the Ghosted check (section 4) on that row after the payload is applied, so a Pending outcome on an Applied row whose latest application date is 21+ days old is saved as Ghosted.
++- `force_column(folders, column, value, list_options=)` overwrites one column on several existing rows in a single save (bulk status, section 14). Every folder must already have a row, else `TrackerError` and nothing is saved; each changed row gets the Ghosted check; list validations are refreshed in the same save.
+ - `write_row(new_folder=, session_update=)` renames the row's `Folder` value and hyperlink and runs the session-folder move inside the same save; if either fails, both are rolled back (section 8).
+ - Save: write to a temp file in the same directory, then `os.replace`. Before every save, copy the current file to `.htp_backup/` (keep last 10).
+ - Lock: before saving, open the file for `r+b`; on `PermissionError` return HTTP 423, keep the payload in `session.review.pending_write` as `{values, force_columns}` (so the retry overwrites the same columns the user meant to overwrite), UI shows "Close Excel and retry" with a Retry button. Also refuses to run while `~$job_application_tracker.xlsx` exists.
+@@ -304,7 +305,7 @@ On each page, sync starts minimized and expands on detected differences. While y
+ 
+ `PageHeader.vue` accepts a title or custom heading slot plus an `actions` slot. It appends one `SyncDock` after those actions, including on Session loading/error screens. Page actions and the sync controls share the 32px `.toolbar-control` height and aligned top edges; sync/minimize remain separate hit targets within one colored bar. The expanded panel uses an inset outline so its frame does not shift the controls. Page content stays below the header, with no reserved sync sidebar.
+ 
+-1. **Dashboard** - list of application folders with status/outcome read from Excel; icon-only **Refresh** reloads `GET /sessions` (does not sync dropdowns); "New application". A filter row sits between the Applications heading and the table (funnel icon + Organization contains search, case-insensitive; Status / Outcome / Work mode / Role category selects defaulting to All; Clear + “Showing N of M” when any filter is set). Filters are mirrored into the route query (`org`, `status`, `outcome`, `mode`, `role`) with `router.replace`, so Back restores them; a bare `/` (header logo) clears them. Filters affect the table only; metrics still use the full managed session list. Deadline is not a column here. The Applied cell adds `↻ <Reapplied_Date>` beneath the first date, and Days counts from the re-apply date when set. Status, Outcome, Applied, and Days headers/cells are centered; Status/Outcome badges are centered within their cells and their text is centered inside the badges, including wrapped labels. Row colors and the Outcome pie/legend share one resolver; see section 12.1. Metrics at the bottom (`DashboardMetrics.vue`).
++1. **Dashboard** - list of application folders with status/outcome read from Excel; icon-only **Refresh** reloads `GET /sessions` (does not sync dropdowns); "New application". A filter row sits between the Applications heading and the table (funnel icon + Organization contains search, case-insensitive; Status / Outcome / Work mode / Role category selects defaulting to All; Clear + “Showing N of M” when any filter is set). Filters are mirrored into the route query (`org`, `status`, `outcome`, `mode`, `role`) with `router.replace`, so Back restores them; a bare `/` (header logo) clears them. **Bulk status:** a checkbox column (header box selects every shown row; rows without a tracker row cannot be ticked) plus a **Set status** select (current Application_Status options) and **Apply** above the table call `POST /sessions/bulk-status`, toast the count, clear the selection and reload the list. The bar is always present (disabled until rows are ticked) so ticking does not shift the table; Apply is disabled while the tracker is locked. Filtering or reloading drops hidden rows from the selection, so Apply only changes rows on screen. Filters affect the table only; metrics still use the full managed session list. Deadline is not a column here. The Applied cell adds `↻ <Reapplied_Date>` beneath the first date, and Days counts from the re-apply date when set. Status, Outcome, Applied, and Days headers/cells are centered; Status/Outcome badges are centered within their cells and their text is centered inside the badges, including wrapped labels. Row colors and the Outcome pie/legend share one resolver; see section 12.1. Metrics at the bottom (`DashboardMetrics.vue`).
+ 2. **New application** - paste posting + URL -> Run -> three panels: Jev results (chips with probability/confidence), extracted fields (editable form; Compensation has a compact **Estimated.** toggle stored only in `session.json`), manual fields (Applied_Date, Posting_URL, Application_Status, Outcome, Applied_Through, Found_From). Dropdowns for Status / Outcome / Applied Through / Found From include **Add…** to permanently grow the list (config + Excel DV). A "Possible duplicate" banner lists matching sessions (section 15); "Create" makes the folder and writes the row, asking for confirmation when a duplicate was flagged (disabled while tracker locked).
+ 3. **Session** - tabs: Overview (Excel read-back, edit row fields, write; edited fields are sent as `force_columns`, so a cleared field blanks its cell; a Requisition_ID change that would rename the folder shows a confirm dialog with the old and new names, then resends with `confirmed_folder` and navigates to the new folder; Posting URL **Open** and **Copy link** controls; Compensation **Estimated.** flag via `PUT /flags`; **Duplicate…** edits identifying fields before creating a new folder dated today, copying posting/Jev/LLM, notes, upload preferences, and the estimate flag, with empty files/Q&A; **Re-extract** shows a per-column diff and applies selected columns using `force_columns`; changes start ticked, except proposals to blank a filled cell), Files (section 10), Questions (section 11; saving/answering/regenerating one question preserves unsaved drafts in other boxes while the panel is mounted), Notes (plain textarea; auto-saves to `session.notes` after a 500 ms typing pause and on blur), Log (raw Jev/LLM payloads of the latest run, usage). **Delete…** (header action) confirms, then calls `DELETE /sessions/{folder}` and returns to the dashboard. **Re-applied…** (header action) opens a panel with a date (default today) and calls `POST /reapply` (section 4.1); it is disabled while the tracker is locked, without a row, Applied_Date or the Reapplied_Date column, after a re-apply, or with unsaved row edits. A re-applied session shows `↻ Re-applied <date> (first applied <date>) · before: <status> / <outcome>` under its title. Save / Retry / Apply / Duplicate / Delete disabled while tracker locked.
+ 4. **Questions** (`/questions`) - read-only compilation of every managed session's `qa.questions` from `GET /questions`, newest application first, each application's questions in saved order (pending included). Card: application link (Organization · Position_Title from the Excel row, else `review.values`; folder) to `/sessions/{folder}?tab=questions` (SessionView opens the tab named by `?tab=`), question, status chip, limit, answered date, note, answer with length vs limit, and **Copy**. Search (question/answer/organization/title, case-insensitive), Organization contains, Status All/Answered/Pending; filters mirror to the route query (`q`, `org`, `status`). No editing; changes appear on reload or the refresh icon. A tracker read error shows a banner and falls back to session values.
+@@ -438,6 +439,7 @@ If no dates qualify, the card shows an explanatory message in place of these sta
+ | `PUT /sessions/{folder}/posting` `{text}` | save nonblank raw text to `session.json` and `posting.txt` and recompute the duplicate hash |
+ | `PUT /sessions/{folder}/row` | write edited fields; body `{values, force_columns, confirmed_folder?}` — `force_columns` overwrite (blank clears), others fill-only-empty. A forced Requisition_ID change, or filling an empty one, that changes the folder name returns 409 `{detail: {rename_to}}` until `confirmed_folder` equals that name; then the folder move, Excel Folder link, and session.json update happen together. Returns `{folder, report, row}` (`folder` is the new name after a rename) |
+ | `POST /sessions/{folder}/reapply` `{date?}` | mark the one re-apply (section 4.1): forces Reapplied_Date (default today), Status Applied, Outcome Pending; stores `session.reapply`. 400 without the column / row / Applied_Date or for a date before Applied_Date; 409 if already re-applied; 423 if locked. Returns `{folder, report, row}` |
++| `POST /sessions/bulk-status` `{folders, status}` | Dashboard bulk status: overwrites Application_Status on each listed application's row in one workbook save (`Tracker.force_column`; Ghosted check per row), then sets `review.values` / `written_at` in each session.json and drops a queued `Application_Status` from `review.pending_write` so Retry cannot restore the older status. Duplicate folders are ignored. 400 for an empty `folders` list, a status not in the current resolved options (user-added included), or a listed application without a tracker row; 404 for an unknown/unmanaged folder; 423 if locked. Every error changes nothing (no queued write). Returns `{updated: [folders]}` |
+ | `POST /sessions/{folder}/row/retry?confirmed_folder=` | flush `review.pending_write` (`{values, force_columns}`) after Excel is closed; same 409 `rename_to` flow and response as `PUT /row` |
+ | `POST /sessions/{folder}/reextract` `{use_jev, use_llm}` | run extraction again on the stored posting; returns `{extraction, row, diff:[{column, current, proposed, changed}]}` over the extracted columns; writes nothing to Excel, replaces `jev`/`llm` in session.json |
+ | `GET|POST /sessions/{folder}/files` | manifest view (`FilesView`: files, upload mode, required docs, untracked, missing, `x`, tools) / multipart upload (`files[]`) |
+diff --git a/frontend/e2e/applications.spec.ts b/frontend/e2e/applications.spec.ts
+index 1bd67bf..846cb75 100644
+--- a/frontend/e2e/applications.spec.ts
++++ b/frontend/e2e/applications.spec.ts
+@@ -46,6 +46,27 @@ test('dashboard filters stay in the URL and survive Back', async ({ page }) => {
+   await expect(page.getByRole('row')).toHaveCount(2)
+ })
+ 
++test('bulk status: tick rows, pick a status, apply', async ({ page, newApplication }) => {
++  const first = await newApplication()
++  const second = await newApplication()
++  const untouched = await newApplication()
++  const row = (organization: string) => page.getByRole('row', { name: new RegExp(organization) })
++  await page.goto('/')
++  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled()
++
++  await row(first.organization).getByRole('checkbox').check()
++  await row(second.organization).getByRole('checkbox').check()
++  await expect(page.getByText('2 selected')).toBeVisible()
++  await page.getByLabel('Set status').selectOption('Final Round')
++  await page.getByRole('button', { name: 'Apply', exact: true }).click()
++
++  await expect(page.getByText('Set Final Round on 2 applications.')).toBeVisible()
++  await expect(row(first.organization)).toContainText('Final Round')
++  await expect(row(second.organization)).toContainText('Final Round')
++  await expect(row(untouched.organization)).toContainText('Not Applied')
++  await expect(page.locator('tbody input[type=checkbox]:checked')).toHaveCount(0)
++})
++
+ test('an edited field is written to the tracker', async ({ page, newApplication }) => {
+   const application = await newApplication()
+   await page.goto(application.url)
+diff --git a/frontend/src/api/client.ts b/frontend/src/api/client.ts
+index f94b075..fffc8ef 100644
+--- a/frontend/src/api/client.ts
++++ b/frontend/src/api/client.ts
+@@ -415,6 +415,12 @@ export const api = {
+       method: 'POST',
+       body: JSON.stringify({ date }),
+     }),
++  /** Overwrite Application_Status on every listed application's row in one workbook save. */
++  bulkStatus: (folders: string[], status: string) =>
++    request<{ updated: string[] }>('/sessions/bulk-status', {
++      method: 'POST',
++      body: JSON.stringify({ folders, status }),
++    }),
+   retryRow: (folder: string, confirmedFolder?: string) =>
+     request<{ folder: string; report: WriteReport; row: Row | null }>(`/sessions/${encodeURIComponent(folder)}/row/retry${confirmedFolder ? '?confirmed_folder=' + encodeURIComponent(confirmedFolder) : ''}`, { method: 'POST' }),
+ 
+diff --git a/frontend/src/views/DashboardView.vue b/frontend/src/views/DashboardView.vue
+index 5f905fd..09a21bc 100644
+--- a/frontend/src/views/DashboardView.vue
++++ b/frontend/src/views/DashboardView.vue
+@@ -107,6 +107,39 @@ async function load() {
+ }
+ onMounted(load)
+ 
++// Bulk status: tick rows, pick a status, apply (one workbook save). Rows without a tracker row can't be ticked.
++const selected = ref<string[]>([])
++const bulkStatusValue = ref('')
++const applyingBulk = ref(false)
++const selectableFolders = computed(() => filteredSessions.value.filter((s) => s.row).map((s) => s.folder))
++// Only shown rows are ever changed: filtering or a reload drops hidden ones from the selection.
++watch(selectableFolders, (shown) => {
++  const keep = selected.value.filter((folder) => shown.includes(folder))
++  if (keep.length !== selected.value.length) selected.value = keep
++})
++const allSelected = computed(() => selectableFolders.value.length > 0 && selected.value.length === selectableFolders.value.length)
++
++function toggleAll(on: boolean) {
++  selected.value = on ? [...selectableFolders.value] : []
++}
++
++async function applyBulkStatus() {
++  const status = bulkStatusValue.value
++  if (!selected.value.length || !status) return
++  applyingBulk.value = true
++  try {
++    const { updated } = await api.bulkStatus(selected.value, status)
++    app.toast(`Set ${status} on ${updated.length} application${updated.length === 1 ? '' : 's'}.`, 'success')
++    selected.value = []
++    bulkStatusValue.value = ''
++    await load()
++  } catch (e) {
++    app.toast(errorText(e), 'error')
++  } finally {
++    applyingBulk.value = false
++  }
++}
++
+ const statusCls: Record<string, string> = {
+   'Not Applied': 'bg-slate-100 text-slate-700',
+   Applied: 'bg-blue-100 text-blue-800',
+@@ -238,10 +271,52 @@ const outcomeCls: Record<string, string> = {
+       Tracker could not be read: {{ data.tracker_error }}
+     </div>
+ 
++    <div v-if="sessions.length" class="flex flex-wrap items-end gap-2" role="group" aria-label="Bulk status update">
++      <label class="min-w-[10rem] flex-1 sm:flex-none">
++        <span class="label">Set status</span>
++        <select v-model="bulkStatusValue" class="input toolbar-control" :disabled="!selected.length || applyingBulk">
++          <option value="" disabled>Choose…</option>
++          <option v-for="opt in statusOptions" :key="opt" :value="opt">{{ opt }}</option>
++        </select>
++      </label>
++      <button
++        type="button"
++        class="btn-primary toolbar-control"
++        :disabled="!selected.length || !bulkStatusValue || applyingBulk || app.trackerLocked"
++        :title="app.trackerLocked ? 'Close the tracker in Excel first' : undefined"
++        @click="applyBulkStatus"
++      >
++        {{ applyingBulk ? 'Applying…' : 'Apply' }}
++      </button>
++      <button
++        v-if="selected.length"
++        type="button"
++        class="btn-secondary toolbar-control"
++        :disabled="applyingBulk"
++        @click="selected = []"
++      >
++        Clear selection
++      </button>
++      <p class="self-center text-xs text-slate-500">
++        {{ selected.length ? `${selected.length} selected` : 'Tick rows to change their status together.' }}
++      </p>
++    </div>
++
+     <div class="card overflow-x-auto p-0">
+       <table class="w-full text-sm">
+         <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+           <tr>
++            <th class="w-8 px-3 py-2 align-middle">
++              <input
++                type="checkbox"
++                class="align-middle"
++                aria-label="Select all shown applications"
++                :checked="allSelected"
++                :indeterminate="selected.length > 0 && !allSelected"
++                :disabled="!selectableFolders.length || applyingBulk"
++                @change="toggleAll(($event.target as HTMLInputElement).checked)"
++              >
++            </th>
+             <th class="px-3 py-2">Organization</th>
+             <th class="px-3 py-2">Position</th>
+             <th class="px-3 py-2 text-center align-middle">Status</th>
+@@ -253,11 +328,22 @@ const outcomeCls: Record<string, string> = {
+         </thead>
+         <tbody>
+           <tr v-if="!filteredSessions.length">
+-            <td colspan="7" class="px-3 py-6 text-center text-slate-500">
++            <td colspan="8" class="px-3 py-6 text-center text-slate-500">
+               {{ loading ? 'Loading…' : (sessions.length && filtersActive ? 'No applications match these filters.' : 'No applications yet.') }}
+             </td>
+           </tr>
+           <tr v-for="s in filteredSessions" :key="s.folder" class="application-row border-t border-slate-200" :style="rowColorStyle(s.row)">
++            <td class="w-8 px-3 py-2 align-middle">
++              <input
++                v-model="selected"
++                type="checkbox"
++                class="align-middle"
++                :value="s.folder"
++                :aria-label="`Select ${s.folder}`"
++                :disabled="!s.row || applyingBulk"
++                :title="s.row ? undefined : 'No row in the tracker for this folder'"
++              >
++            </td>
+             <td class="px-3 py-2 font-medium">{{ s.row?.Organization ?? '—' }}</td>
+             <td class="px-3 py-2">
+               {{ s.row?.Position_Title ?? '—' }}
+diff --git a/tests/test_api.py b/tests/test_api.py
+index 79f82da..e43fe40 100644
+--- a/tests/test_api.py
++++ b/tests/test_api.py
+@@ -882,3 +882,91 @@ def test_slow_requests_keep_what_was_saved_meanwhile(client, env, session, monke
+     assert client.post(f"{base}/files/combine", json={}).status_code == 200
+     saved = store.load(folder)
+     assert saved.notes == "typed during combine" and saved.files.combined is not None
++
++
++def _two_sessions(client, env, session) -> list[str]:
++    dup = client.post(f"/api/sessions/{session.folder}/duplicate", json={"values": {"Requisition_ID": "R-2"}})
++    assert dup.status_code == 200, dup.text
++    folders = [session.folder, dup.json()["session"]["folder"]]
++    _set_row(env, folders[0], Application_Status="Applied")
++    _set_row(env, folders[1], Application_Status="Technical Interview")
++    return folders
++
++
++def _statuses(env, folders):
++    tracker = Tracker(env.tracker_abs)
++    return [tracker.read_row(f)["Application_Status"] for f in folders]
++
++
++def test_bulk_status_overwrites_every_row_in_one_save(client, env, session, monkeypatch):
++    from datetime import timedelta
++
++    folders = _two_sessions(client, env, session)
++    _set_row(env, folders[0], Application_Status="Not Applied", Applied_Date=date.today() - timedelta(days=30), Outcome="Pending")
++    store = SessionStore(env.applications_abs)
++    store.update(folders[1], lambda s: setattr(s.review, "pending_write", {
++        "values": {"Application_Status": "Applied", "Outcome": "Rejected"},
++        "force_columns": ["Application_Status", "Outcome"],
++    }))
++    saves = []
++    real_save = Tracker._save
++    monkeypatch.setattr(Tracker, "_save", lambda self, wb: (saves.append(1), real_save(self, wb)))
++
++    r = client.post("/api/sessions/bulk-status", json={"folders": folders + [folders[0]], "status": "Applied"})
++    assert r.status_code == 200, r.text
++    assert r.json() == {"updated": folders}
++    assert len(saves) == 1
++    assert _statuses(env, folders) == ["Applied", "Applied"]
++    # The Ghosted check runs on each changed row, like any row write.
++    assert Tracker(env.tracker_abs).read_row(folders[0])["Outcome"] == "Ghosted"
++
++    first, second = store.load(folders[0]), store.load(folders[1])
++    assert first.review.values["Application_Status"] == "Applied" and first.review.values["Outcome"] == "Ghosted"
++    assert second.review.values["Application_Status"] == "Applied"
++    # A queued older status is dropped so Retry cannot undo the bulk change; other queued columns stay.
++    assert second.review.pending_write == {"values": {"Outcome": "Rejected"}, "force_columns": ["Outcome"]}
++
++
++def test_bulk_status_accepts_user_added_option(client, env, session):
++    folders = _two_sessions(client, env, session)
++    assert client.post("/api/sessions/bulk-status", json={"folders": folders, "status": "On Hold"}).status_code == 400
++    assert client.post("/api/meta/options/Application_Status", json={"value": "On Hold"}).status_code == 200
++    r = client.post("/api/sessions/bulk-status", json={"folders": folders, "status": "On Hold"})
++    assert r.status_code == 200, r.text
++    assert _statuses(env, folders) == ["On Hold", "On Hold"]
++
++
++def test_bulk_status_rejections_change_nothing(client, env, session, monkeypatch):
++    folders = _two_sessions(client, env, session)
++    before = _statuses(env, folders)
++    url = "/api/sessions/bulk-status"
++    saves = []
++    monkeypatch.setattr(Tracker, "_save", lambda self, wb: saves.append(1))
++
++    assert client.post(url, json={"folders": [], "status": "Applied"}).status_code == 400
++    assert client.post(url, json={"folders": folders, "status": "Hired!"}).status_code == 400
++    assert client.post(url, json={"folders": folders, "status": ""}).status_code == 400
++    assert client.post(url, json={"folders": [*folders, "no-such-folder"], "status": "Final Round"}).status_code == 404
++    (env.applications_abs / "unmanaged").mkdir()
++    assert client.post(url, json={"folders": [folders[0], "unmanaged"], "status": "Final Round"}).status_code == 404
++    assert client.post(url, json={"folders": ["../Applications"], "status": "Final Round"}).status_code == 404
++
++    owner = Tracker(env.tracker_abs).owner_file
++    owner.write_text("")
++    try:
++        assert client.post(url, json={"folders": folders, "status": "Final Round"}).status_code == 423
++    finally:
++        owner.unlink()
++
++    assert saves == []
++    assert _statuses(env, folders) == before
++    store = SessionStore(env.applications_abs)
++    assert all(store.load(f).review.pending_write is None for f in folders)
++
++
++def test_bulk_status_needs_a_row_for_every_application(client, env, session):
++    folders = _two_sessions(client, env, session)
++    Tracker(env.tracker_abs).delete_row(folders[1])
++    r = client.post("/api/sessions/bulk-status", json={"folders": folders, "status": "Final Round"})
++    assert r.status_code == 400 and folders[1] in r.json()["detail"]
++    assert Tracker(env.tracker_abs).read_row(folders[0])["Application_Status"] == "Applied"

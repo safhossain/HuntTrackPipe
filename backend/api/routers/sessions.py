@@ -161,19 +161,21 @@ def duplicate_session(folder: str, req: DuplicateSessionRequest) -> CreateSessio
 @router.put("/{folder}/flags", response_model=SessionFlagsResponse)
 def put_session_flags(folder: str, req: SessionFlagsRequest) -> SessionFlagsResponse:
     """Persist UI-only session flags (not Excel columns), e.g. Compensation Estimated."""
-    store, session = _load_or_404(folder)
-    if req.compensation_estimated is not None:
-        session.review.compensation_estimated = req.compensation_estimated
-    store.save(session)
+    store, _ = _load_or_404(folder)
+
+    def apply(s: Session) -> None:
+        if req.compensation_estimated is not None:
+            s.review.compensation_estimated = req.compensation_estimated
+
+    session = store.update(folder, apply)
     return SessionFlagsResponse(compensation_estimated=session.review.compensation_estimated)
 
 
 @router.put("/{folder}/notes", response_model=NotesResponse)
 def put_session_notes(folder: str, req: NotesRequest) -> NotesResponse:
     """Free-text Notes tab body (session.json only)."""
-    store, session = _load_or_404(folder)
-    session.notes = req.notes
-    store.save(session)
+    store, _ = _load_or_404(folder)
+    session = store.update(folder, lambda s: setattr(s, "notes", req.notes))
     return NotesResponse(notes=session.notes)
 
 
@@ -212,12 +214,14 @@ def write_row(folder: str, req: RowWriteRequest) -> RowWriteResponse:
     except PermissionError as exc:
         raise HTTPException(409, "Close Excel and any open application files, then retry.") from exc
     except TrackerLocked:
-        prev = session.review.pending_write or {"values": {}, "force_columns": []}
-        session.review.pending_write = {
-            "values": {**prev.get("values", {}), **req.values},
-            "force_columns": sorted(set(prev.get("force_columns", [])) | set(req.force_columns)),
-        }
-        store.save(session)
+        def queue(s: Session) -> None:
+            prev = s.review.pending_write or {"values": {}, "force_columns": []}
+            s.review.pending_write = {
+                "values": {**prev.get("values", {}), **req.values},
+                "force_columns": sorted(set(prev.get("force_columns", [])) | set(req.force_columns)),
+            }
+
+        store.update(folder, queue)
         raise
     return RowWriteResponse(folder=target, report=report_model(report), row=tracker.read_row(target))
 
@@ -314,11 +318,13 @@ def reextract(folder: str, req: ReextractRequest) -> ReextractResponse:
     except (TrackerError, OSError) as exc:
         log.warning("reextract %s: tracker unreadable (%s); diffing against session values", folder, exc)
     baseline = row if row is not None else session.review.values
-    if ex.jev is not None:
-        session.jev = ex.jev
-    if ex.llm is not None:
-        session.llm = ex.llm
-    store.save(session)
+    def record(s: Session) -> None:
+        if ex.jev is not None:
+            s.jev = ex.jev
+        if ex.llm is not None:
+            s.llm = ex.llm
+
+    store.update(folder, record)
     diff = row_diff(baseline, ex.values)
     log.info("reextract %s: %d column(s) differ", folder, sum(d.changed for d in diff))
     return ReextractResponse(

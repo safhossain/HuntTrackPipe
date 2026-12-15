@@ -15,8 +15,6 @@ A local pipeline that takes a pasted job posting and:
 
 Complementary to [Resumate](https://github.com/safhossain/Resumate) but deliberately decoupled: the two share files, not code.
 
-Full design: [`docs/DESIGN.md`](docs/DESIGN.md).
-
 ## How to Run
 
 From the repo root. `npm run dev` and `npm run api` use the shared venv’s Python, so you do not need to activate it for the web app. Activate it for the CLI and tests:
@@ -67,15 +65,13 @@ CLI (no server; venv active, repo root):
 Tests (venv active, repo root; never touches `JobHunting/`):
 
 ```powershell
-python -m pytest
-npm --prefix frontend run test:colors
+npm run check
 npm --prefix frontend run test:e2e
-npm --prefix frontend run build
 ```
 
-The frontend build runs TypeScript checks and produces the production bundle. `test:colors` checks color priority, row/chart agreement, split-outcome counts, and legacy outcome labels without starting the API.
+`npm run check` runs pytest, the TypeScript check, the color tests and the convention tests; CI runs the same on every push (`.github/workflows/check.yml`). `test:e2e` drives Edge through the main screens against its own sandbox (needs LibreOffice). `npm --prefix frontend run build` rebuilds the committed `frontend/dist/` bundle.
 
-Try the app on throwaway data with fake providers (no API cost, `JobHunting/` untouched, own ports 5280 / 8110): `npm run sandbox`. See [DESIGN section 17](docs/DESIGN.md#17-tests).
+Try the app on throwaway data with fake providers (no API cost, `JobHunting/` untouched, own ports 5280 / 8110): `npm run sandbox`. The fake providers' failure markers are listed in `scripts/dev/fake_providers.py`.
 
 ### Prereqs
 - Python 3.11+ (developed on 3.14 in the shared `resumate_env` venv)
@@ -122,7 +118,7 @@ Logs go to `JobHunting/Applications/.htp_logs/htp.log` (rotating, 2 MB x 5): eve
 
 The Outcome pie groups applications by **outcome and resolved row background**. If one outcome has several colors, its slices include status labels, such as `Early interest — Applied` and `Early interest — Technical Interview`. Rejected always gets one slice per status: `Rejected` for Applied, `Rejected — <status>` for others, and `Rejected — No status` when Status is blank. Every application is counted once; Offer and Accepted remain separate categories even though they share a color. Updating the shared resolver updates the table, pie, and legend together. Badges and other metrics keep their independent palettes.
 
-See [the complete priority table and maintenance notes](docs/DESIGN.md#121-dashboard-row-colors-and-outcome-chart). After changing the resolver, run `npm --prefix frontend run test:colors` and `npm --prefix frontend run build`.
+The resolver and its tests (`frontend/tests/applicationColors.test.mjs`) are the complete priority table; change both together and run `npm run check`.
 
 ### Dashboard metrics cards
 
@@ -144,7 +140,7 @@ Location lists are split for counting (commas are preserved); subroles split on 
 
 Status includes average applications per day, the busiest apply date and count, and the top three organizations. These statistics use rows with an Applied_Date, regardless of status; a Reapplied_Date counts as a second submission on its own date. The average covers the inclusive first-to-last apply-date span, including days with zero applications. Application submission count by … instead uses session creation timestamps (plus one entry per Reapplied_Date), with radio buttons to group by week-within-month (`26-Oct` / `(W1)`, …; default, leftmost) or calendar month (`YYYY-MM`). Refresh reloads the data for all cards.
 
-See [metrics calculations and counting rules](docs/DESIGN.md#123-dashboard-metrics-cards) for details.
+The counting rules are in `frontend/src/components/DashboardMetrics.vue`.
 
 ## What it creates
 ```

@@ -1,0 +1,92 @@
+{
+  "c7482a532f": {
+    "condition": "C",
+    "task": "t2_tags",
+    "replicate": 2
+  },
+  "2fddc90a1b": {
+    "condition": "A",
+    "task": "t2_tags",
+    "replicate": 3
+  },
+  "e0d57fc7c8": {
+    "condition": "B",
+    "task": "t2_tags",
+    "replicate": 1
+  },
+  "a0eeb033cd": {
+    "condition": "C",
+    "task": "t1_bulk_status",
+    "replicate": 1
+  },
+  "f294e911f9": {
+    "condition": "C",
+    "task": "t1_bulk_status",
+    "replicate": 2
+  },
+  "916d78c333": {
+    "condition": "C",
+    "task": "t1_bulk_status",
+    "replicate": 3
+  },
+  "73fa610e50": {
+    "condition": "B",
+    "task": "t1_bulk_status",
+    "replicate": 3
+  },
+  "bc04d0449c": {
+    "condition": "B",
+    "task": "t2_tags",
+    "replicate": 2
+  },
+  "d6cf86122f": {
+    "condition": "B",
+    "task": "t1_bulk_status",
+    "replicate": 2
+  },
+  "e9afe54e0d": {
+    "condition": "B",
+    "task": "t2_tags",
+    "replicate": 3
+  },
+  "60d5a17ede": {
+    "condition": "C",
+    "task": "t2_tags",
+    "replicate": 1
+  },
+  "9c04a4eab0": {
+    "condition": "C",
+    "task": "t2_tags",
+    "replicate": 3
+  },
+  "2c5db43a2c": {
+    "condition": "B",
+    "task": "t1_bulk_status",
+    "replicate": 1
+  },
+  "823e1755b3": {
+    "condition": "A",
+    "task": "t1_bulk_status",
+    "replicate": 1
+  },
+  "ca86f987c2": {
+    "condition": "A",
+    "task": "t1_bulk_status",
+    "replicate": 2
+  },
+  "bc2350f843": {
+    "condition": "A",
+    "task": "t2_tags",
+    "replicate": 2
+  },
+  "5995e4355c": {
+    "condition": "A",
+    "task": "t2_tags",
+    "replicate": 1
+  },
+  "0ed15e6da0": {
+    "condition": "A",
+    "task": "t1_bulk_status",
+    "replicate": 3
+  }
+}

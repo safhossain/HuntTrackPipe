@@ -56,6 +56,18 @@ class SessionStore:
                 session.posting.hash = posting.hash
             self._save_session(path, session)
 
+    def update(self, folder: str, mutate: Callable[[Session], None]) -> Session:
+        """Apply ``mutate`` to the session as it is on disk now and save it.
+
+        Requests that take a while (model calls, conversions) must write through
+        this, changing only their own fields, so they do not undo edits saved
+        in the meantime."""
+        with _WRITE_LOCK:
+            session = self.load(folder)
+            mutate(session)
+            self._save_session(self.folder_path(folder) / SESSION_FILE, session)
+        return session
+
     def update_posting(self, folder: str, text: str, text_hash: str) -> Posting:
         folder_path = self.folder_path(folder)
         if folder_path.name != folder or folder_path.resolve().parent != self.root.resolve():

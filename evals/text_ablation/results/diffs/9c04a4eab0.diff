@@ -1,0 +1,517 @@
+diff --git a/README.md b/README.md
+index 96c88c2..4eb0c77 100644
+--- a/README.md
++++ b/README.md
+@@ -100,13 +100,14 @@ The tracker must contain a table named `Applications` with these headers (order
+ - **Header (all pages):** The HuntTrackPipe logo links to the dashboard, and an amber banner appears while the tracker is open in Excel. For Claude and OpenAI, black means the key is missing, grey means the configured provider is inactive, and red means the active provider reported exhausted credits. A successful call clears the saved warning and restores Claude orange or OpenAI green. Credit warnings survive restarts.
+ - **Sync (all pages):** The sync dock sits at the far right of every page's heading/action row (beside New application on the Dashboard, after Copy path in a session, and opposite the title on New application, Convert, and Settings). It expands left/down, shifting actions left and content down without narrowing the page; it floats at the top right on scroll only when differences exist. It starts minimized and expands when differences are detected. Scrolling back returns the yellow panel to its page header; blue panels scroll away normally. Floating panels sit below the pinned navbar. It shows differences for the four editable lists (`Application_Status`, `Outcome`, `Applied_Through`, `Found_From`); sync also refreshes code-owned lists such as Work_Mode and Role_Category. Blue = in sync, yellow = differs, grey = locked.
+ - **Back (all pages except Dashboard):** a **Back** button left of the page title returns to the previous page in the app, the same as the browser's back. Opened from a pasted link or fresh tab, it goes to the Dashboard.
+-- **Dashboard** (`/`): every managed session with its row read back from Excel (status, outcome, applied date, days since), metrics. Row colors and the Outcome pie chart share the same priority rules. Icon-only **Refresh** reloads the session list only (not dropdown sync). Filters are kept in the URL (`/?org=priceline&status=Applied`), so going back from an application returns to the same filtered list, scrolled to where you left it. The header logo opens a bare `/` and clears the filters.
++- **Dashboard** (`/`): every managed session with its row read back from Excel (status, outcome, applied date, days since), metrics. Row colors and the Outcome pie chart share the same priority rules. Icon-only **Refresh** reloads the session list only (not dropdown sync). Each row shows its tags, and a **Tag** filter matches them case-insensitively. Filters are kept in the URL (`/?org=priceline&status=Applied&tag=remote`), so going back from an application returns to the same filtered list, scrolled to where you left it. The header logo opens a bare `/` and clears the filters.
+ - **New application** (`/new`): paste the posting, run Jev and the selected extraction provider (either can be toggled off), review Jev's answers and the extracted fields, fill the manual fields (Applied_Date, Posting_URL, status, outcome, Applied_Through, Found_From). Status / Outcome / Applied Through / Found From dropdowns have **Add…** to grow the list in config + Excel. If the posting text or requisition ID matches an existing application a **Possible duplicate** banner links to it and Create asks for confirmation.
+-- **Session** (`/sessions/{folder}`): Overview tab edits the tracker row (edited fields overwrite Excel, untouched fields never do); if Excel has the workbook open the write is kept as a pending write and a Retry button flushes it later. Changing or clearing Requisition_ID asks to rename the folder (only the ID prefix changes; date and any `_2` suffix are kept); confirming moves the folder, updates the Excel Folder link, and saves together, rolling back if any part fails. Clearing an edited field blanks its Excel cell. **Delete…** asks for confirmation, then removes the application folder (with its files) and its tracker row; close Excel first. **Duplicate…** creates a new application dated today after you review identifying fields such as Requisition_ID. It copies posting/extraction records, notes, and the compensation estimate flag; files and Q&A start empty (and Reapplied_Date stays blank). **Re-applied…** records the one allowed re-apply: it keeps Applied_Date, sets Reapplied_Date (default today, not before Applied_Date), and sets Status to Applied and Outcome to Pending; the previous status/outcome are kept in `session.json` and shown under the title. Days since applied and the Ghosted rule then count from the re-apply date. Edit or clear Reapplied_Date in the tracker row to correct or undo it. Log shows raw Jev/LLM output of the latest run.
++- **Session** (`/sessions/{folder}`): Overview tab edits the tracker row (edited fields overwrite Excel, untouched fields never do); if Excel has the workbook open the write is kept as a pending write and a Retry button flushes it later. Changing or clearing Requisition_ID asks to rename the folder (only the ID prefix changes; date and any `_2` suffix are kept); confirming moves the folder, updates the Excel Folder link, and saves together, rolling back if any part fails. Clearing an edited field blanks its Excel cell. **Delete…** asks for confirmation, then removes the application folder (with its files) and its tracker row; close Excel first. **Duplicate…** creates a new application dated today after you review identifying fields such as Requisition_ID. It copies posting/extraction records, notes, tags, and the compensation estimate flag; files and Q&A start empty (and Reapplied_Date stays blank). **Re-applied…** records the one allowed re-apply: it keeps Applied_Date, sets Reapplied_Date (default today, not before Applied_Date), and sets Status to Applied and Outcome to Pending; the previous status/outcome are kept in `session.json` and shown under the title. Days since applied and the Ghosted rule then count from the re-apply date. Edit or clear Reapplied_Date in the tracker row to correct or undo it. Log shows raw Jev/LLM output of the latest run.
+ - **Posting text** in Session Overview has an **Edit posting** button. **Save posting** stores nonblank text as entered in `session.json` and `posting.txt`, refreshes the duplicate hash, and clears any displayed re-extraction diff. Choose **Re-extract now** from the prompt to run Jev and the selected extraction provider on the saved text and review differences. Excel changes only when you select differences and choose **Apply**.
+ - **Posting URL and Compensation fields**: Posting URL has **Open** and **Copy link** controls. Compensation has a compact **Estimated.** toggle beside the text field in both creation and session review; the flag is saved in `session.json`.
+ - **Files tab**: drop files in (saved as `{count}_<name>.<ext>`), thumbnails, drag or ▲/▼ to reorder (renumbers on disk), pick a document type per file (guessed from the name), then click a **→ format-logo** button to convert to any supported target. Conversion results are appended as new inputs. **Make final** → `{Candidate_Name}_{DocType}_{X}.<ext>` (a **ParseeResume** final is named like the Resume one with a `Parsee_` prefix, `Parsee_{Candidate_Name}_Resume_{X}.<ext>`, so the two never collide); **Combine → PDF** → `{Candidate_Name}_{X}.pdf` (non-PDF inputs are converted first, merged in display order). Files you drop into the folder by hand show up as *untracked* and can be adopted. Jev's upload-mode hint highlights the relevant button; you can override it.
+ - **Questions tab**: paste application questions (one or several, each with an optional character/word limit). **Answer pending** uses the selected provider's Q&A model to write first-person answers from your candidate context and the posting. The app checks each limit and asks once for a shorter answer when needed. Edit answers by hand, **Regenerate…** one with feedback, Copy, reorder. Saving, answering, or regenerating one question preserves unsaved drafts in other boxes. Drafts are local to the mounted Questions panel until saved; `answers.md` contains saved answers.
++- **Tags** in Session Overview: add (Enter or **Add tag**) and remove (×) short labels. They are saved to `session.tags` through `PUT /api/sessions/{folder}/tags`, never to Excel. The server trims them, drops blanks and case-insensitive repeats (first spelling and order win), and rejects more than 10 tags or a tag over 30 characters with 400.
+ - **Notes tab**: a plain textbox that auto-saves to `session.notes` after a 500 ms typing pause and on blur.
+ - **Questions page** (`/questions`): every application's questions in one read-only list, newest application first. Each card shows the question, its limit and status, the answer with its length and a **Copy** button, and links to that application's Questions tab (`?tab=questions`). Search covers question, answer, organization and title; filter by organization or Answered/Pending. Filters live in the URL, so Back returns to the same view. Edit, answer and regenerate inside the application; reload (or the refresh icon) to see changes.
+ - **Convert** (`/convert`): standalone converter, nothing is stored. PDF → PNG/JPG gives one image per page (zipped).
+@@ -151,7 +152,7 @@ JobHunting/Applications/
+   .htp_backup/                                     # last 10 tracker copies, one per write
+   .htp_logs/htp.log                                # rotating log
+   R-204817_Shopify_Junior-Software-Engineer_2026-10-11/
+-    session.json                                   # engine state, file manifest, Q&A, notes, estimate flag
++    session.json                                   # engine state, file manifest, Q&A, notes, tags, estimate flag
+     posting.txt
+     0_resume.pdf  1_cover-letter.docx              # inputs, in display order
+     Safwan-Hossain_Resume_R-204817.pdf             # final (renamed copy)
+diff --git a/backend/api/models.py b/backend/api/models.py
+index 6e5b996..2f8180d 100644
+--- a/backend/api/models.py
++++ b/backend/api/models.py
+@@ -132,6 +132,14 @@ class NotesResponse(BaseModel):
+     notes: str
+ 
+ 
++class TagsRequest(BaseModel):
++    tags: list[str]
++
++
++class TagsResponse(BaseModel):
++    tags: list[str]
++
++
+ class PostingText(BaseModel):
+     text: str
+ 
+@@ -153,6 +161,7 @@ class SessionSummary(BaseModel):
+     upload_mode: str
+     pending_write: bool = False
+     row: dict[str, Any] | None = None
++    tags: list[str] = Field(default_factory=list)
+ 
+ 
+ class SessionListResponse(BaseModel):
+diff --git a/backend/api/routers/sessions.py b/backend/api/routers/sessions.py
+index fa7295c..837b2f7 100644
+--- a/backend/api/routers/sessions.py
++++ b/backend/api/routers/sessions.py
+@@ -13,7 +13,7 @@ from ...duplicates import posting_hash
+ from ...excel.tracker import TrackerError, TrackerLocked, tracker_write
+ from ...naming import folder_with_requisition
+ from ...pipeline import Extraction, create_application, duplicate_application, extract
+-from ...sessions.models import Posting, Reapply, Session
++from ...sessions.models import Posting, Reapply, Session, normalize_tags
+ from ..deps import coerce_row_values, get_settings, get_store, get_tracker, report_model
+ from ..models import (
+     CreateSessionRequest,
+@@ -34,6 +34,8 @@ from ..models import (
+     SessionFlagsResponse,
+     SessionListResponse,
+     SessionSummary,
++    TagsRequest,
++    TagsResponse,
+ )
+ 
+ log = logging.getLogger("htp.api")
+@@ -60,6 +62,7 @@ def list_sessions() -> SessionListResponse:
+             upload_mode=s.upload_mode,
+             pending_write=s.review.pending_write is not None,
+             row=rows.get(s.folder),
++            tags=s.tags,
+         )
+         for s in store.list_sessions()
+     ]
+@@ -179,6 +182,22 @@ def put_session_notes(folder: str, req: NotesRequest) -> NotesResponse:
+     return NotesResponse(notes=session.notes)
+ 
+ 
++@router.put("/{folder}/tags", response_model=TagsResponse)
++def put_session_tags(folder: str, req: TagsRequest) -> TagsResponse:
++    """Replace the application's tags (session.json only; never written to Excel)."""
++    store = get_store()
++    path = store.folder_path(folder)
++    if path.name != folder or path.resolve().parent != store.root.resolve():
++        raise HTTPException(404, f"No session for folder {folder!r}")
++    _load_or_404(folder)
++    try:
++        tags = normalize_tags(req.tags)
++    except ValueError as exc:
++        raise HTTPException(400, str(exc)) from exc
++    session = store.update(folder, lambda s: setattr(s, "tags", tags))
++    return TagsResponse(tags=session.tags)
++
++
+ @router.put("/{folder}/posting", response_model=Posting)
+ def put_session_posting(folder: str, req: PostingText) -> Posting:
+     if not req.text.strip():
+diff --git a/backend/pipeline.py b/backend/pipeline.py
+index d25ca9f..5a6b896 100644
+--- a/backend/pipeline.py
++++ b/backend/pipeline.py
+@@ -371,6 +371,9 @@ def duplicate_application(
+     if source.notes:
+         session.notes = source.notes
+         changed = True
++    if source.tags:
++        session.tags = list(source.tags)
++        changed = True
+     if changed:
+         store.save(session)
+     log.info("duplicated %s -> %s", source.folder, session.folder)
+diff --git a/backend/sessions/models.py b/backend/sessions/models.py
+index d31c1c9..1dab430 100644
+--- a/backend/sessions/models.py
++++ b/backend/sessions/models.py
+@@ -140,3 +140,30 @@ class Session(BaseModel):
+     qa: QA = Field(default_factory=QA)
+     notes: str = ""  # free-text Notes tab; session.json only
+     reapply: Reapply | None = None
++    tags: list[str] = Field(default_factory=list)  # session.json only; never an Excel column
++
++
++MAX_TAGS = 10
++MAX_TAG_LENGTH = 30
++
++
++def normalize_tags(tags: list[str]) -> list[str]:
++    """Trim, drop blanks and case-insensitive repeats (first spelling and order win).
++
++    Raises ``ValueError`` when the result has more than ``MAX_TAGS`` tags or a tag
++    longer than ``MAX_TAG_LENGTH`` characters."""
++    out: list[str] = []
++    seen: set[str] = set()
++    for raw in tags:
++        tag = raw.strip()
++        key = tag.casefold()
++        if not tag or key in seen:
++            continue
++        seen.add(key)
++        out.append(tag)
++    if len(out) > MAX_TAGS:
++        raise ValueError(f"At most {MAX_TAGS} tags are allowed; got {len(out)}.")
++    too_long = [t for t in out if len(t) > MAX_TAG_LENGTH]
++    if too_long:
++        raise ValueError(f"Tags can be at most {MAX_TAG_LENGTH} characters: {too_long[0]!r}.")
++    return out
+diff --git a/frontend/e2e/applications.spec.ts b/frontend/e2e/applications.spec.ts
+index 1bd67bf..ef9431d 100644
+--- a/frontend/e2e/applications.spec.ts
++++ b/frontend/e2e/applications.spec.ts
+@@ -46,6 +46,46 @@ test('dashboard filters stay in the URL and survive Back', async ({ page }) => {
+   await expect(page.getByRole('row')).toHaveCount(2)
+ })
+ 
++test('tags: edit in the overview, see them on the dashboard, filter by them in the URL', async ({ page, newApplication }) => {
++  const application = await newApplication()
++  const tag = `tag-${application.requisitionId}` // unique, so the filter isolates this application
++  await page.goto(application.url)
++  const newTag = page.getByLabel('New tag')
++  const items = page.getByRole('list', { name: 'Tags' }).getByRole('listitem')
++
++  let saved = page.waitForResponse((r) => r.url().endsWith('/tags'))
++  await newTag.fill(`  ${tag}  `)
++  await page.getByRole('button', { name: 'Add tag' }).click()
++  await saved
++  saved = page.waitForResponse((r) => r.url().endsWith('/tags'))
++  await newTag.fill('Spare')
++  await newTag.press('Enter')
++  await saved
++  await expect(items).toHaveCount(2)
++  await expect(items.first()).toContainText(tag)
++  await newTag.fill(tag.toUpperCase()) // a case-insensitive repeat is not added
++  await newTag.press('Enter')
++  await expect(items).toHaveCount(2)
++  await expect(newTag).toHaveValue('')
++
++  saved = page.waitForResponse((r) => r.url().endsWith('/tags'))
++  await page.getByRole('button', { name: 'Remove tag Spare' }).click()
++  await saved
++  await page.reload()
++  await expect(items).toHaveCount(1)
++  await expect(items.first()).toContainText(tag)
++
++  await page.goto('/')
++  await page.getByLabel(/^tag$/i).selectOption(tag)
++  await expect(page).toHaveURL(new RegExp(`[?&]tag=${tag}`))
++  await expect(page.getByRole('row')).toHaveCount(2) // header + this application
++  await expect(page.getByRole('row', { name: new RegExp(application.organization) })).toContainText(tag)
++  await page.getByRole('link', { name: application.folder }).click()
++  await page.getByRole('button', { name: 'Back' }).click()
++  await expect(page.getByLabel(/^tag$/i)).toHaveValue(tag)
++  await expect(page.getByRole('row')).toHaveCount(2)
++})
++
+ test('an edited field is written to the tracker', async ({ page, newApplication }) => {
+   const application = await newApplication()
+   await page.goto(application.url)
+diff --git a/frontend/src/api/client.ts b/frontend/src/api/client.ts
+index f94b075..f9a14df 100644
+--- a/frontend/src/api/client.ts
++++ b/frontend/src/api/client.ts
+@@ -330,6 +330,8 @@ export interface Session {
+   notes: string
+   /** The one re-apply: date mirrors Reapplied_Date; previous status/outcome are history. */
+   reapply: { date: string; previous_status: string | null; previous_outcome: string | null; at: string } | null
++  /** Free-form labels; session.json only, never written to Excel. */
++  tags: string[]
+ }
+ 
+ export interface SessionSummary {
+@@ -338,6 +340,7 @@ export interface SessionSummary {
+   upload_mode: string
+   pending_write: boolean
+   row: Row | null
++  tags: string[]
+ }
+ 
+ export interface SessionListResponse {
+@@ -395,6 +398,11 @@ export const api = {
+       method: 'PUT',
+       body: JSON.stringify({ notes }),
+     }),
++  setSessionTags: (folder: string, tags: string[]) =>
++    request<{ tags: string[] }>(`/sessions/${encodeURIComponent(folder)}/tags`, {
++      method: 'PUT',
++      body: JSON.stringify({ tags }),
++    }),
+   setSessionPosting: (folder: string, text: string) =>
+     request<Session['posting']>(`/sessions/${encodeURIComponent(folder)}/posting`, {
+       method: 'PUT',
+diff --git a/frontend/src/views/DashboardView.vue b/frontend/src/views/DashboardView.vue
+index 5f905fd..46aba6d 100644
+--- a/frontend/src/views/DashboardView.vue
++++ b/frontend/src/views/DashboardView.vue
+@@ -34,10 +34,11 @@ const filterOutcome = ref(queryText('outcome'))
+ const filterWorkMode = ref(queryText('mode'))
+ const filterRoleCategory = ref(queryText('role'))
+ const filterOrganization = ref(queryText('org'))
++const filterTag = ref(queryText('tag'))
+ 
+-watch([filterOrganization, filterStatus, filterOutcome, filterWorkMode, filterRoleCategory], ([org, status, outcome, mode, role]) => {
++watch([filterOrganization, filterStatus, filterOutcome, filterWorkMode, filterRoleCategory, filterTag], ([org, status, outcome, mode, role, tag]) => {
+   const query: Record<string, string> = {}
+-  for (const [key, value] of Object.entries({ org, status, outcome, mode, role })) if (value) query[key] = value
++  for (const [key, value] of Object.entries({ org, status, outcome, mode, role, tag })) if (value) query[key] = value
+   if (JSON.stringify(query) !== JSON.stringify(route.query)) void router.replace({ query })
+ })
+ 
+@@ -48,6 +49,15 @@ watch(() => route.query, () => {
+   filterOutcome.value = queryText('outcome')
+   filterWorkMode.value = queryText('mode')
+   filterRoleCategory.value = queryText('role')
++  filterTag.value = queryText('tag')
++})
++
++/** Every tag in use, case-insensitively unique. The URL's tag goes first so the select shows it in that spelling. */
++const tagOptions = computed(() => {
++  const byKey = new Map<string, string>()
++  if (filterTag.value) byKey.set(filterTag.value.toLowerCase(), filterTag.value)
++  for (const s of sessions.value) for (const t of s.tags ?? []) if (!byKey.has(t.toLowerCase())) byKey.set(t.toLowerCase(), t)
++  return [...byKey.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+ })
+ 
+ const statusOptions = computed(() => app.meta?.options.Application_Status ?? [])
+@@ -60,13 +70,16 @@ const filtersActive = computed(() => Boolean(
+   || filterOutcome.value
+   || filterWorkMode.value
+   || filterRoleCategory.value
++  || filterTag.value
+   || filterOrganization.value.trim(),
+ ))
+ 
+ const filteredSessions = computed(() => {
+   const orgQ = filterOrganization.value.trim().toLowerCase()
++  const tagQ = filterTag.value.toLowerCase()
+   return sessions.value.filter((s) => {
+     const row = s.row
++    if (tagQ && !(s.tags ?? []).some((t) => t.toLowerCase() === tagQ)) return false
+     if (filterStatus.value) {
+       if (String(row?.Application_Status ?? '') !== filterStatus.value) return false
+     }
+@@ -93,6 +106,7 @@ function clearFilters() {
+   filterWorkMode.value = ''
+   filterRoleCategory.value = ''
+   filterOrganization.value = ''
++  filterTag.value = ''
+ }
+ 
+ async function load() {
+@@ -218,6 +232,13 @@ const outcomeCls: Record<string, string> = {
+           <option v-for="opt in roleCategoryOptions" :key="opt" :value="opt">{{ opt }}</option>
+         </select>
+       </label>
++      <label class="min-w-[9rem] flex-1 sm:flex-none">
++        <span class="label">Tag</span>
++        <select v-model="filterTag" class="input toolbar-control">
++          <option value="">All</option>
++          <option v-for="opt in tagOptions" :key="opt" :value="opt">{{ opt }}</option>
++        </select>
++      </label>
+       <button
+         v-if="filtersActive"
+         type="button"
+@@ -248,12 +269,13 @@ const outcomeCls: Record<string, string> = {
+             <th class="px-3 py-2 text-center align-middle">Outcome</th>
+             <th class="px-3 py-2 text-center align-middle">Applied</th>
+             <th class="px-3 py-2 text-center align-middle">Days</th>
++            <th class="px-3 py-2">Tags</th>
+             <th class="px-3 py-2">Folder</th>
+           </tr>
+         </thead>
+         <tbody>
+           <tr v-if="!filteredSessions.length">
+-            <td colspan="7" class="px-3 py-6 text-center text-slate-500">
++            <td colspan="8" class="px-3 py-6 text-center text-slate-500">
+               {{ loading ? 'Loading…' : (sessions.length && filtersActive ? 'No applications match these filters.' : 'No applications yet.') }}
+             </td>
+           </tr>
+@@ -380,6 +402,11 @@ const outcomeCls: Record<string, string> = {
+               >↻ {{ fmtDate(s.row.Reapplied_Date) }}</span>
+             </td>
+             <td class="px-3 py-2 text-center align-middle tabular-nums">{{ s.daysSince ?? '' }}</td>
++            <td class="px-3 py-2">
++              <span v-if="s.tags?.length" class="flex flex-wrap gap-1">
++                <span v-for="t in s.tags" :key="t" class="application-tag chip">{{ t }}</span>
++              </span>
++            </td>
+             <td class="px-3 py-2">
+               <RouterLink :to="{ name: 'session', params: { folder: s.folder } }" class="application-row-link font-mono text-xs hover:underline">{{ s.folder }}</RouterLink>
+               <span v-if="s.pending_write" class="chip ml-1 bg-amber-100 text-amber-800" title="Excel write pending">pending</span>
+@@ -404,4 +431,9 @@ const outcomeCls: Record<string, string> = {
+ .application-row-link {
+   color: var(--application-row-link);
+ }
++/* Tags sit on the row's own color, so they tint it rather than bring a fixed palette. */
++.application-tag {
++  background-color: color-mix(in srgb, currentColor 10%, transparent);
++  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
++}
+ </style>
+diff --git a/frontend/src/views/SessionView.vue b/frontend/src/views/SessionView.vue
+index 7f26530..3783c9c 100644
+--- a/frontend/src/views/SessionView.vue
++++ b/frontend/src/views/SessionView.vue
+@@ -94,6 +94,7 @@ watch(() => props.folder, () => {
+   postingDraft.value = null
+   offerReextract.value = false
+   reResult.value = null
++  tagDraft.value = ''
+   void load()
+ })
+ 
+@@ -170,6 +171,43 @@ async function setCompensationEstimated(v: boolean) {
+   }
+ }
+ 
++// ---- tags (session.json only; the server trims, de-duplicates and enforces the limits) ----
++const MAX_TAGS = 10
++const MAX_TAG_LENGTH = 30
++const tags = computed(() => detail.value?.session.tags ?? [])
++const tagDraft = ref('')
++const tagsSaving = ref(false)
++
++async function saveTags(next: string[]): Promise<boolean> {
++  const folder = props.folder
++  if (detail.value?.session.folder !== folder || tagsSaving.value) return false
++  tagsSaving.value = true
++  try {
++    const r = await api.setSessionTags(folder, next)
++    if (detail.value?.session.folder === folder) detail.value.session.tags = r.tags
++    return true
++  } catch (e) {
++    app.toast(errorText(e), 'error')
++    return false
++  } finally {
++    tagsSaving.value = false
++  }
++}
++
++async function addTag() {
++  const tag = tagDraft.value.trim()
++  if (!tag) return
++  if (tags.value.some((t) => t.toLowerCase() === tag.toLowerCase())) {
++    tagDraft.value = ''
++    return
++  }
++  if (await saveTags([...tags.value, tag])) tagDraft.value = ''
++}
++
++function removeTag(tag: string) {
++  void saveTags(tags.value.filter((t) => t !== tag))
++}
++
+ const deleting = ref(false)
+ 
+ async function deleteApplication() {
+@@ -481,6 +519,42 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
+     </nav>
+ 
+     <section v-if="tab === 'overview'" class="space-y-4">
++      <div class="card space-y-2" role="group" aria-labelledby="tags-heading">
++        <h3 id="tags-heading" class="font-semibold">Tags <span class="text-xs font-normal text-slate-500">(saved with the application, not in Excel)</span></h3>
++        <ul v-if="tags.length" class="flex flex-wrap gap-1" aria-label="Tags">
++          <li v-for="t in tags" :key="t" class="chip gap-1 bg-indigo-50 text-indigo-800">
++            {{ t }}
++            <button
++              type="button"
++              class="-mr-1 rounded-full px-1 leading-none hover:bg-indigo-100 disabled:opacity-50"
++              :disabled="tagsSaving"
++              :aria-label="`Remove tag ${t}`"
++              :title="`Remove tag ${t}`"
++              @click="removeTag(t)"
++            >×</button>
++          </li>
++        </ul>
++        <p v-else class="text-sm text-slate-500">No tags yet.</p>
++        <form class="flex max-w-md gap-2" @submit.prevent="addTag">
++          <input
++            v-model="tagDraft"
++            type="text"
++            class="input toolbar-control"
++            aria-label="New tag"
++            placeholder="Add a tag"
++            autocomplete="off"
++            :maxlength="MAX_TAG_LENGTH"
++            :disabled="tagsSaving || tags.length >= MAX_TAGS"
++          >
++          <button
++            type="submit"
++            class="btn-secondary toolbar-control"
++            :disabled="tagsSaving || !tagDraft.trim() || tags.length >= MAX_TAGS"
++            :title="tags.length >= MAX_TAGS ? `At most ${MAX_TAGS} tags` : undefined"
++          >Add tag</button>
++        </form>
++      </div>
++
+       <div class="card space-y-3">
+         <div class="flex items-baseline justify-between">
+           <h3 class="font-semibold">Tracker row <span class="text-xs font-normal text-slate-500">(values read from Excel; your edits overwrite)</span></h3>
+diff --git a/tests/test_api.py b/tests/test_api.py
+index 79f82da..33713ea 100644
+--- a/tests/test_api.py
++++ b/tests/test_api.py
+@@ -391,6 +391,60 @@ def test_openai_qa_batches_checks_limits_and_regenerates(client, session, monkey
+     assert calls[2][1] == ids[:1] and "revision feedback from the candidate: Mention testing." in calls[2][0]["input"]
+ 
+ 
++def test_tags_are_normalized_and_stay_out_of_excel(client, env, session):
++    folder = session.folder
++    url = f"/api/sessions/{folder}/tags"
++    tracker_bytes = env.tracker_abs.read_bytes()
++    assert client.get(f"/api/sessions/{folder}").json()["session"]["tags"] == []
++
++    r = client.put(url, json={"tags": ["  Remote ", "", "   ", "remote", "Dream job", "REMOTE", "dream JOB", "python"]})
++    assert r.status_code == 200, r.text
++    assert r.json() == {"tags": ["Remote", "Dream job", "python"]}
++    assert client.get(f"/api/sessions/{folder}").json()["session"]["tags"] == ["Remote", "Dream job", "python"]
++    listed = next(s for s in client.get("/api/sessions").json()["sessions"] if s["folder"] == folder)
++    assert listed["tags"] == ["Remote", "Dream job", "python"]
++    assert env.tracker_abs.read_bytes() == tracker_bytes  # tags never touch the workbook
++    assert not any("tag" in str(k).lower() for k in Tracker(env.tracker_abs).read_row(folder))
++
++    # Limits apply to the normalized list: 10 distinct tags and 30 chars after trimming are fine.
++    ten = [f"t{i}" for i in range(10)]
++    assert client.put(url, json={"tags": [*ten, "T0", " t1 ", ""]}).json()["tags"] == ten
++    assert client.put(url, json={"tags": ["  " + "x" * 30 + "  "]}).json()["tags"] == ["x" * 30]
++    for bad in ([*ten, "t10"], ["ok", "y" * 31]):
++        r = client.put(url, json={"tags": bad})
++        assert r.status_code == 400, r.text
++    assert client.get(f"/api/sessions/{folder}").json()["session"]["tags"] == ["x" * 30]
++
++    assert client.put(url, json={"tags": []}).json() == {"tags": []}
++    assert client.put("/api/sessions/nope/tags", json={"tags": ["a"]}).status_code == 404
++    outside = SessionStore(env.applications_abs.parent)
++    outside.create(session.model_copy(update={"folder": "outside"}))
++    assert client.put("/api/sessions/..%5Coutside/tags", json={"tags": ["a"]}).status_code == 404
++    assert outside.load("outside").tags == []
++    assert env.tracker_abs.read_bytes() == tracker_bytes
++
++
++def test_sessions_saved_before_tags_still_load(client, env, session):
++    path = env.applications_abs / session.folder / session_store.SESSION_FILE
++    data = json.loads(path.read_text(encoding="utf-8"))
++    del data["tags"]
++    path.write_text(json.dumps(data), encoding="utf-8")
++
++    assert client.get(f"/api/sessions/{session.folder}").json()["session"]["tags"] == []
++    listed = client.get("/api/sessions").json()["sessions"]
++    assert [(s["folder"], s["tags"]) for s in listed] == [(session.folder, [])]
++    r = client.put(f"/api/sessions/{session.folder}/tags", json={"tags": ["new"]})
++    assert r.status_code == 200 and r.json() == {"tags": ["new"]}
++
++
++def test_duplicate_keeps_tags(client, env, session):
++    client.put(f"/api/sessions/{session.folder}/tags", json={"tags": ["Remote", "Python"]})
++    r = client.post(f"/api/sessions/{session.folder}/duplicate", json={"values": {"Requisition_ID": "R-99999"}})
++    assert r.status_code == 200, r.text
++    dup = r.json()["session"]["folder"]
++    assert client.get(f"/api/sessions/{dup}").json()["session"]["tags"] == ["Remote", "Python"]
++
++
+ def test_create_duplicate_and_reextract_flow(client, env, monkeypatch):
+     monkeypatch.setattr(extract_router, "extract", fake_extract())
+     monkeypatch.setattr(sessions_router, "extract", fake_extract({"Compensation": "CAD 150,000 / year", "Position_Level": "Staff"}))

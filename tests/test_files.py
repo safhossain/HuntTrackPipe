@@ -1,5 +1,8 @@
 """File manager + PDF/image conversions (PyMuPDF only; LibreOffice is not required)."""
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 import pymupdf
 import pytest
@@ -160,3 +163,28 @@ def test_convert_all_to_pdf_skips_existing_pdfs(env, session, fm):
         "1_shot.png",
         added[0].file,
     ]
+
+
+def test_office_conversions_run_one_at_a_time(tmp_path: Path, monkeypatch):
+    """LibreOffice runs share a profile; overlapping ones fail."""
+    running, overlaps, calls = [], [], []
+
+    def fake_run(cmd, **_):
+        overlaps.append(bool(running))
+        running.append(cmd)
+        time.sleep(0.2)
+        src, out_dir = Path(cmd[-1]), Path(cmd[cmd.index("--outdir") + 1])
+        (out_dir / f"{src.stem}.pdf").write_bytes(pdf_bytes(1, src.stem))
+        calls.append(src.name)
+        running.pop()
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(cv, "find_soffice", lambda cfg=None: "soffice")
+    monkeypatch.setattr(cv.subprocess, "run", fake_run)
+    a, b = tmp_path / "a.txt", tmp_path / "b.txt"
+    for f in (a, b):
+        f.write_text("x", encoding="utf-8")
+    with ThreadPoolExecutor(3) as pool:
+        list(pool.map(lambda src: cv.to_pdf(src, tmp_path / "out"), [a, b, a]))
+    assert overlaps == [False, False]
+    assert sorted(calls) == ["a.txt", "b.txt"]  # the second request for a.txt used the cache

@@ -303,7 +303,8 @@ async function reextract() {
     offerReextract.value = false
     reResult.value = r
     for (const k of Object.keys(reSelected)) delete reSelected[k]
-    for (const d of r.diff) if (d.changed) reSelected[d.column] = true
+    // A blank proposal usually means the run did not find the field, so blanking the cell is opt-in.
+    for (const d of r.diff) if (d.changed) reSelected[d.column] = d.proposed !== null && d.proposed !== ''
     if (detail.value) {
       if (r.extraction.jev) detail.value.session.jev = r.extraction.jev
       if (r.extraction.llm) detail.value.session.llm = r.extraction.llm
@@ -525,7 +526,7 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
               </tbody>
             </table>
             <div class="flex items-center justify-end gap-3">
-              <span class="text-xs text-slate-500">Selected columns overwrite the tracker cell.</span>
+              <span class="text-xs text-slate-500">Selected columns overwrite the tracker cell. Ticking a “—” clears it.</span>
               <button class="btn-primary" :disabled="saving || postingDraft !== null || !reChosen.length || app.trackerLocked" :title="app.trackerLocked ? 'Close Excel first' : undefined" @click="applyReextract">Apply {{ reChosen.length ? `(${reChosen.length})` : '' }}</button>
             </div>
           </template>

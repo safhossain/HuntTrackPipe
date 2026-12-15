@@ -1,4 +1,4 @@
-"""Run the whole app on throwaway data with fake providers (DESIGN.md section 17).
+"""Run the whole app on throwaway data with fake providers.
 
     npm run sandbox               # start and keep running (Ctrl+C to stop)
     npm run sandbox -- --stop     # stop one running in the background

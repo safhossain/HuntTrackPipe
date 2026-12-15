@@ -1,1 +1,1 @@
-"""Application-question answering (DESIGN.md section 11)."""
+"""Application-question answering."""

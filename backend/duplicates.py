@@ -1,4 +1,4 @@
-"""Duplicate-posting detection (DESIGN.md section 15).
+"""Duplicate-posting detection.
 
 Two signals, both cheap and local:
 * the normalised posting text hashes to the same value as an existing session's posting;

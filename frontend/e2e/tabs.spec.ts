@@ -5,16 +5,10 @@ const textFile = (name: string) => ({ name, mimeType: 'text/plain', buffer: Buff
 test('files: upload, make a final and combine into one PDF', async ({ page, newApplication }) => {
   const application = await newApplication()
   await page.goto(`${application.url}?tab=files`)
-  let thumbnails = 0
-  page.on('response', (r) => {
-    if (r.url().includes('/files/thumb/')) thumbnails += 1
-  })
   await page.locator('input[type=file]').setInputFiles([textFile('resume.txt'), textFile('cover-letter.txt')])
   await expect(page.getByText('0_resume.txt', { exact: true })).toBeVisible()
   await expect(page.getByText('1_cover-letter.txt', { exact: true })).toBeVisible()
 
-  // Let the previews finish: a second LibreOffice run alongside them can fail (see known-bugs).
-  await expect.poll(() => thumbnails, { timeout: 60_000 }).toBe(2)
   await page.getByRole('button', { name: 'Make finals (2)' }).click()
   const resumeFinal = `Sandbox-Candidate_Resume_${application.requisitionId}.txt`
   await expect(page.getByRole('link', { name: resumeFinal })).toBeVisible()
@@ -51,6 +45,37 @@ test('notes are saved', async ({ page, newApplication }) => {
   await page.reload()
   await page.getByRole('button', { name: 'notes' }).click()
   await expect(page.locator('textarea')).toHaveValue('Call back on Friday')
+})
+
+test('notes typed while a question is being answered are kept', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  await page.goto(`${application.url}?tab=questions`)
+  await page.getByPlaceholder('Paste the question from the application form').fill('Why us? [[slow:4]]')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+
+  const answered = page.waitForResponse((r) => r.url().endsWith('/qa/answer'))
+  await page.getByRole('button', { name: 'Answer pending (1)' }).click()
+  await page.getByRole('button', { name: 'notes' }).click()
+  const saved = page.waitForResponse((r) => r.url().endsWith('/notes'))
+  await page.locator('textarea').fill('Typed during the model call')
+  await saved
+  await answered
+
+  await page.reload()
+  await page.getByRole('button', { name: 'notes' }).click()
+  await expect(page.locator('textarea')).toHaveValue('Typed during the model call')
+})
+
+test('two office files uploaded together both get a preview', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  await page.goto(`${application.url}?tab=files`)
+  const statuses: number[] = []
+  page.on('response', (r) => {
+    if (r.url().includes('/files/thumb/')) statuses.push(r.status())
+  })
+  await page.locator('input[type=file]').setInputFiles([textFile('resume.txt'), textFile('cover-letter.txt')])
+  await expect.poll(() => statuses.length, { timeout: 60_000 }).toBe(2)
+  expect(statuses).toEqual([200, 200])
 })
 
 test('the converter turns a text file into a downloaded PDF', async ({ page }) => {

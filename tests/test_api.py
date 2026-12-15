@@ -16,11 +16,13 @@ from backend.api.routers import qa as qa_router
 from backend.api.routers import sessions as sessions_router
 from backend.duplicates import posting_hash
 from backend.excel.tracker import Tracker
+from backend.files.manager import FileManager
 from backend.llm.client import LLMResult
 from backend.main import app
 from backend.pipeline import Extraction
 from backend.sessions import store as session_store
-from backend.sessions.models import JevDerived, JevRecord, LLMRecord
+from backend.sessions.models import JevDerived, JevRecord, LLMRecord, Question
+from backend.sessions.store import SessionStore
 
 from .conftest import POSTING, sample_extraction
 from .test_files import pdf_bytes, png_bytes
@@ -825,3 +827,58 @@ def test_reapply_needs_migrated_tracker_and_unlocked_workbook(client, env, sessi
     r = client.post(f"/api/sessions/{folder}/reapply", json={})
     assert r.status_code == 400 and "migrate_reapplied_date" in r.json()["detail"]
     assert client.get(f"/api/sessions/{folder}").json()["session"]["reapply"] is None
+
+
+def test_slow_requests_keep_what_was_saved_meanwhile(client, env, session, monkeypatch):
+    """Model calls and conversions take seconds; they must not undo other saves."""
+    folder, store = session.folder, SessionStore(env.applications_abs)
+    base = f"/api/sessions/{folder}"
+    r = client.post(f"{base}/qa/questions", json={"questions": [{"text": "A?"}, {"text": "B?"}, {"text": "C?"}]})
+    a, b, c = [q["id"] for q in r.json()["qa"]["questions"]]
+
+    def save_notes(text):
+        store.update(folder, lambda s: setattr(s, "notes", text))
+
+    class FakeClaude:
+        def __init__(self, cfg):
+            pass
+
+        def structured(self, *, model, system, user, schema, max_tokens=None):
+            def meanwhile(s):
+                s.notes = "typed during the answer"
+                by_id = {q.id: q for q in s.qa.questions}
+                by_id[b].answer, by_id[b].status = "My own answer.", "answered"
+                s.qa.questions = [by_id[a], by_id[b], Question(text="D?")]  # C deleted, D added
+
+            store.update(folder, meanwhile)
+            ids = schema["properties"]["answers"]["items"]["properties"]["id"]["enum"]
+            return LLMResult(model=model, output={"answers": [{"id": i, "answer": "Model."} for i in ids]},
+                             usage={"input_tokens": 1, "output_tokens": 1})
+
+    monkeypatch.setattr(qa_router, "selected_client", FakeClaude)
+    r = client.post(f"{base}/qa/answer", json={})
+    assert r.status_code == 200, r.text
+    saved = store.load(folder)
+    assert saved.notes == "typed during the answer"
+    assert [(q.text, q.answer) for q in saved.qa.questions] == [("A?", "Model."), ("B?", "My own answer."), ("D?", None)]
+    assert saved.qa.usage["input_tokens"] == 1
+
+    def slow_extract(text, cfg, **_):
+        save_notes("typed during re-extract")
+        return fake_extract()(text, cfg)
+
+    monkeypatch.setattr(sessions_router, "extract", slow_extract)
+    assert client.post(f"{base}/reextract", json={}).status_code == 200
+    assert store.load(folder).notes == "typed during re-extract"
+
+    client.post(f"{base}/files", files=[("files", ("resume.pdf", pdf_bytes(1, "resume"), "application/pdf"))])
+    combine = FileManager.combine
+
+    def slow_combine(self, *args):
+        save_notes("typed during combine")
+        return combine(self, *args)
+
+    monkeypatch.setattr(FileManager, "combine", slow_combine)
+    assert client.post(f"{base}/files/combine", json={}).status_code == 200
+    saved = store.load(folder)
+    assert saved.notes == "typed during combine" and saved.files.combined is not None

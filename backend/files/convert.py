@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from threading import RLock
 
 import pymupdf
 
@@ -33,6 +34,12 @@ _SOFFICE_CANDIDATES = (
 
 class ConversionError(RuntimeError):
     pass
+
+
+# LibreOffice runs share one profile, so two at once make one of them fail. The
+# same lock keeps a second request from reading a cached PDF that is still being
+# written (previews and Combine convert the same files).
+_CONVERT_LOCK = RLock()
 
 
 def ext_of(path: str | Path) -> str:
@@ -99,7 +106,8 @@ def office_to_pdf(src: Path, out_dir: Path, cfg: FileSettings | None = None, tim
         str(src),
     ]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s)
+        with _CONVERT_LOCK:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s)
     except subprocess.TimeoutExpired as exc:
         raise ConversionError(f"LibreOffice timed out converting {src.name}") from exc
     out = out_dir / (src.stem + ".pdf")
@@ -182,12 +190,13 @@ def to_pdf(src: Path, work_dir: Path, cfg: FileSettings | None = None) -> Path:
         return src
     work_dir.mkdir(parents=True, exist_ok=True)
     out = work_dir / (src.stem + ".pdf")
-    if out.exists() and out.stat().st_mtime >= src.stat().st_mtime:
-        return out
-    if kind == "image":
-        return images_to_pdf([src], out)
-    if kind == "office":
-        return office_to_pdf(src, work_dir, cfg)
+    with _CONVERT_LOCK:
+        if out.exists() and out.stat().st_mtime >= src.stat().st_mtime:
+            return out
+        if kind == "image":
+            return images_to_pdf([src], out)
+        if kind == "office":
+            return office_to_pdf(src, work_dir, cfg)
     raise ConversionError(f"Cannot convert .{ext_of(src)} files to PDF")
 
 

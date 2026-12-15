@@ -1,0 +1,198 @@
+{
+  "rows": [
+    {
+      "run_id": "823e1755b3",
+      "condition": "A",
+      "task": "t1_bulk_status",
+      "replicate": 1,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "ca86f987c2",
+      "condition": "A",
+      "task": "t1_bulk_status",
+      "replicate": 2,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "0ed15e6da0",
+      "condition": "A",
+      "task": "t1_bulk_status",
+      "replicate": 3,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "2c5db43a2c",
+      "condition": "B",
+      "task": "t1_bulk_status",
+      "replicate": 1,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "d6cf86122f",
+      "condition": "B",
+      "task": "t1_bulk_status",
+      "replicate": 2,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "73fa610e50",
+      "condition": "B",
+      "task": "t1_bulk_status",
+      "replicate": 3,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "a0eeb033cd",
+      "condition": "C",
+      "task": "t1_bulk_status",
+      "replicate": 1,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "f294e911f9",
+      "condition": "C",
+      "task": "t1_bulk_status",
+      "replicate": 2,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "916d78c333",
+      "condition": "C",
+      "task": "t1_bulk_status",
+      "replicate": 3,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "5995e4355c",
+      "condition": "A",
+      "task": "t2_tags",
+      "replicate": 1,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "bc2350f843",
+      "condition": "A",
+      "task": "t2_tags",
+      "replicate": 2,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "2fddc90a1b",
+      "condition": "A",
+      "task": "t2_tags",
+      "replicate": 3,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "e0d57fc7c8",
+      "condition": "B",
+      "task": "t2_tags",
+      "replicate": 1,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "bc04d0449c",
+      "condition": "B",
+      "task": "t2_tags",
+      "replicate": 2,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "e9afe54e0d",
+      "condition": "B",
+      "task": "t2_tags",
+      "replicate": 3,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "60d5a17ede",
+      "condition": "C",
+      "task": "t2_tags",
+      "replicate": 1,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "c7482a532f",
+      "condition": "C",
+      "task": "t2_tags",
+      "replicate": 2,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    },
+    {
+      "run_id": "9c04a4eab0",
+      "condition": "C",
+      "task": "t2_tags",
+      "replicate": 3,
+      "auto": 16,
+      "judge": 4,
+      "penalty": 0,
+      "total": 20
+    }
+  ],
+  "medians": {
+    "A/t1_bulk_status": 20,
+    "A/t2_tags": 20,
+    "B/t1_bulk_status": 20,
+    "B/t2_tags": 20,
+    "C/t1_bulk_status": 20,
+    "C/t2_tags": 20
+  },
+  "score": {
+    "A": 40,
+    "B": 40,
+    "C": 40
+  },
+  "keep": "C"
+}

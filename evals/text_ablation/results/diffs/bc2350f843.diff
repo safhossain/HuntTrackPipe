@@ -1,0 +1,608 @@
+diff --git a/README.md b/README.md
+index 96c88c2..6c55526 100644
+--- a/README.md
++++ b/README.md
+@@ -100,13 +100,14 @@ The tracker must contain a table named `Applications` with these headers (order
+ - **Header (all pages):** The HuntTrackPipe logo links to the dashboard, and an amber banner appears while the tracker is open in Excel. For Claude and OpenAI, black means the key is missing, grey means the configured provider is inactive, and red means the active provider reported exhausted credits. A successful call clears the saved warning and restores Claude orange or OpenAI green. Credit warnings survive restarts.
+ - **Sync (all pages):** The sync dock sits at the far right of every page's heading/action row (beside New application on the Dashboard, after Copy path in a session, and opposite the title on New application, Convert, and Settings). It expands left/down, shifting actions left and content down without narrowing the page; it floats at the top right on scroll only when differences exist. It starts minimized and expands when differences are detected. Scrolling back returns the yellow panel to its page header; blue panels scroll away normally. Floating panels sit below the pinned navbar. It shows differences for the four editable lists (`Application_Status`, `Outcome`, `Applied_Through`, `Found_From`); sync also refreshes code-owned lists such as Work_Mode and Role_Category. Blue = in sync, yellow = differs, grey = locked.
+ - **Back (all pages except Dashboard):** a **Back** button left of the page title returns to the previous page in the app, the same as the browser's back. Opened from a pasted link or fresh tab, it goes to the Dashboard.
+-- **Dashboard** (`/`): every managed session with its row read back from Excel (status, outcome, applied date, days since), metrics. Row colors and the Outcome pie chart share the same priority rules. Icon-only **Refresh** reloads the session list only (not dropdown sync). Filters are kept in the URL (`/?org=priceline&status=Applied`), so going back from an application returns to the same filtered list, scrolled to where you left it. The header logo opens a bare `/` and clears the filters.
++- **Dashboard** (`/`): every managed session with its row read back from Excel (status, outcome, applied date, days since), metrics. Row colors and the Outcome pie chart share the same priority rules. Icon-only **Refresh** reloads the session list only (not dropdown sync). Each row shows its tags; click one, or pick it in the **Tag** filter, to list only applications with that tag. Filters are kept in the URL (`/?org=priceline&status=Applied&tag=Referral`), so going back from an application returns to the same filtered list, scrolled to where you left it. The header logo opens a bare `/` and clears the filters.
+ - **New application** (`/new`): paste the posting, run Jev and the selected extraction provider (either can be toggled off), review Jev's answers and the extracted fields, fill the manual fields (Applied_Date, Posting_URL, status, outcome, Applied_Through, Found_From). Status / Outcome / Applied Through / Found From dropdowns have **Add…** to grow the list in config + Excel. If the posting text or requisition ID matches an existing application a **Possible duplicate** banner links to it and Create asks for confirmation.
+-- **Session** (`/sessions/{folder}`): Overview tab edits the tracker row (edited fields overwrite Excel, untouched fields never do); if Excel has the workbook open the write is kept as a pending write and a Retry button flushes it later. Changing or clearing Requisition_ID asks to rename the folder (only the ID prefix changes; date and any `_2` suffix are kept); confirming moves the folder, updates the Excel Folder link, and saves together, rolling back if any part fails. Clearing an edited field blanks its Excel cell. **Delete…** asks for confirmation, then removes the application folder (with its files) and its tracker row; close Excel first. **Duplicate…** creates a new application dated today after you review identifying fields such as Requisition_ID. It copies posting/extraction records, notes, and the compensation estimate flag; files and Q&A start empty (and Reapplied_Date stays blank). **Re-applied…** records the one allowed re-apply: it keeps Applied_Date, sets Reapplied_Date (default today, not before Applied_Date), and sets Status to Applied and Outcome to Pending; the previous status/outcome are kept in `session.json` and shown under the title. Days since applied and the Ghosted rule then count from the re-apply date. Edit or clear Reapplied_Date in the tracker row to correct or undo it. Log shows raw Jev/LLM output of the latest run.
++- **Session** (`/sessions/{folder}`): Overview tab edits the tracker row (edited fields overwrite Excel, untouched fields never do); if Excel has the workbook open the write is kept as a pending write and a Retry button flushes it later. Changing or clearing Requisition_ID asks to rename the folder (only the ID prefix changes; date and any `_2` suffix are kept); confirming moves the folder, updates the Excel Folder link, and saves together, rolling back if any part fails. Clearing an edited field blanks its Excel cell. **Delete…** asks for confirmation, then removes the application folder (with its files) and its tracker row; close Excel first. **Duplicate…** creates a new application dated today after you review identifying fields such as Requisition_ID. It copies posting/extraction records, notes, tags, and the compensation estimate flag; files and Q&A start empty (and Reapplied_Date stays blank). **Re-applied…** records the one allowed re-apply: it keeps Applied_Date, sets Reapplied_Date (default today, not before Applied_Date), and sets Status to Applied and Outcome to Pending; the previous status/outcome are kept in `session.json` and shown under the title. Days since applied and the Ghosted rule then count from the re-apply date. Edit or clear Reapplied_Date in the tracker row to correct or undo it. Log shows raw Jev/LLM output of the latest run.
+ - **Posting text** in Session Overview has an **Edit posting** button. **Save posting** stores nonblank text as entered in `session.json` and `posting.txt`, refreshes the duplicate hash, and clears any displayed re-extraction diff. Choose **Re-extract now** from the prompt to run Jev and the selected extraction provider on the saved text and review differences. Excel changes only when you select differences and choose **Apply**.
+ - **Posting URL and Compensation fields**: Posting URL has **Open** and **Copy link** controls. Compensation has a compact **Estimated.** toggle beside the text field in both creation and session review; the flag is saved in `session.json`.
+ - **Files tab**: drop files in (saved as `{count}_<name>.<ext>`), thumbnails, drag or ▲/▼ to reorder (renumbers on disk), pick a document type per file (guessed from the name), then click a **→ format-logo** button to convert to any supported target. Conversion results are appended as new inputs. **Make final** → `{Candidate_Name}_{DocType}_{X}.<ext>` (a **ParseeResume** final is named like the Resume one with a `Parsee_` prefix, `Parsee_{Candidate_Name}_Resume_{X}.<ext>`, so the two never collide); **Combine → PDF** → `{Candidate_Name}_{X}.pdf` (non-PDF inputs are converted first, merged in display order). Files you drop into the folder by hand show up as *untracked* and can be adopted. Jev's upload-mode hint highlights the relevant button; you can override it.
+ - **Questions tab**: paste application questions (one or several, each with an optional character/word limit). **Answer pending** uses the selected provider's Q&A model to write first-person answers from your candidate context and the posting. The app checks each limit and asks once for a shorter answer when needed. Edit answers by hand, **Regenerate…** one with feedback, Copy, reorder. Saving, answering, or regenerating one question preserves unsaved drafts in other boxes. Drafts are local to the mounted Questions panel until saved; `answers.md` contains saved answers.
++- **Tags** (Session Overview): type a tag and press Enter or **Add tag**; × removes one. Tags save at once to `session.json` (never Excel, so they also save while the workbook is open). Up to 10 tags of up to 30 characters; spaces around a tag are trimmed and a repeat in different capitals is ignored.
+ - **Notes tab**: a plain textbox that auto-saves to `session.notes` after a 500 ms typing pause and on blur.
+ - **Questions page** (`/questions`): every application's questions in one read-only list, newest application first. Each card shows the question, its limit and status, the answer with its length and a **Copy** button, and links to that application's Questions tab (`?tab=questions`). Search covers question, answer, organization and title; filter by organization or Answered/Pending. Filters live in the URL, so Back returns to the same view. Edit, answer and regenerate inside the application; reload (or the refresh icon) to see changes.
+ - **Convert** (`/convert`): standalone converter, nothing is stored. PDF → PNG/JPG gives one image per page (zipped).
+diff --git a/backend/api/models.py b/backend/api/models.py
+index 6e5b996..6671123 100644
+--- a/backend/api/models.py
++++ b/backend/api/models.py
+@@ -132,6 +132,14 @@ class NotesResponse(BaseModel):
+     notes: str
+ 
+ 
++class TagsRequest(BaseModel):
++    tags: list[str]
++
++
++class TagsResponse(BaseModel):
++    tags: list[str]
++
++
+ class PostingText(BaseModel):
+     text: str
+ 
+@@ -152,6 +160,7 @@ class SessionSummary(BaseModel):
+     created_at: str
+     upload_mode: str
+     pending_write: bool = False
++    tags: list[str] = Field(default_factory=list)
+     row: dict[str, Any] | None = None
+ 
+ 
+diff --git a/backend/api/routers/sessions.py b/backend/api/routers/sessions.py
+index fa7295c..6789429 100644
+--- a/backend/api/routers/sessions.py
++++ b/backend/api/routers/sessions.py
+@@ -14,6 +14,7 @@ from ...excel.tracker import TrackerError, TrackerLocked, tracker_write
+ from ...naming import folder_with_requisition
+ from ...pipeline import Extraction, create_application, duplicate_application, extract
+ from ...sessions.models import Posting, Reapply, Session
++from ...sessions.tags import normalize_tags
+ from ..deps import coerce_row_values, get_settings, get_store, get_tracker, report_model
+ from ..models import (
+     CreateSessionRequest,
+@@ -34,6 +35,8 @@ from ..models import (
+     SessionFlagsResponse,
+     SessionListResponse,
+     SessionSummary,
++    TagsRequest,
++    TagsResponse,
+ )
+ 
+ log = logging.getLogger("htp.api")
+@@ -59,6 +62,7 @@ def list_sessions() -> SessionListResponse:
+             created_at=s.created_at,
+             upload_mode=s.upload_mode,
+             pending_write=s.review.pending_write is not None,
++            tags=s.tags,
+             row=rows.get(s.folder),
+         )
+         for s in store.list_sessions()
+@@ -179,6 +183,18 @@ def put_session_notes(folder: str, req: NotesRequest) -> NotesResponse:
+     return NotesResponse(notes=session.notes)
+ 
+ 
++@router.put("/{folder}/tags", response_model=TagsResponse)
++def put_session_tags(folder: str, req: TagsRequest) -> TagsResponse:
++    """Replace the application's tags (session.json only; never written to Excel)."""
++    try:
++        tags = normalize_tags(req.tags)
++    except ValueError as exc:
++        raise HTTPException(400, str(exc))
++    store, _ = _load_or_404(folder)
++    session = store.update(folder, lambda s: setattr(s, "tags", tags))
++    return TagsResponse(tags=session.tags)
++
++
+ @router.put("/{folder}/posting", response_model=Posting)
+ def put_session_posting(folder: str, req: PostingText) -> Posting:
+     if not req.text.strip():
+diff --git a/backend/pipeline.py b/backend/pipeline.py
+index d25ca9f..5a6b896 100644
+--- a/backend/pipeline.py
++++ b/backend/pipeline.py
+@@ -371,6 +371,9 @@ def duplicate_application(
+     if source.notes:
+         session.notes = source.notes
+         changed = True
++    if source.tags:
++        session.tags = list(source.tags)
++        changed = True
+     if changed:
+         store.save(session)
+     log.info("duplicated %s -> %s", source.folder, session.folder)
+diff --git a/backend/sessions/models.py b/backend/sessions/models.py
+index d31c1c9..8b92566 100644
+--- a/backend/sessions/models.py
++++ b/backend/sessions/models.py
+@@ -139,4 +139,5 @@ class Session(BaseModel):
+     files: Files = Field(default_factory=Files)
+     qa: QA = Field(default_factory=QA)
+     notes: str = ""  # free-text Notes tab; session.json only
++    tags: list[str] = Field(default_factory=list)  # session.json only, never Excel; see tags.py
+     reapply: Reapply | None = None
+diff --git a/backend/sessions/tags.py b/backend/sessions/tags.py
+new file mode 100644
+index 0000000..7e7fd60
+--- /dev/null
++++ b/backend/sessions/tags.py
+@@ -0,0 +1,27 @@
++"""Application tags (``session.tags``; session.json only, never written to Excel)."""
++from __future__ import annotations
++
++MAX_TAGS = 10
++MAX_TAG_LENGTH = 30
++
++
++def normalize_tags(tags: list[str]) -> list[str]:
++    """Trim each tag, drop empty ones and case-insensitive duplicates (the first
++    spelling and the given order win). Raises ``ValueError`` when the result has
++    more than ``MAX_TAGS`` tags or a tag longer than ``MAX_TAG_LENGTH`` characters."""
++    out: list[str] = []
++    seen: set[str] = set()
++    for raw in tags:
++        tag = raw.strip()
++        if not tag:
++            continue
++        if len(tag) > MAX_TAG_LENGTH:
++            raise ValueError(f"Tags can be at most {MAX_TAG_LENGTH} characters long.")
++        key = tag.casefold()
++        if key in seen:
++            continue
++        seen.add(key)
++        out.append(tag)
++    if len(out) > MAX_TAGS:
++        raise ValueError(f"An application can have at most {MAX_TAGS} tags.")
++    return out
+diff --git a/docs/DESIGN.md b/docs/DESIGN.md
+index 939093d..111d990 100644
+--- a/docs/DESIGN.md
++++ b/docs/DESIGN.md
+@@ -58,6 +58,7 @@ HuntTrackPipe/
+     sessions/
+       models.py             # Pydantic models for session.json
+       store.py              # create/load/save session.json per application folder
++      tags.py               # normalize_tags(): trim, dedupe, 10 x 30-character limits
+     files/
+       convert.py            # docx<->pdf, pdf<->png/jpg, to_pdf(), thumbnail() (PyMuPDF first-page PNG)
+       combine.py            # ordered inputs -> single PDF
+@@ -138,15 +139,18 @@ Applications/
+                            "status": "answered", "answer": "...", "feedback": null,
+                            "answered_at": "...", "model": "claude-haiku-5-5" } ] },
+   "notes": "",
++  "tags": ["Referral", "Dream job"],
+   "reapply": { "date": "2026-12-09", "previous_status": "Applied", "previous_outcome": "Ghosted", "at": "..." }
+ }
+ ```
+ 
+ `reapply` is `null` until **Re-applied…** is used (section 4.1).
+ 
++`tags` (`sessions/tags.py`) are the user's labels for the application, saved only here and never written to Excel (they are not tracker columns), so they save while the workbook is locked. `PUT /sessions/{folder}/tags` normalizes the list: each tag is trimmed, empty ones dropped, and case-insensitive duplicates dropped, keeping the first spelling and the given order. The normalized list may hold at most 10 tags of at most 30 characters; otherwise the request is rejected with 400 and nothing changes. A `session.json` written before tags existed loads with `tags: []`.
++
+ Requests that change an existing session write through `SessionStore.update`, which reloads the file and changes only that request's own fields, so a slow model call or conversion does not undo notes or answers saved meanwhile. Model answers are merged by question id: a deleted question stays deleted, and an answer saved during the call is kept.
+ 
+-Source-of-truth rule: Excel owns every tracker **row value**. `review.values` is what the engine last wrote; on session open the engine re-reads the row (matched via the `Folder` column) and shows Excel's values. Session metadata (posting text, Jev/LLM raw output, file manifest, Q&A, `notes`, `review.compensation_estimated`) lives in `session.json`. The raw posting text is also saved to `posting.txt` on creation and when edited.
++Source-of-truth rule: Excel owns every tracker **row value**. `review.values` is what the engine last wrote; on session open the engine re-reads the row (matched via the `Folder` column) and shows Excel's values. Session metadata (posting text, Jev/LLM raw output, file manifest, Q&A, `notes`, `tags`, `review.compensation_estimated`) lives in `session.json`. The raw posting text is also saved to `posting.txt` on creation and when edited.
+ 
+ **Dropdown vocabulary** for `Application_Status`, `Outcome`, `Applied_Through`, and `Found_From` is owned by HTP (`htp.config.json` `options`, falling back to shipped defaults in `columns.DEFAULT_OPTIONS`). The UI can append values via **Add…** on those dropdowns (`POST /api/meta/options/{column}`). Tracker options appear alphabetically in the app and Excel, with `Other` last where present. Excel **table-body** list data-validations (not whole-column) are mirrored from those lists plus code-owned lists (`Work_Mode`, `Employment_Type`, `Role_Category`) on every tracker write / Sync. A user-added Outcome gets the default badge and white row until it is given colors; `Pending` (new-row default) and `Ghosted` must stay in the list for the Ghosted rule. Inline Excel lists often use `", "` spacing; `parse_list_formula` strips each item so drift compare is not a false positive.
+ 
+@@ -304,9 +308,9 @@ On each page, sync starts minimized and expands on detected differences. While y
+ 
+ `PageHeader.vue` accepts a title or custom heading slot plus an `actions` slot. It appends one `SyncDock` after those actions, including on Session loading/error screens. Page actions and the sync controls share the 32px `.toolbar-control` height and aligned top edges; sync/minimize remain separate hit targets within one colored bar. The expanded panel uses an inset outline so its frame does not shift the controls. Page content stays below the header, with no reserved sync sidebar.
+ 
+-1. **Dashboard** - list of application folders with status/outcome read from Excel; icon-only **Refresh** reloads `GET /sessions` (does not sync dropdowns); "New application". A filter row sits between the Applications heading and the table (funnel icon + Organization contains search, case-insensitive; Status / Outcome / Work mode / Role category selects defaulting to All; Clear + “Showing N of M” when any filter is set). Filters are mirrored into the route query (`org`, `status`, `outcome`, `mode`, `role`) with `router.replace`, so Back restores them; a bare `/` (header logo) clears them. Filters affect the table only; metrics still use the full managed session list. Deadline is not a column here. The Applied cell adds `↻ <Reapplied_Date>` beneath the first date, and Days counts from the re-apply date when set. Status, Outcome, Applied, and Days headers/cells are centered; Status/Outcome badges are centered within their cells and their text is centered inside the badges, including wrapped labels. Row colors and the Outcome pie/legend share one resolver; see section 12.1. Metrics at the bottom (`DashboardMetrics.vue`).
++1. **Dashboard** - list of application folders with status/outcome read from Excel; icon-only **Refresh** reloads `GET /sessions` (does not sync dropdowns); "New application". A filter row sits between the Applications heading and the table (funnel icon + Organization contains search, case-insensitive; Status / Outcome / Work mode / Role category / Tag selects defaulting to All; the Tag options are every tag in the list, case-insensitively unique and sorted, and match case-insensitively; Clear + “Showing N of M” when any filter is set). Filters are mirrored into the route query (`org`, `status`, `outcome`, `mode`, `role`, `tag`) with `router.replace`, so Back restores them; a bare `/` (header logo) clears them. Filters affect the table only; metrics still use the full managed session list. Deadline is not a column here. Tags show as small chips under the position title; clicking one sets the Tag filter. The Applied cell adds `↻ <Reapplied_Date>` beneath the first date, and Days counts from the re-apply date when set. Status, Outcome, Applied, and Days headers/cells are centered; Status/Outcome badges are centered within their cells and their text is centered inside the badges, including wrapped labels. Row colors and the Outcome pie/legend share one resolver; see section 12.1. Metrics at the bottom (`DashboardMetrics.vue`).
+ 2. **New application** - paste posting + URL -> Run -> three panels: Jev results (chips with probability/confidence), extracted fields (editable form; Compensation has a compact **Estimated.** toggle stored only in `session.json`), manual fields (Applied_Date, Posting_URL, Application_Status, Outcome, Applied_Through, Found_From). Dropdowns for Status / Outcome / Applied Through / Found From include **Add…** to permanently grow the list (config + Excel DV). A "Possible duplicate" banner lists matching sessions (section 15); "Create" makes the folder and writes the row, asking for confirmation when a duplicate was flagged (disabled while tracker locked).
+-3. **Session** - tabs: Overview (Excel read-back, edit row fields, write; edited fields are sent as `force_columns`, so a cleared field blanks its cell; a Requisition_ID change that would rename the folder shows a confirm dialog with the old and new names, then resends with `confirmed_folder` and navigates to the new folder; Posting URL **Open** and **Copy link** controls; Compensation **Estimated.** flag via `PUT /flags`; **Duplicate…** edits identifying fields before creating a new folder dated today, copying posting/Jev/LLM, notes, upload preferences, and the estimate flag, with empty files/Q&A; **Re-extract** shows a per-column diff and applies selected columns using `force_columns`; changes start ticked, except proposals to blank a filled cell), Files (section 10), Questions (section 11; saving/answering/regenerating one question preserves unsaved drafts in other boxes while the panel is mounted), Notes (plain textarea; auto-saves to `session.notes` after a 500 ms typing pause and on blur), Log (raw Jev/LLM payloads of the latest run, usage). **Delete…** (header action) confirms, then calls `DELETE /sessions/{folder}` and returns to the dashboard. **Re-applied…** (header action) opens a panel with a date (default today) and calls `POST /reapply` (section 4.1); it is disabled while the tracker is locked, without a row, Applied_Date or the Reapplied_Date column, after a re-apply, or with unsaved row edits. A re-applied session shows `↻ Re-applied <date> (first applied <date>) · before: <status> / <outcome>` under its title. Save / Retry / Apply / Duplicate / Delete disabled while tracker locked.
++3. **Session** - tabs: Overview (Excel read-back, edit row fields, write; edited fields are sent as `force_columns`, so a cleared field blanks its cell; a Requisition_ID change that would rename the folder shows a confirm dialog with the old and new names, then resends with `confirmed_folder` and navigates to the new folder; Posting URL **Open** and **Copy link** controls; Compensation **Estimated.** flag via `PUT /flags`; a **Tags** card above the tracker row lists the tags as chips with a × remove button and an input that adds one on Enter or **Add tag** (case-insensitive repeats are ignored, input limited to 30 characters and disabled at 10 tags), each change saved at once with `PUT /tags` in order, reloading the saved tags if a save fails; **Duplicate…** edits identifying fields before creating a new folder dated today, copying posting/Jev/LLM, notes, tags, upload preferences, and the estimate flag, with empty files/Q&A; **Re-extract** shows a per-column diff and applies selected columns using `force_columns`; changes start ticked, except proposals to blank a filled cell), Files (section 10), Questions (section 11; saving/answering/regenerating one question preserves unsaved drafts in other boxes while the panel is mounted), Notes (plain textarea; auto-saves to `session.notes` after a 500 ms typing pause and on blur), Log (raw Jev/LLM payloads of the latest run, usage). **Delete…** (header action) confirms, then calls `DELETE /sessions/{folder}` and returns to the dashboard. **Re-applied…** (header action) opens a panel with a date (default today) and calls `POST /reapply` (section 4.1); it is disabled while the tracker is locked, without a row, Applied_Date or the Reapplied_Date column, after a re-apply, or with unsaved row edits. A re-applied session shows `↻ Re-applied <date> (first applied <date>) · before: <status> / <outcome>` under its title. Save / Retry / Apply / Duplicate / Delete disabled while tracker locked.
+ 4. **Questions** (`/questions`) - read-only compilation of every managed session's `qa.questions` from `GET /questions`, newest application first, each application's questions in saved order (pending included). Card: application link (Organization · Position_Title from the Excel row, else `review.values`; folder) to `/sessions/{folder}?tab=questions` (SessionView opens the tab named by `?tab=`), question, status chip, limit, answered date, note, answer with length vs limit, and **Copy**. Search (question/answer/organization/title, case-insensitive), Organization contains, Status All/Answered/Pending; filters mirror to the route query (`q`, `org`, `status`). No editing; changes appear on reload or the refresh icon. A tracker read error shows a banner and falls back to session values.
+ 5. **Convert** - standalone converter (section 10); nothing is stored. Multi-file drop + **→ PDF** (`POST /files/convert-all-pdf`) downloads one PDF or a zip; already-PDF uploads are passed through.
+ 6. **Settings** - edits `htp.config.json` through `PUT /settings` (partial, deep-merged, validated; `settings()` cache cleared; retargets lock watch); shows key / tracker / candidate-context presence with paths on their own wrapping lines, and a tail of the log file. Dropdown sync uses the shared page-header dock, without a separate Settings sync card.
+@@ -428,13 +432,14 @@ If no dates qualify, the card shows an explanatory message in place of these sta
+ | `POST /meta/options/{column}` `{value}` | append to an editable dropdown list (`Application_Status` / `Outcome` / `Applied_Through` / `Found_From`); persists to config; syncs Excel list DV (options still saved if Excel is locked — `excel_synced: false`) |
+ | `POST /meta/options/sync` | push all mirrored HTP lists (editable + code-owned) into Excel table-body list DVs; 423 if locked |
+ | `GET /tracker/status?force=` | lock state (`~$` watch + probe), dropdown DV compare vs HTP (`in_sync` / `mismatched` / `locked` / …), and stored `claude_credit_low` and `openai_credit_low` flags. `suggest_sync` indicates unlocked dropdown drift. |
+-| `GET /sessions` / `GET /sessions/{folder}` | list / load (includes Excel read-back and unmanaged folders) |
++| `GET /sessions` / `GET /sessions/{folder}` | list / load (includes Excel read-back and unmanaged folders); every list item and the loaded session carry `tags` |
+ | `DELETE /sessions/{folder}` | Session **Delete…** asks for confirmation, then removes the managed application folder and its matching tracker row (folder staged, row deleted, folder restored if the row delete fails). 404 for unknown/unmanaged folders; 423 if the tracker is locked; 409 if files are held open. Returns `{warning}` when the staged folder could not be fully removed. |
+ | `POST /extract` | posting -> Jev answers + derived + LLM values in one call (`use_jev` / `use_llm` toggles); also returns `duplicates: [{folder, reason}]` |
+ | `POST /sessions` | create folder + session.json + Excel row (extraction + manual values + row overrides); 409 `DuplicateError` (with `duplicates`) unless `allow_duplicate: true` |
+-| `POST /sessions/{folder}/duplicate` | clone into a new folder dated today (`{values}` overrides applied before naming); copies posting, Jev/LLM, notes, estimate flag, upload preferences; files/Q&A empty; always allows same posting hash |
++| `POST /sessions/{folder}/duplicate` | clone into a new folder dated today (`{values}` overrides applied before naming); copies posting, Jev/LLM, notes, tags, estimate flag, upload preferences; files/Q&A empty; always allows same posting hash |
+ | `PUT /sessions/{folder}/flags` | UI-only session flags (not Excel), currently `{compensation_estimated}` |
+ | `PUT /sessions/{folder}/notes` | free-text Notes tab body (`{notes}`); session.json only |
++| `PUT /sessions/{folder}/tags` `{tags}` | replace the application's tags (section 4); returns the stored `{tags}`; 400 for more than 10 tags or one over 30 characters after normalizing; 404 unknown application; session.json only, never Excel |
+ | `PUT /sessions/{folder}/posting` `{text}` | save nonblank raw text to `session.json` and `posting.txt` and recompute the duplicate hash |
+ | `PUT /sessions/{folder}/row` | write edited fields; body `{values, force_columns, confirmed_folder?}` — `force_columns` overwrite (blank clears), others fill-only-empty. A forced Requisition_ID change, or filling an empty one, that changes the folder name returns 409 `{detail: {rename_to}}` until `confirmed_folder` equals that name; then the folder move, Excel Folder link, and session.json update happen together. Returns `{folder, report, row}` (`folder` is the new name after a rename) |
+ | `POST /sessions/{folder}/reapply` `{date?}` | mark the one re-apply (section 4.1): forces Reapplied_Date (default today), Status Applied, Outcome Pending; stores `session.reapply`. 400 without the column / row / Applied_Date or for a date before Applied_Date; 409 if already re-applied; 423 if locked. Returns `{folder, report, row}` |
+@@ -512,7 +517,7 @@ npm run sandbox -- --stop     # stop one left running in the background
+ npm --prefix frontend run test:e2e
+ ```
+ 
+-Playwright tests in `frontend/e2e/` cover the main screens: extract and create, duplicates, dashboard filters, row edits, folder rename, re-apply, delete, the locked tracker, provider errors, files, questions, notes, the converter and settings. They start their own sandbox (UI :5290, API :8120, fakes :8121, data in `%TEMP%\htp_e2e`), so `npm run dev` and `npm run sandbox` can stay running. They drive the installed Edge (`HTP_E2E_CHANNEL=chrome` for Chrome), so no browser is downloaded, and need LibreOffice. Failure screenshots and traces go to `frontend/test-results/`.
++Playwright tests in `frontend/e2e/` cover the main screens: extract and create, duplicates, dashboard filters, tags, row edits, folder rename, re-apply, delete, the locked tracker, provider errors, files, questions, notes, the converter and settings. They start their own sandbox (UI :5290, API :8120, fakes :8121, data in `%TEMP%\htp_e2e`), so `npm run dev` and `npm run sandbox` can stay running. They drive the installed Edge (`HTP_E2E_CHANNEL=chrome` for Chrome), so no browser is downloaded, and need LibreOffice. Failure screenshots and traces go to `frontend/test-results/`.
+ 
+ The tests share one sandbox and run one at a time; a test that changes data makes its own application with the `newApplication` fixture. A page error, console error or unexpected 5xx response fails a test. A test for a bug that is known but not yet fixed goes in as `test.fail`, so the suite stays green until the fix.
+ 
+diff --git a/frontend/e2e/applications.spec.ts b/frontend/e2e/applications.spec.ts
+index 1bd67bf..7155384 100644
+--- a/frontend/e2e/applications.spec.ts
++++ b/frontend/e2e/applications.spec.ts
+@@ -46,6 +46,44 @@ test('dashboard filters stay in the URL and survive Back', async ({ page }) => {
+   await expect(page.getByRole('row')).toHaveCount(2)
+ })
+ 
++test('tags are edited in the overview and filter the dashboard by URL', async ({ page, newApplication }) => {
++  const application = await newApplication()
++  const tag = `Urgent ${application.requisitionId.replace('E2E-', '')}`
++  const tagsSaved = () => page.waitForResponse((r) => r.url().endsWith('/tags') && r.ok())
++  await page.goto(application.url)
++  const tags = page.getByRole('list', { name: 'Tags' })
++  const newTag = page.getByLabel('New tag')
++
++  let saved = tagsSaved()
++  await newTag.fill(`  ${tag}  `)
++  await newTag.press('Enter')
++  await saved
++  saved = tagsSaved()
++  await newTag.fill('Shortlist')
++  await page.getByRole('button', { name: 'Add tag' }).click()
++  await saved
++  await newTag.fill(tag.toUpperCase()) // a case-insensitive duplicate is not added
++  await newTag.press('Enter')
++  await expect(tags.getByRole('listitem')).toHaveText([new RegExp(`^${tag}`), /^Shortlist/])
++  saved = tagsSaved()
++  await page.getByRole('button', { name: 'Remove tag Shortlist' }).click()
++  await saved
++
++  await page.reload()
++  await expect(tags.getByRole('listitem')).toHaveText([new RegExp(`^${tag}`)])
++
++  await page.goto('/')
++  const row = page.getByRole('row', { name: new RegExp(application.organization) })
++  await expect(row.getByRole('button', { name: tag })).toBeVisible()
++  await page.getByLabel('Tag', { exact: true }).selectOption(tag)
++  await expect(page).toHaveURL(new RegExp(`tag=${encodeURIComponent(tag).replace(/%20/g, '(%20|\\+)')}`))
++  await expect(page.getByRole('row')).toHaveCount(2) // header + the tagged application
++  await page.getByRole('link', { name: application.folder }).click()
++  await page.getByRole('button', { name: 'Back' }).click()
++  await expect(page.getByLabel('Tag', { exact: true })).toHaveValue(tag)
++  await expect(page.getByRole('row')).toHaveCount(2)
++})
++
+ test('an edited field is written to the tracker', async ({ page, newApplication }) => {
+   const application = await newApplication()
+   await page.goto(application.url)
+diff --git a/frontend/src/api/client.ts b/frontend/src/api/client.ts
+index f94b075..1629b75 100644
+--- a/frontend/src/api/client.ts
++++ b/frontend/src/api/client.ts
+@@ -328,6 +328,8 @@ export interface Session {
+   files: Files
+   qa: QA
+   notes: string
++  /** session.json only, never written to Excel. */
++  tags: string[]
+   /** The one re-apply: date mirrors Reapplied_Date; previous status/outcome are history. */
+   reapply: { date: string; previous_status: string | null; previous_outcome: string | null; at: string } | null
+ }
+@@ -337,9 +339,14 @@ export interface SessionSummary {
+   created_at: string
+   upload_mode: string
+   pending_write: boolean
++  tags: string[]
+   row: Row | null
+ }
+ 
++/** Mirrors backend/sessions/tags.py; the server normalizes and enforces these too. */
++export const MAX_TAGS = 10
++export const MAX_TAG_LENGTH = 30
++
+ export interface SessionListResponse {
+   sessions: SessionSummary[]
+   unmanaged: string[]
+@@ -395,6 +402,11 @@ export const api = {
+       method: 'PUT',
+       body: JSON.stringify({ notes }),
+     }),
++  setSessionTags: (folder: string, tags: string[]) =>
++    request<{ tags: string[] }>(`/sessions/${encodeURIComponent(folder)}/tags`, {
++      method: 'PUT',
++      body: JSON.stringify({ tags }),
++    }),
+   setSessionPosting: (folder: string, text: string) =>
+     request<Session['posting']>(`/sessions/${encodeURIComponent(folder)}/posting`, {
+       method: 'PUT',
+diff --git a/frontend/src/views/DashboardView.vue b/frontend/src/views/DashboardView.vue
+index 5f905fd..f4df8e4 100644
+--- a/frontend/src/views/DashboardView.vue
++++ b/frontend/src/views/DashboardView.vue
+@@ -34,10 +34,11 @@ const filterOutcome = ref(queryText('outcome'))
+ const filterWorkMode = ref(queryText('mode'))
+ const filterRoleCategory = ref(queryText('role'))
+ const filterOrganization = ref(queryText('org'))
++const filterTag = ref(queryText('tag'))
+ 
+-watch([filterOrganization, filterStatus, filterOutcome, filterWorkMode, filterRoleCategory], ([org, status, outcome, mode, role]) => {
++watch([filterOrganization, filterStatus, filterOutcome, filterWorkMode, filterRoleCategory, filterTag], ([org, status, outcome, mode, role, tag]) => {
+   const query: Record<string, string> = {}
+-  for (const [key, value] of Object.entries({ org, status, outcome, mode, role })) if (value) query[key] = value
++  for (const [key, value] of Object.entries({ org, status, outcome, mode, role, tag })) if (value) query[key] = value
+   if (JSON.stringify(query) !== JSON.stringify(route.query)) void router.replace({ query })
+ })
+ 
+@@ -48,18 +49,29 @@ watch(() => route.query, () => {
+   filterOutcome.value = queryText('outcome')
+   filterWorkMode.value = queryText('mode')
+   filterRoleCategory.value = queryText('role')
++  filterTag.value = queryText('tag')
+ })
+ 
+ const statusOptions = computed(() => app.meta?.options.Application_Status ?? [])
+ const outcomeOptions = computed(() => app.meta?.options.Outcome ?? [])
+ const workModeOptions = computed(() => app.meta?.options.Work_Mode ?? [])
+ const roleCategoryOptions = computed(() => app.meta?.options.Role_Category ?? [])
++/** Every tag in use, case-insensitively unique, sorted. The selected spelling wins so the
++ * select can show it (?tag=remote matches a "Remote" tag), even when no row has it. */
++const tagOptions = computed(() => {
++  const byKey = new Map<string, string>()
++  if (filterTag.value) byKey.set(filterTag.value.toLowerCase(), filterTag.value)
++  for (const s of data.value?.sessions ?? []) for (const t of s.tags) if (!byKey.has(t.toLowerCase())) byKey.set(t.toLowerCase(), t)
++  return [...byKey.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
++})
++const sameTag = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+ 
+ const filtersActive = computed(() => Boolean(
+   filterStatus.value
+   || filterOutcome.value
+   || filterWorkMode.value
+   || filterRoleCategory.value
++  || filterTag.value
+   || filterOrganization.value.trim(),
+ ))
+ 
+@@ -79,6 +91,9 @@ const filteredSessions = computed(() => {
+     if (filterRoleCategory.value) {
+       if (String(row?.Role_Category ?? '') !== filterRoleCategory.value) return false
+     }
++    if (filterTag.value) {
++      if (!s.tags.some((t) => sameTag(t, filterTag.value))) return false
++    }
+     if (orgQ) {
+       const org = String(row?.Organization ?? '').toLowerCase()
+       if (!org.includes(orgQ)) return false
+@@ -93,6 +108,7 @@ function clearFilters() {
+   filterWorkMode.value = ''
+   filterRoleCategory.value = ''
+   filterOrganization.value = ''
++  filterTag.value = ''
+ }
+ 
+ async function load() {
+@@ -218,6 +234,13 @@ const outcomeCls: Record<string, string> = {
+           <option v-for="opt in roleCategoryOptions" :key="opt" :value="opt">{{ opt }}</option>
+         </select>
+       </label>
++      <label class="min-w-[9rem] flex-1 sm:flex-none">
++        <span class="label">Tag</span>
++        <select v-model="filterTag" class="input toolbar-control">
++          <option value="">All</option>
++          <option v-for="opt in tagOptions" :key="opt.toLowerCase()" :value="opt">{{ opt }}</option>
++        </select>
++      </label>
+       <button
+         v-if="filtersActive"
+         type="button"
+@@ -285,6 +308,17 @@ const outcomeCls: Record<string, string> = {
+                   <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                 </svg>
+               </a>
++              <span v-if="s.tags.length" class="mt-1 flex flex-wrap gap-1">
++                <button
++                  v-for="t in s.tags"
++                  :key="t"
++                  type="button"
++                  class="chip border border-black/10 bg-white/70 text-slate-700 hover:bg-white"
++                  :class="filterTag && sameTag(filterTag, t) ? 'ring-1 ring-indigo-500' : undefined"
++                  :title="`Show applications tagged ${t}`"
++                  @click="filterTag = t"
++                >{{ t }}</button>
++              </span>
+             </td>
+             <td class="px-3 py-2 text-center align-middle">
+               <span
+diff --git a/frontend/src/views/SessionView.vue b/frontend/src/views/SessionView.vue
+index 7f26530..8910ac5 100644
+--- a/frontend/src/views/SessionView.vue
++++ b/frontend/src/views/SessionView.vue
+@@ -1,7 +1,7 @@
+ <script setup lang="ts">
+ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+ import { useRoute, useRouter } from 'vue-router'
+-import { api, ApiError, type DiffEntry, type FilesView, type QAView, type ReextractResponse, type Row, type RowValue, type SessionDetail } from '../api/client'
++import { api, ApiError, MAX_TAG_LENGTH, MAX_TAGS, type DiffEntry, type FilesView, type QAView, type ReextractResponse, type Row, type RowValue, type SessionDetail } from '../api/client'
+ import FieldInput from '../components/FieldInput.vue'
+ import FilesPanel from '../components/FilesPanel.vue'
+ import JevPanel from '../components/JevPanel.vue'
+@@ -79,6 +79,55 @@ async function saveNotes() {
+   }
+ }
+ 
++// ---- tags (session.json only) ----
++const tagDraft = ref('')
++const tags = computed(() => detail.value?.session.tags ?? [])
++let tagsSeq = 0
++// Saves run one after another so the server stores the last list the user made.
++let tagsQueue: Promise<void> = Promise.resolve()
++
++function saveTags(next: string[]) {
++  const folder = props.folder
++  if (detail.value?.session.folder !== folder) return
++  detail.value.session.tags = next
++  const seq = ++tagsSeq
++  const current = () => seq === tagsSeq && detail.value?.session.folder === folder
++  tagsQueue = tagsQueue.then(async () => {
++    try {
++      const r = await api.setSessionTags(folder, next)
++      if (current()) detail.value!.session.tags = r.tags
++    } catch (e) {
++      app.toast(errorText(e), 'error')
++      if (!current()) return
++      try {
++        const fresh = await api.session(folder)
++        if (current()) detail.value!.session.tags = fresh.session.tags
++      } catch {
++        // The error is already shown; the next load brings the saved tags back.
++      }
++    }
++  })
++}
++
++function addTag() {
++  const tag = tagDraft.value.trim()
++  if (!tag) return
++  if (tags.value.some((t) => t.toLowerCase() === tag.toLowerCase())) {
++    tagDraft.value = ''
++    return
++  }
++  if (tags.value.length >= MAX_TAGS) {
++    app.toast(`An application can have at most ${MAX_TAGS} tags.`, 'error')
++    return
++  }
++  tagDraft.value = ''
++  saveTags([...tags.value, tag])
++}
++
++function removeTag(tag: string) {
++  saveTags(tags.value.filter((t) => t !== tag))
++}
++
+ async function load() {
+   loading.value = true
+   try {
+@@ -92,6 +141,7 @@ async function load() {
+ onMounted(load)
+ watch(() => props.folder, () => {
+   postingDraft.value = null
++  tagDraft.value = ''
+   offerReextract.value = false
+   reResult.value = null
+   void load()
+@@ -481,6 +531,37 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
+     </nav>
+ 
+     <section v-if="tab === 'overview'" class="space-y-4">
++      <div class="card space-y-2" role="group" aria-labelledby="tags-heading">
++        <h3 id="tags-heading" class="font-semibold">Tags <span class="text-xs font-normal text-slate-500">(saved with the application, not in Excel)</span></h3>
++        <div class="flex flex-wrap items-center gap-2">
++          <ul v-if="tags.length" class="flex flex-wrap items-center gap-1.5" aria-label="Tags">
++            <li v-for="t in tags" :key="t" class="chip gap-1 bg-indigo-50 pr-1 text-indigo-800">
++              {{ t }}
++              <button
++                type="button"
++                class="inline-flex size-4 items-center justify-center rounded-full leading-none hover:bg-indigo-200"
++                :aria-label="`Remove tag ${t}`"
++                :title="`Remove tag ${t}`"
++                @click="removeTag(t)"
++              >×</button>
++            </li>
++          </ul>
++          <span v-else class="text-sm text-slate-500">No tags yet.</span>
++          <form class="flex items-center gap-2" @submit.prevent="addTag">
++            <input
++              v-model="tagDraft"
++              class="input toolbar-control w-48"
++              :maxlength="MAX_TAG_LENGTH"
++              :disabled="tags.length >= MAX_TAGS"
++              :placeholder="tags.length >= MAX_TAGS ? `Limit of ${MAX_TAGS} reached` : 'Add a tag…'"
++              aria-label="New tag"
++              autocomplete="off"
++            >
++            <button type="submit" class="btn-secondary toolbar-control" :disabled="!tagDraft.trim() || tags.length >= MAX_TAGS">Add tag</button>
++          </form>
++        </div>
++      </div>
++
+       <div class="card space-y-3">
+         <div class="flex items-baseline justify-between">
+           <h3 class="font-semibold">Tracker row <span class="text-xs font-normal text-slate-500">(values read from Excel; your edits overwrite)</span></h3>
+diff --git a/scripts/dev/sandbox.py b/scripts/dev/sandbox.py
+index 125216d..48c1f84 100644
+--- a/scripts/dev/sandbox.py
++++ b/scripts/dev/sandbox.py
+@@ -115,7 +115,10 @@ def seed(root: Path, provider: str, fake_url: str) -> None:
+     files.add_input_bytes(busy, "resume.pdf", doc.tobytes())
+     files.add_input_bytes(busy, "cover-letter.txt", b"Sandbox cover letter")
+     files.add_input_bytes(busy, "transcript.png", doc[0].get_pixmap(dpi=40).tobytes("png"))
++    busy.tags = ["Referral", "Remote-friendly"]
+     store.save(busy)
++    # Tags for the Dashboard tag filter: Referral on two applications.
++    store.update(sessions[5].folder, lambda s: setattr(s, "tags", ["Referral", "Dream job"]))
+ 
+     # One re-applied application, and one folder HTP does not manage.
+     old = sessions[-1]
+@@ -216,6 +219,8 @@ def smoke(url: str, root: Path) -> None:
+         detail = call("read back row", "GET", f"/sessions/{folder}")
+         assert detail["row"]["Requisition_ID"] == "TS-707", detail["row"]
+         call("re-extract", "POST", f"/sessions/{folder}/reextract", json={})
++        tags = call("set tags", "PUT", f"/sessions/{folder}/tags", json={"tags": [" Smoke ", "smoke", "Python"]})
++        assert tags["tags"] == ["Smoke", "Python"], tags
+         qa = call("add question", "POST", f"/sessions/{folder}/qa/questions",
+                   json={"questions": [{"text": "Why us?"}]})
+         qa = call("answer question", "POST", f"/sessions/{folder}/qa/answer", json={})
+diff --git a/tests/test_api.py b/tests/test_api.py
+index 79f82da..0242f15 100644
+--- a/tests/test_api.py
++++ b/tests/test_api.py
+@@ -882,3 +882,54 @@ def test_slow_requests_keep_what_was_saved_meanwhile(client, env, session, monke
+     assert client.post(f"{base}/files/combine", json={}).status_code == 200
+     saved = store.load(folder)
+     assert saved.notes == "typed during combine" and saved.files.combined is not None
++
++
++def test_tags_are_normalized_stored_and_listed_but_never_written_to_excel(client, env, session):
++    folder = session.folder
++    url = f"/api/sessions/{folder}/tags"
++    assert client.get(f"/api/sessions/{folder}").json()["session"]["tags"] == []
++    tracker_before = env.tracker_abs.read_bytes()
++
++    r = client.put(url, json={"tags": ["  Dream job ", "", "   ", "remote", "DREAM JOB", "Remote", "Referral"]})
++    assert r.status_code == 200, r.text
++    assert r.json() == {"tags": ["Dream job", "remote", "Referral"]}
++    assert client.get(f"/api/sessions/{folder}").json()["session"]["tags"] == ["Dream job", "remote", "Referral"]
++    listed = next(s for s in client.get("/api/sessions").json()["sessions"] if s["folder"] == folder)
++    assert listed["tags"] == ["Dream job", "remote", "Referral"]
++    assert env.tracker_abs.read_bytes() == tracker_before
++    assert not any("Dream job" in str(v) for v in Tracker(env.tracker_abs).read_row(folder).values())
++
++    # Limits are checked on the normalized list; a rejected request changes nothing.
++    assert client.put(url, json={"tags": [f"t{i}" for i in range(11)]}).status_code == 400
++    assert client.put(url, json={"tags": ["x" * 31]}).status_code == 400
++    ten = [f"t{i}" for i in range(10)]
++    assert client.put(url, json={"tags": [*ten, "T0", " "]}).json()["tags"] == ten  # 12 given, 10 after normalizing
++    assert client.put(url, json={"tags": ["a", f"  {'y' * 30}  "]}).json()["tags"] == ["a", "y" * 30]
++    assert client.get(f"/api/sessions/{folder}").json()["session"]["tags"] == ["a", "y" * 30]
++    assert client.put(url, json={"tags": []}).json() == {"tags": []}
++    assert client.put("/api/sessions/nope/tags", json={"tags": ["a"]}).status_code == 404
++
++    # Tags travel with Duplicate, like notes.
++    client.put(url, json={"tags": ["Backend"]})
++    dup = client.post(f"/api/sessions/{folder}/duplicate", json={"values": {"Requisition_ID": "R-2"}}).json()["session"]
++    assert dup["tags"] == ["Backend"]
++
++
++def test_tags_save_while_excel_is_open_and_old_sessions_load_without_tags(client, env, session):
++    folder = session.folder
++    path = env.applications_abs / folder / session_store.SESSION_FILE
++    raw = json.loads(path.read_text(encoding="utf-8"))
++    del raw["tags"]  # a session.json written before tags existed
++    path.write_text(json.dumps(raw), encoding="utf-8")
++    assert client.get(f"/api/sessions/{folder}").json()["session"]["tags"] == []
++    assert next(s for s in client.get("/api/sessions").json()["sessions"] if s["folder"] == folder)["tags"] == []
++
++    owner = env.tracker_abs.with_name(f"~${env.tracker_abs.name}")
++    owner.write_text("")
++    try:
++        r = client.put(f"/api/sessions/{folder}/tags", json={"tags": ["follow-up"]})
++        assert r.status_code == 200 and r.json()["tags"] == ["follow-up"]
++    finally:
++        owner.unlink()
++    saved = json.loads(path.read_text(encoding="utf-8"))
++    assert saved["tags"] == ["follow-up"] and saved["notes"] == raw["notes"]

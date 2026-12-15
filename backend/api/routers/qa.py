@@ -1,11 +1,13 @@
-"""Application questions (DESIGN.md section 11)."""
+"""Application questions."""
 from __future__ import annotations
+
+from collections.abc import Callable
 
 from fastapi import APIRouter, HTTPException
 
 from ...excel.tracker import TrackerError
 from ...llm.client import selected_client
-from ...qa.answer import ANSWERS_FILE, answer_questions, write_answers_md
+from ...qa.answer import ANSWERS_FILE, AnswerRun, answer_questions, write_answers_md
 from ...sessions.models import Question, Session, utc_now
 from ..deps import get_settings, get_store, get_tracker
 from ..models import (
@@ -54,11 +56,43 @@ def _view(session: Session, warnings: list[str] | None = None) -> QAView:
 
 
 def _save(session: Session, warnings: list[str] | None = None) -> QAView:
+    """Save the question list after an edit to it."""
+    return _write(session.folder, lambda s: setattr(s, "qa", session.qa), warnings)
+
+
+def _write(folder: str, mutate: Callable[[Session], None], warnings: list[str] | None = None) -> QAView:
     store = get_store()
-    store.save(session)
+    session = store.update(folder, mutate)
     org, title = _org_title(session)
-    write_answers_md(store.folder_path(session.folder), session, org, title)
+    write_answers_md(store.folder_path(folder), session, org, title)
     return _view(session, warnings)
+
+
+def _answer(session: Session, **kwargs) -> tuple[AnswerRun, Callable[[Session], None]]:
+    """Run the model on ``session``, and return how to apply its answers to the
+    copy on disk. Questions may have been edited during the call: a deleted one
+    stays deleted, and an answer saved meanwhile is kept."""
+    before = {q.id: (q.answer, q.answered_at) for q in session.qa.questions}
+    cfg = get_settings()
+    org, title = _org_title(session)
+    run = answer_questions(session, cfg, selected_client(cfg), organization=org, title=title, **kwargs)
+
+    def apply(fresh: Session) -> None:
+        current = {q.id: q for q in fresh.qa.questions}
+        for done in run.answered:
+            q = current.get(done.id)
+            if q is None or (q.answer, q.answered_at) != before[done.id]:
+                continue
+            for name in ("answer", "status", "answered_at", "model", "feedback", "note"):
+                setattr(q, name, getattr(done, name))
+            if q.text != done.text:
+                q.note = "Question changed after it was answered; regenerate if needed."
+        for key, value in run.usage.items():
+            fresh.qa.usage[key] = fresh.qa.usage.get(key, 0) + value
+        if run.answered:
+            fresh.qa.last_answered_at = session.qa.last_answered_at
+
+    return run, apply
 
 
 def _question(session: Session, qid: str) -> Question:
@@ -134,22 +168,16 @@ def delete_question(folder: str, qid: str) -> QAView:
 @router.post("/answer", response_model=QAView)
 def answer_pending(folder: str, req: AnswerRequest) -> QAView:
     session = _load(folder)
-    cfg = get_settings()
-    org, title = _org_title(session)
-    run = answer_questions(session, cfg, selected_client(cfg), ids=req.ids, organization=org, title=title)
+    run, apply = _answer(session, ids=req.ids)
     if not run.answered and not run.warnings:
         raise HTTPException(400, "No pending questions.")
-    return _save(session, run.warnings)
+    return _write(folder, apply, run.warnings)
 
 
 @router.post("/regenerate/{qid}", response_model=QAView)
 def regenerate(folder: str, qid: str, req: RegenerateRequest) -> QAView:
     session = _load(folder)
     q = _question(session, qid)
-    cfg = get_settings()
-    org, title = _org_title(session)
     fb = (req.feedback or "").strip() or None
-    run = answer_questions(
-        session, cfg, selected_client(cfg), ids=[q.id], feedback={q.id: fb} if fb else None, organization=org, title=title
-    )
-    return _save(session, run.warnings)
+    run, apply = _answer(session, ids=[q.id], feedback={q.id: fb} if fb else None)
+    return _write(folder, apply, run.warnings)

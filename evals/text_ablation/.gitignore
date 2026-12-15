@@ -1,0 +1,3 @@
+# Raw agent logs (~20 MB) and regenerable blinded diffs stay local.
+results/transcripts/
+results/blind/

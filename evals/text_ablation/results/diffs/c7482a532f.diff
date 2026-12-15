@@ -1,0 +1,529 @@
+diff --git a/backend/api/models.py b/backend/api/models.py
+index 6e5b996..2f8180d 100644
+--- a/backend/api/models.py
++++ b/backend/api/models.py
+@@ -132,6 +132,14 @@ class NotesResponse(BaseModel):
+     notes: str
+ 
+ 
++class TagsRequest(BaseModel):
++    tags: list[str]
++
++
++class TagsResponse(BaseModel):
++    tags: list[str]
++
++
+ class PostingText(BaseModel):
+     text: str
+ 
+@@ -153,6 +161,7 @@ class SessionSummary(BaseModel):
+     upload_mode: str
+     pending_write: bool = False
+     row: dict[str, Any] | None = None
++    tags: list[str] = Field(default_factory=list)
+ 
+ 
+ class SessionListResponse(BaseModel):
+diff --git a/backend/api/routers/sessions.py b/backend/api/routers/sessions.py
+index fa7295c..233def0 100644
+--- a/backend/api/routers/sessions.py
++++ b/backend/api/routers/sessions.py
+@@ -13,7 +13,7 @@ from ...duplicates import posting_hash
+ from ...excel.tracker import TrackerError, TrackerLocked, tracker_write
+ from ...naming import folder_with_requisition
+ from ...pipeline import Extraction, create_application, duplicate_application, extract
+-from ...sessions.models import Posting, Reapply, Session
++from ...sessions.models import Posting, Reapply, Session, normalize_tags
+ from ..deps import coerce_row_values, get_settings, get_store, get_tracker, report_model
+ from ..models import (
+     CreateSessionRequest,
+@@ -34,6 +34,8 @@ from ..models import (
+     SessionFlagsResponse,
+     SessionListResponse,
+     SessionSummary,
++    TagsRequest,
++    TagsResponse,
+ )
+ 
+ log = logging.getLogger("htp.api")
+@@ -60,6 +62,7 @@ def list_sessions() -> SessionListResponse:
+             upload_mode=s.upload_mode,
+             pending_write=s.review.pending_write is not None,
+             row=rows.get(s.folder),
++            tags=s.tags,
+         )
+         for s in store.list_sessions()
+     ]
+@@ -179,6 +182,18 @@ def put_session_notes(folder: str, req: NotesRequest) -> NotesResponse:
+     return NotesResponse(notes=session.notes)
+ 
+ 
++@router.put("/{folder}/tags", response_model=TagsResponse)
++def put_session_tags(folder: str, req: TagsRequest) -> TagsResponse:
++    """Replace the application's tags (session.json only; never written to Excel)."""
++    store, _ = _load_or_404(folder)
++    try:
++        tags = normalize_tags(req.tags)
++    except ValueError as exc:
++        raise HTTPException(400, str(exc)) from exc
++    session = store.update(folder, lambda s: setattr(s, "tags", tags))
++    return TagsResponse(tags=session.tags)
++
++
+ @router.put("/{folder}/posting", response_model=Posting)
+ def put_session_posting(folder: str, req: PostingText) -> Posting:
+     if not req.text.strip():
+diff --git a/backend/pipeline.py b/backend/pipeline.py
+index d25ca9f..5a6b896 100644
+--- a/backend/pipeline.py
++++ b/backend/pipeline.py
+@@ -371,6 +371,9 @@ def duplicate_application(
+     if source.notes:
+         session.notes = source.notes
+         changed = True
++    if source.tags:
++        session.tags = list(source.tags)
++        changed = True
+     if changed:
+         store.save(session)
+     log.info("duplicated %s -> %s", source.folder, session.folder)
+diff --git a/backend/sessions/models.py b/backend/sessions/models.py
+index d31c1c9..76954af 100644
+--- a/backend/sessions/models.py
++++ b/backend/sessions/models.py
+@@ -140,3 +140,31 @@ class Session(BaseModel):
+     qa: QA = Field(default_factory=QA)
+     notes: str = ""  # free-text Notes tab; session.json only
+     reapply: Reapply | None = None
++    # User labels; session.json only, never a tracker column. Sessions saved before
++    # tags existed have no key and load as []. Set through normalize_tags.
++    tags: list[str] = Field(default_factory=list)
++
++
++MAX_TAGS = 10
++MAX_TAG_LENGTH = 30
++
++
++def normalize_tags(tags: list[str]) -> list[str]:
++    """Trim each tag, drop empty ones and case-insensitive repeats (the first
++    spelling wins, order kept). Limits apply to the result: ValueError for more
++    than ``MAX_TAGS`` tags or a tag longer than ``MAX_TAG_LENGTH`` characters."""
++    out: list[str] = []
++    seen: set[str] = set()
++    for raw in tags:
++        tag = raw.strip()
++        key = tag.casefold()
++        if not tag or key in seen:
++            continue
++        seen.add(key)
++        out.append(tag)
++    if len(out) > MAX_TAGS:
++        raise ValueError(f"At most {MAX_TAGS} tags; got {len(out)}.")
++    too_long = [t for t in out if len(t) > MAX_TAG_LENGTH]
++    if too_long:
++        raise ValueError(f"Tags can be at most {MAX_TAG_LENGTH} characters: {too_long[0]!r}.")
++    return out
+diff --git a/frontend/e2e/applications.spec.ts b/frontend/e2e/applications.spec.ts
+index 1bd67bf..69a71f9 100644
+--- a/frontend/e2e/applications.spec.ts
++++ b/frontend/e2e/applications.spec.ts
+@@ -46,6 +46,48 @@ test('dashboard filters stay in the URL and survive Back', async ({ page }) => {
+   await expect(page.getByRole('row')).toHaveCount(2)
+ })
+ 
++test('tags: edit them on the overview, then see and filter them on the dashboard', async ({ page, newApplication }) => {
++  const application = await newApplication()
++  const other = await newApplication()
++  const tag = `Pick-${application.requisitionId}`
++  await page.goto(application.url)
++
++  const input = page.getByLabel('New tag')
++  const tags = page.getByRole('list', { name: 'Tags' })
++  const add = async (value: string) => {
++    await input.fill(value)
++    await input.press('Enter')
++    await expect(input).toHaveValue('')
++  }
++  await add(`  ${tag}  `)
++  await add('Remote')
++  await add('REMOTE') // same tag, different case: not added again
++  await expect(tags.getByRole('listitem')).toHaveText([tag, 'Remote'].map((t) => new RegExp(`^${t}`)))
++  await page.getByRole('button', { name: 'Remove tag Remote' }).click()
++  await expect(tags.getByRole('listitem')).toHaveCount(1)
++  await page.reload()
++  await expect(tags.getByRole('listitem')).toHaveText([new RegExp(`^${tag}`)])
++
++  await page.goto('/')
++  await expect(page.getByRole('row', { name: new RegExp(application.organization) })).toContainText(tag)
++  const tagFilter = page.getByRole('combobox', { name: /^tag/i })
++  await tagFilter.selectOption(tag)
++  await expect(page).toHaveURL(new RegExp(`[?&]tag=${tag}(&|$)`))
++  await expect(page.getByRole('row')).toHaveCount(2) // header + the tagged application
++  await expect(page.getByRole('row', { name: new RegExp(other.organization) })).toHaveCount(0)
++
++  await page.getByRole('link', { name: application.folder }).click()
++  await page.getByRole('button', { name: 'Back' }).click()
++  await expect(tagFilter).toHaveValue(tag)
++  await expect(page.getByRole('row')).toHaveCount(2)
++
++  // The query matches tags case-insensitively.
++  await page.goto(`/?tag=${tag.toLowerCase()}`)
++  await expect(tagFilter).toHaveValue(tag.toLowerCase())
++  await expect(page.getByRole('row', { name: new RegExp(application.organization) })).toBeVisible()
++  await expect(page.getByRole('row')).toHaveCount(2)
++})
++
+ test('an edited field is written to the tracker', async ({ page, newApplication }) => {
+   const application = await newApplication()
+   await page.goto(application.url)
+diff --git a/frontend/src/api/client.ts b/frontend/src/api/client.ts
+index f94b075..8e94571 100644
+--- a/frontend/src/api/client.ts
++++ b/frontend/src/api/client.ts
+@@ -330,14 +330,21 @@ export interface Session {
+   notes: string
+   /** The one re-apply: date mirrors Reapplied_Date; previous status/outcome are history. */
+   reapply: { date: string; previous_status: string | null; previous_outcome: string | null; at: string } | null
++  /** User labels; session.json only, never written to Excel. */
++  tags: string[]
+ }
+ 
++/** Server-side limits for PUT /sessions/{folder}/tags (backend/sessions/models.py). */
++export const MAX_TAGS = 10
++export const MAX_TAG_LENGTH = 30
++
+ export interface SessionSummary {
+   folder: string
+   created_at: string
+   upload_mode: string
+   pending_write: boolean
+   row: Row | null
++  tags: string[]
+ }
+ 
+ export interface SessionListResponse {
+@@ -395,6 +402,11 @@ export const api = {
+       method: 'PUT',
+       body: JSON.stringify({ notes }),
+     }),
++  setSessionTags: (folder: string, tags: string[]) =>
++    request<{ tags: string[] }>(`/sessions/${encodeURIComponent(folder)}/tags`, {
++      method: 'PUT',
++      body: JSON.stringify({ tags }),
++    }),
+   setSessionPosting: (folder: string, text: string) =>
+     request<Session['posting']>(`/sessions/${encodeURIComponent(folder)}/posting`, {
+       method: 'PUT',
+diff --git a/frontend/src/views/DashboardView.vue b/frontend/src/views/DashboardView.vue
+index 5f905fd..4a3ad8f 100644
+--- a/frontend/src/views/DashboardView.vue
++++ b/frontend/src/views/DashboardView.vue
+@@ -34,10 +34,11 @@ const filterOutcome = ref(queryText('outcome'))
+ const filterWorkMode = ref(queryText('mode'))
+ const filterRoleCategory = ref(queryText('role'))
+ const filterOrganization = ref(queryText('org'))
++const filterTag = ref(queryText('tag'))
+ 
+-watch([filterOrganization, filterStatus, filterOutcome, filterWorkMode, filterRoleCategory], ([org, status, outcome, mode, role]) => {
++watch([filterOrganization, filterStatus, filterOutcome, filterWorkMode, filterRoleCategory, filterTag], ([org, status, outcome, mode, role, tag]) => {
+   const query: Record<string, string> = {}
+-  for (const [key, value] of Object.entries({ org, status, outcome, mode, role })) if (value) query[key] = value
++  for (const [key, value] of Object.entries({ org, status, outcome, mode, role, tag })) if (value) query[key] = value
+   if (JSON.stringify(query) !== JSON.stringify(route.query)) void router.replace({ query })
+ })
+ 
+@@ -48,25 +49,39 @@ watch(() => route.query, () => {
+   filterOutcome.value = queryText('outcome')
+   filterWorkMode.value = queryText('mode')
+   filterRoleCategory.value = queryText('role')
++  filterTag.value = queryText('tag')
+ })
+ 
+ const statusOptions = computed(() => app.meta?.options.Application_Status ?? [])
+ const outcomeOptions = computed(() => app.meta?.options.Outcome ?? [])
+ const workModeOptions = computed(() => app.meta?.options.Work_Mode ?? [])
+ const roleCategoryOptions = computed(() => app.meta?.options.Role_Category ?? [])
++// Every tag in use, matched case-insensitively like the server does. The URL's spelling goes
++// first so the select always has an option equal to the active filter (even ?tag=remote for
++// "Remote", or a tag no application has any more).
++const tagOptions = computed(() => {
++  const byKey = new Map<string, string>()
++  for (const t of [filterTag.value, ...sessions.value.flatMap((s) => s.tags ?? [])]) {
++    if (t && !byKey.has(t.toLowerCase())) byKey.set(t.toLowerCase(), t)
++  }
++  return [...byKey.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
++})
+ 
+ const filtersActive = computed(() => Boolean(
+   filterStatus.value
+   || filterOutcome.value
+   || filterWorkMode.value
+   || filterRoleCategory.value
++  || filterTag.value
+   || filterOrganization.value.trim(),
+ ))
+ 
+ const filteredSessions = computed(() => {
+   const orgQ = filterOrganization.value.trim().toLowerCase()
++  const tagQ = filterTag.value.toLowerCase()
+   return sessions.value.filter((s) => {
+     const row = s.row
++    if (tagQ && !(s.tags ?? []).some((t) => t.toLowerCase() === tagQ)) return false
+     if (filterStatus.value) {
+       if (String(row?.Application_Status ?? '') !== filterStatus.value) return false
+     }
+@@ -93,6 +108,7 @@ function clearFilters() {
+   filterWorkMode.value = ''
+   filterRoleCategory.value = ''
+   filterOrganization.value = ''
++  filterTag.value = ''
+ }
+ 
+ async function load() {
+@@ -218,6 +234,13 @@ const outcomeCls: Record<string, string> = {
+           <option v-for="opt in roleCategoryOptions" :key="opt" :value="opt">{{ opt }}</option>
+         </select>
+       </label>
++      <label class="min-w-[9rem] flex-1 sm:flex-none">
++        <span class="label">Tag</span>
++        <select v-model="filterTag" class="input toolbar-control">
++          <option value="">All</option>
++          <option v-for="opt in tagOptions" :key="opt" :value="opt">{{ opt }}</option>
++        </select>
++      </label>
+       <button
+         v-if="filtersActive"
+         type="button"
+@@ -244,6 +267,7 @@ const outcomeCls: Record<string, string> = {
+           <tr>
+             <th class="px-3 py-2">Organization</th>
+             <th class="px-3 py-2">Position</th>
++            <th class="px-3 py-2">Tags</th>
+             <th class="px-3 py-2 text-center align-middle">Status</th>
+             <th class="px-3 py-2 text-center align-middle">Outcome</th>
+             <th class="px-3 py-2 text-center align-middle">Applied</th>
+@@ -253,7 +277,7 @@ const outcomeCls: Record<string, string> = {
+         </thead>
+         <tbody>
+           <tr v-if="!filteredSessions.length">
+-            <td colspan="7" class="px-3 py-6 text-center text-slate-500">
++            <td colspan="8" class="px-3 py-6 text-center text-slate-500">
+               {{ loading ? 'Loading…' : (sessions.length && filtersActive ? 'No applications match these filters.' : 'No applications yet.') }}
+             </td>
+           </tr>
+@@ -286,6 +310,12 @@ const outcomeCls: Record<string, string> = {
+                 </svg>
+               </a>
+             </td>
++            <td class="px-3 py-2">
++              <!-- Text follows the row color, so chips stay readable on every outcome color. -->
++              <ul v-if="s.tags?.length" class="flex flex-wrap gap-1" :aria-label="`Tags for ${s.folder}`">
++                <li v-for="t in s.tags" :key="t" class="application-tag chip font-normal">{{ t }}</li>
++              </ul>
++            </td>
+             <td class="px-3 py-2 text-center align-middle">
+               <span
+                 v-if="s.row && (s.row.Application_Status || blankStatusNonblankOutcome(s.row))"
+@@ -404,4 +434,8 @@ const outcomeCls: Record<string, string> = {
+ .application-row-link {
+   color: var(--application-row-link);
+ }
++.application-tag {
++  background-color: color-mix(in srgb, currentColor 10%, transparent);
++  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
++}
+ </style>
+diff --git a/frontend/src/views/SessionView.vue b/frontend/src/views/SessionView.vue
+index 7f26530..9b3957f 100644
+--- a/frontend/src/views/SessionView.vue
++++ b/frontend/src/views/SessionView.vue
+@@ -1,7 +1,7 @@
+ <script setup lang="ts">
+ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+ import { useRoute, useRouter } from 'vue-router'
+-import { api, ApiError, type DiffEntry, type FilesView, type QAView, type ReextractResponse, type Row, type RowValue, type SessionDetail } from '../api/client'
++import { api, ApiError, MAX_TAG_LENGTH, MAX_TAGS, type DiffEntry, type FilesView, type QAView, type ReextractResponse, type Row, type RowValue, type SessionDetail } from '../api/client'
+ import FieldInput from '../components/FieldInput.vue'
+ import FilesPanel from '../components/FilesPanel.vue'
+ import JevPanel from '../components/JevPanel.vue'
+@@ -94,6 +94,7 @@ watch(() => props.folder, () => {
+   postingDraft.value = null
+   offerReextract.value = false
+   reResult.value = null
++  tagDraft.value = ''
+   void load()
+ })
+ 
+@@ -170,6 +171,41 @@ async function setCompensationEstimated(v: boolean) {
+   }
+ }
+ 
++// Tags are session.json only; the server normalizes them and its list is the truth.
++const tags = computed(() => detail.value?.session.tags ?? [])
++const tagDraft = ref('')
++const tagsSaving = ref(false)
++const tagsFull = computed(() => tags.value.length >= MAX_TAGS)
++
++async function saveTags(next: string[]): Promise<boolean> {
++  const folder = props.folder
++  tagsSaving.value = true
++  try {
++    const r = await api.setSessionTags(folder, next)
++    if (detail.value && props.folder === folder) detail.value.session.tags = r.tags
++    return true
++  } catch (e) {
++    app.toast(errorText(e), 'error')
++    return false
++  } finally {
++    tagsSaving.value = false
++  }
++}
++
++async function addTag() {
++  const tag = tagDraft.value.trim()
++  if (!tag || tagsSaving.value) return
++  if (tags.value.some((t) => t.toLowerCase() === tag.toLowerCase())) {
++    tagDraft.value = ''
++    return
++  }
++  if (await saveTags([...tags.value, tag])) tagDraft.value = ''
++}
++
++function removeTag(tag: string) {
++  void saveTags(tags.value.filter((t) => t !== tag))
++}
++
+ const deleting = ref(false)
+ 
+ async function deleteApplication() {
+@@ -481,6 +517,39 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
+     </nav>
+ 
+     <section v-if="tab === 'overview'" class="space-y-4">
++      <div class="card flex flex-wrap items-center gap-2">
++        <h3 class="mr-1 font-semibold">Tags</h3>
++        <ul v-if="tags.length" class="flex flex-wrap items-center gap-1.5" aria-label="Tags">
++          <li v-for="t in tags" :key="t" class="chip gap-1 bg-indigo-50 pr-1 text-indigo-800">
++            {{ t }}
++            <button
++              type="button"
++              class="inline-flex size-4 items-center justify-center rounded-full hover:bg-indigo-200 disabled:opacity-50"
++              :aria-label="`Remove tag ${t}`"
++              :title="`Remove tag ${t}`"
++              :disabled="tagsSaving"
++              @click="removeTag(t)"
++            >×</button>
++          </li>
++        </ul>
++        <span v-else class="text-sm text-slate-500">None</span>
++        <form class="ml-auto flex items-center gap-2" @submit.prevent="addTag">
++          <label class="sr-only" for="session-tag-input">New tag</label>
++          <input
++            id="session-tag-input"
++            v-model="tagDraft"
++            class="input toolbar-control w-48"
++            :maxlength="MAX_TAG_LENGTH"
++            :placeholder="tagsFull ? `${MAX_TAGS} tags max` : 'Add a tag…'"
++            :disabled="tagsFull"
++            :readonly="tagsSaving"
++            autocomplete="off"
++          />
++          <button type="submit" class="btn-secondary toolbar-control" :disabled="tagsSaving || tagsFull || !tagDraft.trim()">Add tag</button>
++        </form>
++        <p class="w-full text-xs text-slate-500">Saved in session.json only, not in the Excel tracker. Up to {{ MAX_TAGS }} tags of {{ MAX_TAG_LENGTH }} characters.</p>
++      </div>
++
+       <div class="card space-y-3">
+         <div class="flex items-baseline justify-between">
+           <h3 class="font-semibold">Tracker row <span class="text-xs font-normal text-slate-500">(values read from Excel; your edits overwrite)</span></h3>
+diff --git a/tests/test_api.py b/tests/test_api.py
+index 79f82da..8b7cfe6 100644
+--- a/tests/test_api.py
++++ b/tests/test_api.py
+@@ -767,6 +767,85 @@ def _set_row(env, folder: str, **values):
+     Tracker(env.tracker_abs).write_row(folder, values, force_columns=set(values))
+ 
+ 
++def _listed(client, folder: str) -> dict:
++    return next(s for s in client.get("/api/sessions").json()["sessions"] if s["folder"] == folder)
++
++
++def test_tags_load_empty_for_sessions_saved_before_tags(client, env, session):
++    path = env.applications_abs / session.folder / "session.json"
++    data = json.loads(path.read_text(encoding="utf-8"))
++    data.pop("tags", None)
++    path.write_text(json.dumps(data), encoding="utf-8")
++
++    r = client.get(f"/api/sessions/{session.folder}")
++    assert r.status_code == 200 and r.json()["session"]["tags"] == []
++    assert _listed(client, session.folder)["tags"] == []
++    # The first tag edit on such a session works and is listed.
++    assert client.put(f"/api/sessions/{session.folder}/tags", json={"tags": ["Old"]}).json() == {"tags": ["Old"]}
++    assert _listed(client, session.folder)["tags"] == ["Old"]
++
++
++def test_tags_are_normalized_stored_and_returned(client, env, session):
++    folder = session.folder
++    url = f"/api/sessions/{folder}/tags"
++    r = client.put(url, json={"tags": [" Remote ", "remote", "", "   ", "Dream job", "REMOTE", "dream JOB", "Referral"]})
++    assert r.status_code == 200, r.text
++    assert r.json() == {"tags": ["Remote", "Dream job", "Referral"]}
++    assert client.get(f"/api/sessions/{folder}").json()["session"]["tags"] == ["Remote", "Dream job", "Referral"]
++    assert _listed(client, folder)["tags"] == ["Remote", "Dream job", "Referral"]
++
++    # Limits count the normalized list: 10 distinct tags plus a repeat and blanks are fine.
++    ten = [f"t{i}" for i in range(10)]
++    assert client.put(url, json={"tags": [*ten, "T0", " "]}).json() == {"tags": ten}
++    assert client.put(url, json={"tags": ["x" * 30, "  " + "y" * 30 + "  "]}).json() == {"tags": ["x" * 30, "y" * 30]}
++    assert client.put(url, json={"tags": []}).json() == {"tags": []}
++    assert client.get(f"/api/sessions/{folder}").json()["session"]["tags"] == []
++
++
++def test_tags_reject_too_many_too_long_and_unknown_application(client, env, session):
++    folder = session.folder
++    url = f"/api/sessions/{folder}/tags"
++    client.put(url, json={"tags": ["keep"]})
++
++    r = client.put(url, json={"tags": [f"t{i}" for i in range(11)]})
++    assert r.status_code == 400 and "10" in r.json()["detail"]
++    r = client.put(url, json={"tags": ["ok", "z" * 31]})
++    assert r.status_code == 400 and "30" in r.json()["detail"]
++    # A rejected request changes nothing.
++    assert client.get(f"/api/sessions/{folder}").json()["session"]["tags"] == ["keep"]
++
++    assert client.put("/api/sessions/no-such-application/tags", json={"tags": ["a"]}).status_code == 404
++    assert not (env.applications_abs / "no-such-application").exists()
++
++
++def test_tags_never_reach_excel_and_survive_row_writes(client, env, session):
++    from openpyxl import load_workbook
++
++    folder = session.folder
++    tracker = Tracker(env.tracker_abs)
++    headers = tracker.headers()
++    row_before = tracker.read_row(folder)
++    client.put(f"/api/sessions/{folder}/tags", json={"tags": ["TagInWorkbook?", "Second-Tag"]})
++
++    assert tracker.headers() == headers and tracker.read_row(folder) == row_before
++    r = client.put(f"/api/sessions/{folder}/row", json={"values": {"Position_Level": "Staff"}, "force_columns": ["Position_Level"]})
++    assert r.status_code == 200, r.text
++    assert client.get(f"/api/sessions/{folder}").json()["session"]["tags"] == ["TagInWorkbook?", "Second-Tag"]
++
++    wb = load_workbook(env.tracker_abs)
++    try:
++        cells = [str(c.value) for ws in wb.worksheets for row in ws.iter_rows() for c in row if c.value is not None]
++    finally:
++        wb.close()
++    assert not [c for c in cells if "TagInWorkbook" in c or "Second-Tag" in c or c.lower() == "tags"]
++
++    # A duplicate keeps the tags (like notes), and still writes none to Excel.
++    dup = client.post(f"/api/sessions/{folder}/duplicate", json={"values": {"Requisition_ID": "R-777"}}).json()["session"]
++    assert dup["tags"] == ["TagInWorkbook?", "Second-Tag"]
++    assert _listed(client, dup["folder"])["tags"] == ["TagInWorkbook?", "Second-Tag"]
++    assert tracker.headers() == headers
++
++
+ def test_reapply_records_dates_status_and_history(client, env, session):
+     from datetime import timedelta
+ 

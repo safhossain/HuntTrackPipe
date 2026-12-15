@@ -1,4 +1,4 @@
-"""CLI for the core pipeline (step 1 of DESIGN.md section 16).
+"""CLI for the core pipeline.
 
 Examples
   python -m backend.run --posting posting.txt

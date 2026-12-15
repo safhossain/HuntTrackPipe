@@ -1,4 +1,4 @@
-"""Local stand-in for Jev, Claude and OpenAI (DESIGN.md section 17).
+"""Local stand-in for Jev, Claude and OpenAI.
 
 The real clients talk to it over HTTP, so their request building and response
 parsing run unchanged; only the base URL differs. Answers come from simple
