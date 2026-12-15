@@ -9,6 +9,7 @@ from backend.naming import (
     final_file_name,
     folder_base_name,
     folder_name,
+    folder_with_identity,
     input_file_name,
     resolve_collision,
     sanitize,
@@ -62,3 +63,13 @@ def test_file_names():
     assert combined_file_name("Jane Doe", "Acme_Dev") == "Jane-Doe_Acme_Dev.pdf"
     with pytest.raises(ValueError):
         final_file_name("Jane", "Letter", "x", "pdf")
+
+
+def test_folder_with_identity_keeps_date_and_redoes_collisions():
+    folder = "R-1_Acme_Engineer_2026-10-11_2"
+    others = [folder, "R-1_Globex_Engineer_2026-10-11"]
+    assert folder_with_identity(folder, "R-1", "Initech", "Engineer", others) == "R-1_Initech_Engineer_2026-10-11"
+    assert folder_with_identity(folder, "R-1", "Globex", "Engineer", others) == "R-1_Globex_Engineer_2026-10-11_2"
+    assert folder_with_identity(folder, None, "Acme", "Data Lead", others) == "null_Acme_Data-Lead_2026-10-11"
+    with pytest.raises(ValueError):
+        folder_with_identity("no-date-here", "R-1", "Acme", "Engineer", [])

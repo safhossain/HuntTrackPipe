@@ -9,6 +9,10 @@ test('files: upload, make a final and combine into one PDF', async ({ page, newA
   await expect(page.getByText('0_resume.txt', { exact: true })).toBeVisible()
   await expect(page.getByText('1_cover-letter.txt', { exact: true })).toBeVisible()
 
+  const revealed = page.waitForResponse((r) => r.url().includes('/files/reveal/0_resume.txt'))
+  await page.getByRole('button', { name: 'Open 0_resume.txt in folder' }).click()
+  expect((await revealed).ok()).toBe(true)
+
   await page.getByRole('button', { name: 'Make finals (2)' }).click()
   const resumeFinal = `Sandbox-Candidate_Resume_${application.requisitionId}.txt`
   await expect(page.getByRole('link', { name: resumeFinal })).toBeVisible()

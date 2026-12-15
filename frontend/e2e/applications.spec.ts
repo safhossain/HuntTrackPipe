@@ -44,6 +44,10 @@ test('dashboard filters stay in the URL and survive Back', async ({ page }) => {
   await page.getByRole('button', { name: 'Back' }).click()
   await expect(page.getByLabel(/^organization/i)).toHaveValue('fabrikam')
   await expect(page.getByRole('row')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(page.getByLabel(/^organization/i)).toHaveValue('')
+  await expect(page).not.toHaveURL(/org=/)
+  await expect(page.getByRole('button', { name: 'Clear filters' })).toBeHidden()
 })
 
 test('an edited field is written to the tracker', async ({ page, newApplication }) => {
@@ -67,10 +71,29 @@ test('changing the requisition ID renames the folder after confirmation', async 
   await expect(page.getByLabel(/^requisition id/i)).toHaveValue(renamed)
 })
 
+test('changing the organization and position title renames the folder after confirmation', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  const organization = `${application.organization} Labs`
+  await page.goto(application.url)
+  await page.getByLabel(/^organization/i).fill(organization)
+  await page.getByLabel(/^position title/i).fill('Staff Developer')
+  let asked = ''
+  page.once('dialog', (dialog) => {
+    asked = dialog.message()
+    void dialog.accept()
+  })
+  await page.getByRole('button', { name: 'Save (2)' }).click()
+  const renamed = `${application.requisitionId}_${organization.replace(/ /g, '-')}_Staff-Developer_`
+  await expect(page).toHaveURL(new RegExp(`/sessions/${renamed}`))
+  expect(asked).toContain(application.folder)
+  await expect(page.getByLabel(/^organization/i)).toHaveValue(organization)
+})
+
 test('re-extract ticks real changes but never pre-selects blanking a cell', async ({ page, newApplication }) => {
   const application = await newApplication()
   await page.goto(application.url)
   await page.getByLabel(/^position title/i).fill('Renamed Role')
+  page.once('dialog', (dialog) => void dialog.accept()) // a new title renames the folder
   await page.getByRole('button', { name: 'Save (1)' }).click()
   await expect(page.getByText(/Saved \d+ cell/)).toBeVisible()
 

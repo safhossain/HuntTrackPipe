@@ -132,6 +132,66 @@ def test_queued_rename_collision_and_save_failure(client, env, session, monkeypa
     assert client.post(url + "/retry", params={"confirmed_folder": target}).json()["folder"] == target
 
 
+def test_organization_and_title_changes_rename_the_folder(client, env, session):
+    tracker = Tracker(env.tracker_abs)
+    source = session.folder
+    (env.applications_abs / source / "example.txt").write_text("keep")
+    steps = [
+        ({"Organization": "Globex Inc"}, "R-12345_Globex-Inc_Senior-Backend-Engineer_2026-10-11"),
+        ({"Position_Title": "Staff Engineer"}, "R-12345_Globex-Inc_Staff-Engineer_2026-10-11"),
+        ({"Requisition_ID": "R-9", "Organization": "Initech"}, "R-9_Initech_Staff-Engineer_2026-10-11"),
+    ]
+    for values, target in steps:
+        url = f"/api/sessions/{source}/row"
+        request = {"values": values, "force_columns": list(values)}
+        preview = client.put(url, json=request)
+        assert preview.status_code == 409 and preview.json()["detail"]["rename_to"] == target
+        response = client.put(url, json={**request, "confirmed_folder": target})
+        assert response.status_code == 200 and response.json()["folder"] == target
+        assert not (env.applications_abs / source).exists()
+        assert (env.applications_abs / target / "example.txt").read_text() == "keep"
+        assert tracker.find_row(target) == 2
+        detail = client.get(f"/api/sessions/{target}").json()
+        assert detail["session"]["folder"] == target
+        for col, value in values.items():
+            assert detail["row"][col] == value and detail["session"]["review"]["values"][col] == value
+        source = target
+
+    # Same value again, or only other columns: saved without a rename.
+    url = f"/api/sessions/{source}/row"
+    same = {"values": {"Organization": "Initech", "Position_Level": "Staff"}, "force_columns": ["Organization", "Position_Level"]}
+    response = client.put(url, json=same)
+    assert response.status_code == 200 and response.json()["folder"] == source
+
+
+def test_reveal_shows_a_file_in_its_folder(client, env, session, monkeypatch):
+    from backend.files import manager as file_manager
+    shown = []
+    monkeypatch.setattr(file_manager, "reveal_in_file_manager", shown.append)
+    folder = env.applications_abs / session.folder
+    (folder / "notes.txt").write_text("x")
+    url = f"/api/sessions/{session.folder}/files/reveal"
+    assert client.post(f"{url}/notes.txt").status_code == 200
+    assert shown == [folder / "notes.txt"]
+    assert client.post(f"{url}/missing.txt").status_code == 404
+    assert client.post(f"{url}/..%5Csession.json").status_code == 400
+    assert len(shown) == 1
+
+
+def test_reveal_selects_the_file_in_explorer(tmp_path, monkeypatch):
+    from backend.files import manager as file_manager
+    calls = []
+    monkeypatch.delenv("HTP_NO_REVEAL", raising=False)
+    monkeypatch.setattr(file_manager.sys, "platform", "win32")
+    monkeypatch.setattr(file_manager.subprocess, "Popen", calls.append)
+    path = tmp_path / "My Files" / "a, b.pdf"
+    file_manager.reveal_in_file_manager(path)
+    assert calls == [f'explorer /select,"{path.resolve()}"']
+    monkeypatch.setenv("HTP_NO_REVEAL", "1")
+    file_manager.reveal_in_file_manager(path)
+    assert len(calls) == 1
+
+
 def test_delete_application_rollback_and_lock(client, env, session, monkeypatch):
     tracker = Tracker(env.tracker_abs)
     url = f"/api/sessions/{session.folder}"

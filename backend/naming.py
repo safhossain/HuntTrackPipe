@@ -84,6 +84,31 @@ def folder_with_requisition(folder: str, requisition_id: str | None, previous_id
     raise ValueError("Cannot identify the existing requisition ID in this folder name.")
 
 
+_DATED_TAIL = re.compile(r"_(\d{4}-\d{2}-\d{2})(?:_\d+)*$")
+
+
+def folder_with_identity(
+    folder: str,
+    requisition_id: str | None,
+    organization: str | None,
+    position_title: str | None,
+    existing: Iterable[str],
+    *,
+    base_path_len: int = 0,
+) -> str:
+    """Rebuild the name from new identifying values, keeping its creation date.
+
+    Collision suffixes are worked out again against the other folders."""
+    match = _DATED_TAIL.search(folder)
+    if not match:
+        raise ValueError("Cannot find the creation date in this folder name.")
+    others = [e for e in existing if e.lower() != folder.lower()]
+    return folder_name(
+        requisition_id, organization, position_title, date.fromisoformat(match.group(1)), others,
+        base_path_len=base_path_len,
+    )
+
+
 def folder_name(
     requisition_id: str | None,
     organization: str | None,

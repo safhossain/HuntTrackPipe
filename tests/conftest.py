@@ -19,6 +19,7 @@ import pytest
 
 _SCRATCH = Path(tempfile.mkdtemp(prefix="htp_tests_"))
 os.environ["HTP_CONFIG"] = str(_SCRATCH / "htp.config.json")
+os.environ["HTP_NO_REVEAL"] = "1"  # "Open in folder" never opens Explorer from a test
 atexit.register(shutil.rmtree, _SCRATCH, True)
 
 from backend import config as config_mod  # noqa: E402

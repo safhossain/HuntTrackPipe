@@ -221,10 +221,15 @@ const outcomeCls: Record<string, string> = {
       <button
         v-if="filtersActive"
         type="button"
-        class="btn-secondary toolbar-control"
+        class="btn-secondary toolbar-control px-2.5"
+        title="Clear filters"
+        aria-label="Clear filters"
         @click="clearFilters"
       >
-        Clear
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 5h14l-5.5 6.5V17l-3 2v-7.5L3 5Z" />
+          <path d="m16 14 5 5M21 14l-5 5" />
+        </svg>
       </button>
       <p
         v-if="filtersActive && data"

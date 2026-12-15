@@ -12,6 +12,7 @@ from starlette.background import BackgroundTask
 
 from ...excel.tracker import TrackerError
 from ...files import convert as cv
+from ...files import manager as file_manager
 from ...files.manager import FileManager, x_for
 from ...sessions.models import Session
 from ..deps import get_settings, get_store, get_tracker
@@ -164,6 +165,18 @@ def download(folder: str, name: str, inline: bool = False):
         raise HTTPException(404, str(exc))
     disposition = "inline" if inline else "attachment"
     return FileResponse(path, filename=name, content_disposition_type=disposition)
+
+
+@router.post(f"{S}/reveal/{{name}}")
+def reveal(folder: str, name: str) -> dict[str, str]:
+    """Show the file in the OS file manager (this app runs on the user's own machine)."""
+    session, fm = _load(folder), _manager()
+    try:
+        path = fm.path_of(session, name)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, str(exc))
+    file_manager.reveal_in_file_manager(path)
+    return {"path": str(path)}
 
 
 @router.put(f"{S}/{{index}}", response_model=FilesView)

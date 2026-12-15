@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException
 from ...columns import EXTRACTED_COLUMNS, REAPPLIED_COLUMN, list_validation_options
 from ...duplicates import posting_hash
 from ...excel.tracker import TrackerError, TrackerLocked, tracker_write
-from ...naming import folder_with_requisition
+from ...naming import folder_with_identity, folder_with_requisition, sanitize
 from ...pipeline import Extraction, create_application, duplicate_application, extract
 from ...sessions.models import Posting, Reapply, Session
 from ..deps import coerce_row_values, get_settings, get_store, get_tracker, report_model
@@ -186,6 +186,30 @@ def put_session_posting(folder: str, req: PostingText) -> Posting:
     return get_store().update_posting(folder, req.text, posting_hash(req.text))
 
 
+FOLDER_COLUMNS = ("Requisition_ID", "Organization", "Position_Title")
+
+
+def _renamed_folder(store, folder: str, session: Session, row: dict[str, Any] | None,
+                    values: dict[str, Any], force: set[str]) -> str:
+    """The folder name after this write: the folder carries the requisition ID,
+    organization and position title, so changing any of them renames it."""
+    current = {col: (row or session.review.values).get(col) for col in FOLDER_COLUMNS}
+    applied = {
+        col: values[col] for col in FOLDER_COLUMNS
+        if col in values and (col in force or (values[col] is not None and current[col] in (None, "", values[col])))
+    }
+    if any(sanitize(applied[col]) != sanitize(current[col]) for col in ("Organization", "Position_Title") if col in applied):
+        new = {**current, **applied}
+        return folder_with_identity(
+            folder, *(new[col] for col in FOLDER_COLUMNS), store.existing_folder_names(),
+            base_path_len=len(str(store.root)),
+        )
+    if "Requisition_ID" in applied:
+        previous = [current["Requisition_ID"], session.review.values.get("Requisition_ID")]
+        return folder_with_requisition(folder, applied["Requisition_ID"], previous)
+    return folder
+
+
 @router.put("/{folder}/row", response_model=RowWriteResponse)
 @tracker_write()
 def write_row(folder: str, req: RowWriteRequest) -> RowWriteResponse:
@@ -199,13 +223,10 @@ def write_row(folder: str, req: RowWriteRequest) -> RowWriteResponse:
     target = folder
     try:
         tracker.check_writable()
-        if "Requisition_ID" in values:
-            current = (tracker.read_row(folder) or {}).get("Requisition_ID")
-            requested = values["Requisition_ID"]
-            if "Requisition_ID" in force or (requested is not None and current in (None, "", requested)):
-                target = folder_with_requisition(folder, requested, [current, session.review.values.get("Requisition_ID")])
-                if target != folder and req.confirmed_folder != target:
-                    raise HTTPException(409, {"rename_to": target})
+        if any(col in values for col in FOLDER_COLUMNS):
+            target = _renamed_folder(store, folder, session, tracker.read_row(folder), values, force)
+            if target != folder and req.confirmed_folder != target:
+                raise HTTPException(409, {"rename_to": target})
         report = tracker.write_row(
             folder, values, force_columns=force, list_options=lists,
             new_folder=target if target != folder else None,

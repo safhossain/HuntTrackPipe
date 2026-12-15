@@ -11,8 +11,11 @@ The manifest is ``session.files``; this module keeps disk and manifest in sync.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import shutil
+import subprocess
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -322,6 +325,22 @@ class FileManager:
         for p in cdir.glob("*.pdf"):
             if p.stem not in stems:
                 p.unlink(missing_ok=True)
+
+
+def reveal_in_file_manager(path: Path) -> None:
+    """Open the folder holding ``path`` in Explorer (Finder, or the desktop's
+    file manager elsewhere) with the file selected where the OS allows it.
+    ``HTP_NO_REVEAL`` (set by the sandbox) only logs, so tests open no windows."""
+    if os.environ.get("HTP_NO_REVEAL"):
+        log.info("reveal skipped (HTP_NO_REVEAL): %s", path)
+        return
+    if sys.platform == "win32":
+        # One string: explorer wants /select,"<path>" and Windows paths cannot hold quotes.
+        subprocess.Popen(f'explorer /select,"{path.resolve()}"')
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", "-R", str(path)])
+    else:
+        subprocess.Popen(["xdg-open", str(path.parent)])
 
 
 def x_for(session: Session, row: dict | None) -> str:

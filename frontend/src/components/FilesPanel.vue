@@ -5,6 +5,7 @@ import { useAppStore } from '../stores/app'
 import { UPLOAD_MODE_LABELS, errorText, extOf, fmtBytes } from '../utils'
 import ConvertAllPdfButton from './ConvertAllPdfButton.vue'
 import ConvertTargetButton from './ConvertTargetButton.vue'
+import RevealFileButton from './RevealFileButton.vue'
 
 const props = defineProps<{ folder: string }>()
 const emit = defineEmits<{ changed: [view: FilesView] }>()
@@ -260,6 +261,7 @@ const fromLabel = (idx: number | null) => (idx === null ? 'source removed' : (in
               <button class="btn-secondary" :disabled="!!busy || !i.doc_type" :title="i.doc_type ? `Copy to ${finalName(i)}` : 'Pick a document type first'" @click="makeFinal(i)">
                 {{ busy === `final-${i.index}` ? '…' : 'Make final' }}
               </button>
+              <RevealFileButton :folder="folder" :name="i.file" />
               <button class="btn-secondary px-2 text-red-600 hover:bg-red-50" :disabled="!!busy" title="Delete input" @click="remove(i)">✕</button>
             </div>
           </div>
@@ -277,6 +279,7 @@ const fromLabel = (idx: number | null) => (idx === null ? 'source removed' : (in
             <span class="chip bg-slate-100 text-slate-700">{{ f.doc_type }}</span>
             <a :href="dl(f.file, true)" target="_blank" class="min-w-0 flex-1 truncate font-mono text-indigo-700 hover:underline" :title="`from ${fromLabel(f.from)}`">{{ f.file }}</a>
             <a :href="dl(f.file)" class="btn-secondary px-2" title="Download">↓</a>
+            <RevealFileButton :folder="folder" :name="f.file" />
             <button class="btn-secondary px-2 text-red-600 hover:bg-red-50" :disabled="!!busy" @click="deleteOutput(f.file)">✕</button>
           </li>
         </ul>
@@ -288,6 +291,7 @@ const fromLabel = (idx: number | null) => (idx === null ? 'source removed' : (in
           <a :href="dl(view.files.combined.file, true)" target="_blank" class="min-w-0 flex-1 truncate font-mono text-indigo-700 hover:underline">{{ view.files.combined.file }}</a>
           <span class="text-xs text-slate-500">{{ view.files.combined.pages ?? '?' }} pages · {{ view.files.combined.from_indices.length }} inputs · {{ view.files.combined.at.slice(0, 16).replace('T', ' ') }}</span>
           <a :href="dl(view.files.combined.file)" class="btn-secondary px-2" title="Download">↓</a>
+          <RevealFileButton :folder="folder" :name="view.files.combined.file" />
           <button class="btn-secondary px-2 text-red-600 hover:bg-red-50" :disabled="!!busy" @click="deleteOutput(view.files.combined.file)">✕</button>
         </div>
       </div>
@@ -299,6 +303,7 @@ const fromLabel = (idx: number | null) => (idx === null ? 'source removed' : (in
       <ul class="space-y-1 text-sm">
         <li v-for="n in view.untracked" :key="n" class="flex items-center gap-2">
           <a :href="dl(n, true)" target="_blank" class="min-w-0 flex-1 truncate font-mono hover:underline">{{ n }}</a>
+          <RevealFileButton :folder="folder" :name="n" />
           <button class="btn-secondary" :disabled="!!busy" @click="adopt(n)">Adopt as input</button>
         </li>
       </ul>

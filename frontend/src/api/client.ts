@@ -442,6 +442,8 @@ export const api = {
     request<FilesView>(`${filesPath(folder)}/final`, { method: 'POST', body: JSON.stringify({ indices }) }),
   combine: (folder: string, indices: number[] | null) =>
     request<FilesView>(`${filesPath(folder)}/combine`, { method: 'POST', body: JSON.stringify({ indices }) }),
+  revealFile: (folder: string, name: string) =>
+    request<{ path: string }>(`${filesPath(folder)}/reveal/${encodeURIComponent(name)}`, { method: 'POST' }),
   deleteOutput: (folder: string, name: string) =>
     request<FilesView>(`${filesPath(folder)}/output/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   // Absolute URLs for <img src> / <a href> (not routed through request()).
