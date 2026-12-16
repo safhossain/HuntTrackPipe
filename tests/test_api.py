@@ -971,3 +971,48 @@ def test_hand_edited_location_cells_are_normalized_and_listed_with_metros(client
     assert row["Location_Raw"] == "Woodbridge, ON / remote"  # raw text is kept as typed
     listed = next(s for s in client.get("/api/sessions").json()["sessions"] if s["folder"] == session.folder)
     assert listed["metros"] == ["Greater Toronto Area"]
+
+
+def test_pay_bands_are_created_saved_with_the_row_and_copied_by_duplicate(client, env, monkeypatch):
+    toronto = {"label": "Toronto", "min": 125320, "max": 142783, "currency": "CAD", "period": "Year"}
+    us = {"label": "US", "min": 97600, "max": 139000, "currency": "USD", "period": "Year"}
+    monkeypatch.setattr(extract_router, "extract", fake_extract())
+    payload = _payload(client)
+    payload["extraction"]["pay_bands"] = [us, toronto]
+    folder = client.post("/api/sessions", json=payload).json()["session"]["folder"]
+    base = f"/api/sessions/{folder}"
+    assert client.get(base).json()["session"]["pay_bands"] == [us, toronto]
+
+    # Bands only: session.json changes, Excel is not needed (works while the workbook is open).
+    owner = env.tracker_abs.with_name(f"~${env.tracker_abs.name}")
+    owner.write_text("")
+    edited = {**toronto, "min": "125k"}
+    r = client.put(f"{base}/row", json={"values": {}, "pay_bands": [edited]})
+    assert r.status_code == 200, r.text
+    assert client.get(base).json()["session"]["pay_bands"] == [{**toronto, "min": 125000}]
+
+    # Cells while Excel is open: the cells wait for Retry, the bands are saved now.
+    r = client.put(f"{base}/row", json={"values": {"Comp_Min": 97600}, "force_columns": ["Comp_Min"], "pay_bands": [us]})
+    assert r.status_code == 423
+    detail = client.get(base).json()["session"]
+    assert detail["pay_bands"] == [us] and detail["review"]["pending_write"]["values"] == {"Comp_Min": 97600}
+    owner.unlink()
+
+    # Cells and bands land in the same save; leaving pay_bands out keeps them.
+    r = client.put(f"{base}/row", json={"values": {"Comp_Max": 139000}, "force_columns": ["Comp_Max"], "pay_bands": [us, toronto]})
+    assert r.status_code == 200 and r.json()["row"]["Comp_Max"] == 139000
+    client.put(f"{base}/row", json={"values": {"Comp_Min": 97600}, "force_columns": ["Comp_Min"]})
+    assert client.get(base).json()["session"]["pay_bands"] == [us, toronto]
+
+    bad = client.put(f"{base}/row", json={"values": {}, "pay_bands": [{**us, "currency": "Dollars"}]})
+    assert bad.status_code == 422
+
+    dup = client.post(f"{base}/duplicate", json={"values": {"Requisition_ID": "JR-2"}})
+    assert dup.status_code == 200 and dup.json()["session"]["pay_bands"] == [us, toronto]
+
+
+def test_compensation_parse_endpoint_returns_every_band(client, env):
+    r = client.post("/api/extract/compensation", json={"text": "$1,000 - $2,000 USD (US); $3,000 - $4,000 CAD (Canada)"})
+    assert [(b["label"], b["min"], b["currency"]) for b in r.json()["bands"]] == [("US", 1000, "USD"), ("Canada", 3000, "CAD")]
+    assert "Found 2 pay bands. Press Apply on the one that applies to you." in r.json()["notes"]
+    assert not any(n.startswith("Several pay bands") for n in r.json()["notes"])

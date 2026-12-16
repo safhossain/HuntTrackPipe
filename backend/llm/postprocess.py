@@ -5,7 +5,7 @@ import re
 from datetime import date
 from typing import Any
 
-from ..compensation import MODEL_FIELDS, compensation_values, model_band
+from ..compensation import BANDS_FIELD, MODEL_FIELDS, checked_bands, compensation_values, model_band, parse_bands
 from ..locations import CITY_COL, COUNTRY_COL, REGION_COL, normalize_location
 from ..sessions.models import JevDerived
 from ..subroles import normalize_subroles
@@ -70,3 +70,22 @@ def row_values(derived: JevDerived, llm_output: dict[str, Any], posting_text: st
                 pay.update({col: v for col, v in band.items() if v is not None})
         out.update(pay)
     return out
+
+
+def pay_bands(derived: JevDerived, llm_output: dict[str, Any], values: dict[str, Any],
+              posting_text: str | None = None) -> list[dict[str, Any]]:
+    """Every band the posting lists, for ``Session.pay_bands``: the model's bands that pass
+    ``compensation.checked_bands``, else the bands read from the Compensation text.
+    Dropped bands add a warning to ``derived.warnings``. ``values`` is ``row_values``' result."""
+    text = values.get("Compensation")
+    if text is None:
+        return []
+    from_text = parse_bands(text, values.get("Location_Country"))
+    if BANDS_FIELD not in llm_output:
+        return from_text
+    kept, problems = checked_bands(llm_output[BANDS_FIELD], posting_text)
+    if problems:
+        derived.warnings.append(f"Pay bands from the model dropped ({'; '.join(problems)}).")
+    if not kept:
+        return from_text
+    return kept

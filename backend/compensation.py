@@ -162,6 +162,8 @@ def compensation_values(text: Any, country: Any = None) -> dict[str, Any]:
     }
 
 
+# Extraction-schema field holding every band the posting lists (see ``checked_bands``).
+BANDS_FIELD = "pay_bands"
 # Extraction-schema fields for the model's chosen band -> the column each fills.
 MODEL_FIELDS: dict[str, str] = {
     "comp_min": COMP_MIN, "comp_max": COMP_MAX, "comp_currency": COMP_CURRENCY, "comp_period": COMP_PERIOD,
@@ -199,3 +201,78 @@ def model_band(output: dict[str, Any], posting_text: str | None) -> tuple[dict[s
     if raw["comp_currency"] not in (None, *CURRENCIES) or raw["comp_period"] not in (None, *PERIODS):
         return None, f"unknown currency/period {raw['comp_currency']!r} / {raw['comp_period']!r}"
     return {COMP_MIN: lo, COMP_MAX: hi, COMP_CURRENCY: raw["comp_currency"], COMP_PERIOD: raw["comp_period"]}, None
+
+
+# -- pay bands ------------------------------------------------------------------------------
+# Every band a posting lists, saved per application in session.json (``Session.pay_bands``):
+# {"label", "min", "max", "currency", "period"}. The Comp_ columns hold the one that applies.
+BAND_KEYS: tuple[str, ...] = ("label", "min", "max", "currency", "period")
+_LABEL_PARENS = re.compile(r"\(([^)]*[A-Za-z][^)]*)\)")
+_LABEL_PREFIX = re.compile(r"^\s*([A-Za-z][^:$\d]{0,160}?)\s*:")
+# A prefix such as "Salary range:" names the field, not a band.
+_GENERIC_LABEL = {"salary", "pay", "compensation", "rate", "range", "base", "hourly", "wage", "wages", "annual",
+                  "expected", "target", "the", "for", "this", "role", "position", "is", "of", "starting", "band"}
+
+
+def infer_period(lo: float, hi: float) -> str | None:
+    """Hour below 500, Year from 10,000, else unknown."""
+    if hi < HOURLY_BELOW:
+        return "Hour"
+    if lo >= YEARLY_FROM:
+        return "Year"
+    return None
+
+
+def band_label(segment: str) -> str | None:
+    """"$1 - $2 CAD (Toronto)" -> "Toronto"; "Canada: $1 - $2" -> "Canada"."""
+    for m in (_LABEL_PARENS.search(segment), _LABEL_PREFIX.match(segment)):
+        if m and set(re.findall(r"[a-z]+", m.group(1).lower())) - _GENERIC_LABEL:
+            return " ".join(m.group(1).split())
+    return None
+
+
+def parse_bands(text: Any, country: Any = None) -> list[dict[str, Any]]:
+    """One band per ``;``-separated part of a Compensation text that holds a number."""
+    if not isinstance(text, str) or not text.strip():
+        return []
+    bands = []
+    for segment in (s.strip() for s in text.split(";")):
+        parsed = parse_compensation(segment, country)
+        if parsed is not None:
+            bands.append({"label": band_label(segment), "min": parsed.min, "max": parsed.max,
+                          "currency": parsed.currency, "period": parsed.period})
+    return bands
+
+
+def checked_bands(raw: Any, posting_text: str | None) -> tuple[list[dict[str, Any]], list[str]]:
+    """The model's bands that pass the same check as its chosen band (figures written in the
+    posting, min <= max, known currency / period), and why each other one was dropped."""
+    posted = posting_text and posted_amounts(posting_text)
+    kept: list[dict[str, Any]] = []
+    problems: list[str] = []
+    for i, band in enumerate(raw if isinstance(raw, list) else [], 1):
+        if not isinstance(band, dict):
+            problems.append(f"band {i} is not an object")
+            continue
+        try:
+            lo, hi = parse_amount(band.get("min")), parse_amount(band.get("max"))
+        except ValueError:
+            problems.append(f"band {i}: not numbers")
+            continue
+        lo, hi = (lo if lo is not None else hi), (hi if hi is not None else lo)
+        if lo is None:
+            problems.append(f"band {i}: no figures")
+        elif lo > hi:
+            problems.append(f"band {i}: min {lo} is above max {hi}")
+        elif not posted or any(round(float(n), 2) not in posted for n in (lo, hi)):
+            problems.append(f"band {i}: {lo} - {hi} not written in the posting")
+        else:
+            label = band.get("label")
+            currency, period = band.get("currency"), band.get("period")
+            kept.append({
+                "label": " ".join(label.split()) if isinstance(label, str) and label.strip() else None,
+                "min": lo, "max": hi,
+                "currency": currency if currency in CURRENCIES else None,
+                "period": period if period in PERIODS else infer_period(lo, hi),
+            })
+    return kept, problems

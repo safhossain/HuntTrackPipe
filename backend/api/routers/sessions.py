@@ -33,6 +33,7 @@ from ..models import (
     NotesResponse,
     SessionListResponse,
     SessionSummary,
+    WriteReportModel,
 )
 
 log = logging.getLogger("htp.api")
@@ -84,6 +85,7 @@ def create_session(req: CreateSessionRequest) -> CreateSessionResponse:
         derived=req.extraction.derived,
         values=coerce_row_values(req.extraction.values),
         warnings=req.extraction.warnings,
+        pay_bands=[b.model_dump() for b in req.extraction.pay_bands],
     )
     session, report = create_application(
         get_settings(),
@@ -212,10 +214,22 @@ def _renamed_folder(store, folder: str, session: Session, row: dict[str, Any] | 
 @tracker_write()
 def write_row(folder: str, req: RowWriteRequest) -> RowWriteResponse:
     """Write edited cells. Columns in ``force_columns`` overwrite existing values;
-    everything else is fill-only-empty."""
+    everything else is fill-only-empty. ``pay_bands`` (when given) replaces the saved
+    bands in the same save; with no cells to write, only session.json changes."""
     store, session = _load_or_404(folder)
     values = coerce_row_values(req.values)
     tracker = get_tracker()
+    bands = req.pay_bands
+
+    def set_bands(s: Session) -> None:
+        if bands is not None:
+            s.pay_bands = list(bands)
+
+    if not values and bands is not None:  # bands live in session.json only: Excel may stay open
+        store.update(folder, set_bands)
+        row = tracker.read_row(folder)
+        report = WriteReportModel(row=tracker.find_row(folder) or 0, created=False)
+        return RowWriteResponse(folder=folder, report=report, row=row)
     lists = list_validation_options(get_settings())
     force = set(req.force_columns)
     target = folder
@@ -228,12 +242,14 @@ def write_row(folder: str, req: RowWriteRequest) -> RowWriteResponse:
         report = tracker.write_row(
             folder, values, force_columns=force, list_options=lists,
             new_folder=target if target != folder else None,
-            session_update=lambda result: store.update_with_workbook(folder, target, result.written),
+            session_update=lambda result: store.update_with_workbook(folder, target, result.written, mutate=set_bands),
         )
     except PermissionError as exc:
         raise HTTPException(409, "Close Excel and any open application files, then retry.") from exc
     except TrackerLocked:
+        # The cells wait for Excel to close (Retry); the bands need no workbook and are saved now.
         def queue(s: Session) -> None:
+            set_bands(s)
             prev = s.review.pending_write or {"values": {}, "force_columns": []}
             s.review.pending_write = {
                 "values": {**prev.get("values", {}), **req.values},
@@ -347,7 +363,9 @@ def reextract(folder: str, req: ReextractRequest) -> ReextractResponse:
     diff = row_diff(baseline, ex.values)
     log.info("reextract %s: %d column(s) differ", folder, sum(d.changed for d in diff))
     return ReextractResponse(
-        extraction=ExtractResponse(jev=ex.jev, llm=ex.llm, derived=ex.derived, values=ex.values, warnings=ex.warnings),
+        extraction=ExtractResponse(
+            jev=ex.jev, llm=ex.llm, derived=ex.derived, values=ex.values, warnings=ex.warnings, pay_bands=ex.pay_bands,
+        ),
         row=row,
         diff=diff,
     )

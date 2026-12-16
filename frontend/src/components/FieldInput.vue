@@ -1,9 +1,8 @@
 <script setup lang="ts">
 // One tracker column -> the right input (select for dropdown columns, date for Applied_Date / Reapplied_Date, text otherwise).
 // Editable option columns (Application_Status, Outcome, Applied_Through, Found_From) can grow via "Add…".
-// Compensation has a "Fill pay fields" button: the parent reads Comp_Min / Comp_Max / Comp_Currency /
-// Comp_Period from the text (POST /extract/compensation) and puts them in the form for review.
 // Number columns (meta.number_columns) take digits; the API also accepts "85k" or "$85,000".
+// ``warning`` (e.g. Comp_Min matching no pay band) draws a yellow border and a ⚠ with the reason.
 import { computed, ref, useId } from 'vue'
 import { api, ApiError, type RowValue } from '../api/client'
 import { useAppStore } from '../stores/app'
@@ -13,11 +12,13 @@ const props = defineProps<{
   column: string
   modelValue: RowValue
   hint?: string
+  warning?: string
+  /** Compensation only: show "Add pay bands" (the pay bands card is hidden). */
+  addBands?: boolean
 }>()
 const emit = defineEmits<{
   'update:modelValue': [value: RowValue]
-  /** Compensation only: fill the structured pay fields from this text. */
-  'fill-pay': []
+  'add-bands': []
 }>()
 const app = useAppStore()
 
@@ -106,13 +107,13 @@ async function onSelectChange(ev: Event) {
         @click.stop="copyPostingLink"
       >Copy link</button>
       <button
-        v-if="isCompensation"
+        v-if="isCompensation && addBands"
         type="button"
-        class="ml-1.5 inline-block rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0 text-[10px] font-semibold normal-case leading-4 tracking-normal text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
-        :disabled="!str.trim()"
-        title="Read min, max, currency and period from this text into the fields below (review, then save)"
-        @click.stop.prevent="emit('fill-pay')"
-      >Fill pay fields</button>
+        class="ml-1.5 inline-block rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0 text-[10px] font-semibold normal-case leading-4 tracking-normal text-indigo-700 hover:bg-indigo-100"
+        title="Show the pay bands saved for this application, to edit them or add more"
+        @click.stop.prevent="emit('add-bands')"
+      >Add pay bands</button>
+      <span v-if="warning" class="ml-1 normal-case text-amber-600" role="img" :aria-label="`Warning: ${warning}`" :title="warning">⚠</span>
       <span v-if="hint" class="ml-1 normal-case text-slate-400">{{ hint }}</span>
     </span>
     <select
@@ -130,7 +131,7 @@ async function onSelectChange(ev: Event) {
     </select>
     <input v-else-if="isDate" :id="controlId" type="date" class="input" :value="str.slice(0, 10)" @input="onInput" />
     <input v-else-if="isCompensation" :id="controlId" type="text" class="input" :value="str" placeholder="e.g. CAD 80,000 / year" @input="onInput" />
-    <input v-else-if="isNumber" :id="controlId" type="text" inputmode="decimal" class="input" :value="str" placeholder="e.g. 85000" @input="onInput" />
+    <input v-else-if="isNumber" :id="controlId" type="text" inputmode="decimal" class="input" :class="warning ? 'border-amber-400 bg-amber-50/40 ring-1 ring-amber-300' : ''" :value="str" placeholder="e.g. 85000" :aria-invalid="warning ? 'true' : undefined" :title="warning" @input="onInput" />
     <input v-else :id="controlId" type="text" class="input" :value="str" :placeholder="column === 'Deadline' ? 'YYYY-MM-DD or phrase' : ''" @input="onInput" />
   </label>
 </template>

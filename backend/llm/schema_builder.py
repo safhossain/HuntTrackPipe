@@ -138,7 +138,32 @@ def pay_band_specs(candidate_location: str | None) -> dict[str, dict[str, Any]]:
         "comp_min and comp_max are both that figure. Copy figures from the posting as plain numbers "
         "('85k' -> 85000, '$21.50' -> 21.5); never compute, convert or round. null when no numeric pay is stated."
     )
+    band = {
+        "type": "object",
+        "properties": {
+            "label": _nullable_string(
+                "Who or where this band is for, as the posting says (e.g. 'Toronto and Vancouver', 'US', "
+                "'job grade 16', 'Research Analyst 2'). null when the posting gives a single band."
+            ),
+            "min": _nullable_number("Lower figure, a plain number copied from the posting ('85k' -> 85000)."),
+            "max": _nullable_number("Upper figure (equal to min for a single figure)."),
+            "currency": _nullable_enum(list(CURRENCIES), "Stated or clear from the band's location; else null."),
+            "period": _nullable_enum(list(PERIODS), "'Year' or 'Hour'; null if unclear."),
+        },
+        "required": ["label", "min", "max", "currency", "period"],
+        "additionalProperties": False,
+    }
     return {
+        "pay_bands": {
+            "type": "array",
+            "items": band,
+            "description": (
+                "Every pay band the posting lists, in posting order, one entry per location / grade / level / "
+                "year of study band (one entry when there is a single range or figure). Base pay only: not "
+                "bonuses, sign-on amounts, stipends or benefits. Copy figures, never compute. Empty when no "
+                "numeric pay is stated."
+            ),
+        },
         "comp_min": _nullable_number("Lower end of the applicable pay band. " + rules),
         "comp_max": _nullable_number("Upper end of the applicable pay band (same rules as comp_min)."),
         "comp_currency": _nullable_enum(

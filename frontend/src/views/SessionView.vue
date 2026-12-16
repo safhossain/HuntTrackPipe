@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, ApiError, type DiffEntry, type FilesView, type QAView, type ReextractResponse, type Row, type RowValue, type SessionDetail } from '../api/client'
+import { api, ApiError, type DiffEntry, type FilesView, type PayBand, type QAView, type ReextractResponse, type Row, type RowValue, type SessionDetail } from '../api/client'
+import FieldCards from '../components/FieldCards.vue'
 import FieldInput from '../components/FieldInput.vue'
-import { fillPayFields } from '../pay'
+import PayBands from '../components/PayBands.vue'
+import { amount, applyBand, bandsKey, bandsSummary, readBands, showsBandsByDefault, visibleBandWarning } from '../pay'
 import FilesPanel from '../components/FilesPanel.vue'
 import JevPanel from '../components/JevPanel.vue'
 import QaPanel from '../components/QaPanel.vue'
@@ -42,6 +44,15 @@ const hasReappliedColumn = computed(() => Boolean(detail.value?.row && 'Reapplie
 const columns = computed(() => [...(app.meta?.extracted_columns ?? []), ...(app.meta?.manual_columns ?? [])]
   .filter((c) => c !== 'Reapplied_Date' || hasReappliedColumn.value))
 const dirty = computed(() => columns.value.filter((c) => (form[c] ?? null) !== (original[c] ?? null)))
+// Pay bands (session.json only) are part of the same form: saved with the application's Save.
+const bands = ref<PayBand[]>([])
+const savedBands = ref<PayBand[]>([])
+const bandsDirty = computed(() => bandsKey(bands.value) !== bandsKey(savedBands.value))
+const saveCount = computed(() => dirty.value.length + (bandsDirty.value ? 1 : 0))
+const readingBands = ref(false)
+// One band or none: the card waits for "Add pay bands" (the bands are saved the same way).
+const bandsOpened = ref(false)
+const bandsShown = computed(() => bandsOpened.value || showsBandsByDefault(bands.value))
 const folderPath = computed(() => {
   const base = app.settings?.paths.applications_dir ?? ''
   return base ? `${base}\\${props.folder}` : props.folder
@@ -50,6 +61,9 @@ const folderPath = computed(() => {
 function hydrate(d: SessionDetail) {
   detail.value = d
   notesDraft.value = d.session.notes ?? ''
+  savedBands.value = d.session.pay_bands ?? []
+  bands.value = savedBands.value.map((b) => ({ ...b }))
+  bandsOpened.value = false
   const src: Row = d.row ?? d.session.review.values
   for (const c of columns.value) {
     const v = src[c] ?? null
@@ -98,10 +112,10 @@ watch(() => props.folder, () => {
   void load()
 })
 
-async function saveWithRenameConfirmation(values?: Row) {
+async function saveWithRenameConfirmation(values?: Row, payBands?: PayBand[]) {
   const folder = props.folder
   const submit = (confirmed?: string) => values
-    ? api.writeRow(folder, values, Object.keys(values), confirmed)
+    ? api.writeRow(folder, values, Object.keys(values), confirmed, payBands)
     : api.retryRow(folder, confirmed)
   let result
   try {
@@ -117,16 +131,21 @@ async function saveWithRenameConfirmation(values?: Row) {
 }
 
 async function save() {
-  if (!dirty.value.length) return
+  if (!saveCount.value) return
   saving.value = true
   try {
     const values: Row = {}
     for (const c of dirty.value) values[c] = form[c] ?? null
-    const result = await saveWithRenameConfirmation(values)
+    const payBands = bandsDirty.value ? bands.value : undefined
+    const result = await saveWithRenameConfirmation(values, payBands)
     if (!result) return
     const { report, row } = result
-    app.toast(`Saved ${Object.keys(report.written).length} cell(s) to row ${report.row}`, 'success')
-    if (detail.value?.session.folder === result.folder) hydrate({ ...detail.value, row, session: { ...detail.value.session, review: { ...detail.value.session.review, pending_write: null } } })
+    const cells = Object.keys(report.written).length
+    app.toast(payBands && !dirty.value.length ? 'Saved the pay bands' : `Saved ${cells} cell(s) to row ${report.row}${payBands ? ' and the pay bands' : ''}`, 'success')
+    const pay_bands = payBands
+      ? payBands.map((b) => ({ ...b, min: amount(b.min), max: amount(b.max) }))
+      : savedBands.value
+    if (detail.value?.session.folder === result.folder) hydrate({ ...detail.value, row, session: { ...detail.value.session, pay_bands, review: { ...detail.value.session.review, pending_write: null } } })
   } catch (e) {
     app.toast(errorText(e), 'error', 10000)
     await load()
@@ -156,13 +175,21 @@ function setField(c: string, v: RowValue) {
   form[c] = v
 }
 
-async function fillPay() {
+async function readBandsFromText() {
+  readingBands.value = true
   try {
-    for (const note of await fillPayFields(form, setField)) app.toast(note, 'info', 8000)
+    const r = await readBands(form)
+    bands.value = r.bands
+    bandsOpened.value = true
+    for (const note of r.notes) app.toast(note, 'info', 8000)
   } catch (e) {
     app.toast(errorText(e), 'error')
+  } finally {
+    readingBands.value = false
   }
 }
+
+const warningFor = (c: string) => visibleBandWarning(c, form[c] ?? null, bands.value, bandsShown.value)
 
 const deleting = ref(false)
 
@@ -285,6 +312,12 @@ const reResult = ref<ReextractResponse | null>(null)
 const reSelected = reactive<Record<string, boolean>>({})
 const reChanged = computed(() => reResult.value?.diff.filter((d) => d.changed) ?? [])
 const reChosen = computed(() => reChanged.value.filter((d) => reSelected[d.column]))
+// The re-run's pay bands, offered like a column when they differ from the saved ones.
+const BANDS_ROW = 'Pay bands'
+const reBands = computed(() => reResult.value?.extraction.pay_bands ?? [])
+const reBandsChanged = computed(() => Boolean(reResult.value) && bandsKey(reBands.value) !== bandsKey(savedBands.value))
+const reBandsChosen = computed(() => reBandsChanged.value && Boolean(reSelected[BANDS_ROW]))
+const reCount = computed(() => reChosen.value.length + (reBandsChosen.value ? 1 : 0))
 
 async function reextract() {
   const folder = props.folder
@@ -299,12 +332,13 @@ async function reextract() {
     for (const k of Object.keys(reSelected)) delete reSelected[k]
     // A blank proposal usually means the run did not find the field, so blanking the cell is opt-in.
     for (const d of r.diff) if (d.changed) reSelected[d.column] = d.proposed !== null && d.proposed !== ''
+    reSelected[BANDS_ROW] = (r.extraction.pay_bands ?? []).length > 0
     if (detail.value) {
       if (r.extraction.jev) detail.value.session.jev = r.extraction.jev
       if (r.extraction.llm) detail.value.session.llm = r.extraction.llm
     }
     for (const w of r.extraction.warnings) app.toast(w, 'info', 8000)
-    if (!reChanged.value.length) app.toast('Re-extraction matches the tracker row; nothing to apply.', 'success')
+    if (!reChanged.value.length && !reBandsChanged.value) app.toast('Re-extraction matches the tracker row; nothing to apply.', 'success')
   } catch (e) {
     app.toast(errorText(e), 'error', 10000)
   } finally {
@@ -313,15 +347,15 @@ async function reextract() {
 }
 
 async function applyReextract() {
-  if (!reChosen.value.length) return
+  if (!reCount.value) return
   saving.value = true
   try {
     const values: Row = {}
     for (const d of reChosen.value) values[d.column] = d.proposed
-    const result = await saveWithRenameConfirmation(values)
+    const result = await saveWithRenameConfirmation(values, reBandsChosen.value ? reBands.value : undefined)
     if (!result) return
     const { report } = result
-    app.toast(`Applied ${Object.keys(report.written).length} column(s) to row ${report.row}`, 'success')
+    app.toast(`Applied ${Object.keys(report.written).length} column(s) to row ${report.row}${reBandsChosen.value ? ' and the pay bands' : ''}`, 'success')
     reResult.value = null
     await load()
   } catch (e) {
@@ -475,22 +509,37 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
     </nav>
 
     <section v-if="tab === 'overview'" class="space-y-4">
-      <div class="card space-y-3">
-        <div class="flex items-baseline justify-between">
+      <div class="space-y-4">
+        <!-- One Save for every card; it floats under the navbar while the cards scroll by.
+             Save sits on the left and pr-14 keeps the bar clear of App.vue's fixed "Scroll to top" button. -->
+        <div class="sticky z-30 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 bg-white/95 py-2 pl-4 pr-14 shadow-sm backdrop-blur" style="top: calc(var(--navbar-offset, 0px) + 0.5rem)">
+          <button class="btn-primary" :disabled="saving || postingSaving || !saveCount || (app.trackerLocked && dirty.length > 0)" :title="app.trackerLocked && dirty.length ? 'Close Excel first' : undefined" @click="save">{{ saving ? 'Saving…' : `Save ${saveCount ? `(${saveCount})` : ''}` }}</button>
           <h3 class="font-semibold">Tracker row <span class="text-xs font-normal text-slate-500">(values read from Excel; your edits overwrite)</span></h3>
-          <button class="btn-primary" :disabled="saving || postingSaving || !dirty.length || app.trackerLocked" :title="app.trackerLocked ? 'Close Excel first' : undefined" @click="save">{{ saving ? 'Saving…' : `Save ${dirty.length ? `(${dirty.length})` : ''}` }}</button>
         </div>
-        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <FieldInput
-            v-for="c in columns"
-            :key="c"
-            :column="c"
-            :model-value="form[c] ?? null"
-            :hint="dirty.includes(c) ? '• edited' : undefined"
-            @update:model-value="(v) => setField(c, v)"
-            @fill-pay="fillPay"
-          />
-        </div>
+        <FieldCards :columns="columns">
+          <template #field="{ column: c }">
+            <FieldInput
+              :column="c"
+              :model-value="form[c] ?? null"
+              :hint="dirty.includes(c) ? '• edited' : undefined"
+              :warning="warningFor(c)"
+              :add-bands="!bandsShown"
+              @update:model-value="(v) => setField(c, v)"
+              @add-bands="bandsOpened = true"
+            />
+          </template>
+          <template #bands>
+            <PayBands
+              v-if="bandsShown"
+              v-model="bands"
+              :edited="bandsDirty"
+              :reading="readingBands"
+              :can-read="Boolean(String(form.Compensation ?? '').trim())"
+              @apply="(b) => applyBand(b, setField)"
+              @read="readBandsFromText"
+            />
+          </template>
+        </FieldCards>
       </div>
 
       <div ref="reextractPanel" class="card space-y-3">
@@ -503,7 +552,7 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
           </div>
         </div>
         <template v-if="reResult">
-          <p v-if="!reChanged.length" class="text-sm text-slate-500">No differences against the tracker row.</p>
+          <p v-if="!reChanged.length && !reBandsChanged" class="text-sm text-slate-500">No differences against the tracker row.</p>
           <template v-else>
             <table class="w-full text-sm">
               <thead class="text-left text-xs uppercase text-slate-500">
@@ -516,11 +565,17 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
                   <td class="py-1 text-slate-500">{{ cell(d.current) }}</td>
                   <td class="py-1" :class="reSelected[d.column] ? 'font-medium text-emerald-700' : ''">{{ cell(d.proposed) }}</td>
                 </tr>
+                <tr v-if="reBandsChanged" class="border-t border-slate-100">
+                  <td class="py-1"><input v-model="reSelected[BANDS_ROW]" type="checkbox" aria-label="Apply the re-extracted pay bands" /></td>
+                  <td class="py-1 font-mono text-xs">{{ BANDS_ROW }}</td>
+                  <td class="py-1 text-slate-500">{{ cell(bandsSummary(savedBands)) }}</td>
+                  <td class="py-1" :class="reSelected[BANDS_ROW] ? 'font-medium text-emerald-700' : ''">{{ cell(bandsSummary(reBands)) }}</td>
+                </tr>
               </tbody>
             </table>
             <div class="flex items-center justify-end gap-3">
               <span class="text-xs text-slate-500">Selected columns overwrite the tracker cell. Ticking a “—” clears it.</span>
-              <button class="btn-primary" :disabled="saving || postingDraft !== null || !reChosen.length || app.trackerLocked" :title="app.trackerLocked ? 'Close Excel first' : undefined" @click="applyReextract">Apply {{ reChosen.length ? `(${reChosen.length})` : '' }}</button>
+              <button class="btn-primary" :disabled="saving || postingDraft !== null || !reCount || app.trackerLocked" :title="app.trackerLocked ? 'Close Excel first' : undefined" @click="applyReextract">Apply {{ reCount ? `(${reCount})` : '' }}</button>
             </div>
           </template>
         </template>

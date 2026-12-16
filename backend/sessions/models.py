@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 SCHEMA_VERSION = 1
 
@@ -58,6 +58,47 @@ class Review(BaseModel):
     # Legacy: the Compensation "Estimated" toggle before Comp_Source. Nothing reads it
     # except scripts/one_time/migrate_compensation.py, which moves it into Comp_Source.
     compensation_estimated: bool = False
+
+
+class PayBand(BaseModel):
+    """One pay band the posting lists (by location, grade, level...). Saved per application;
+    the Comp_ columns hold the band that applies. Figures accept "85k" / "$85,000"."""
+
+    label: str | None = None
+    min: int | float | None = None
+    max: int | float | None = None
+    currency: str | None = None
+    period: str | None = None
+
+    @field_validator("min", "max", mode="before")
+    @classmethod
+    def _amount(cls, v: Any) -> Any:
+        from ..compensation import parse_amount
+
+        return parse_amount(v)
+
+    @field_validator("label", "currency", "period", mode="before")
+    @classmethod
+    def _blank_is_none(cls, v: Any) -> Any:
+        return (v.strip() or None) if isinstance(v, str) else v
+
+    @field_validator("currency")
+    @classmethod
+    def _currency(cls, v: str | None) -> str | None:
+        from ..compensation import CURRENCIES
+
+        if v is not None and v not in CURRENCIES:
+            raise ValueError(f"currency must be one of {CURRENCIES}")
+        return v
+
+    @field_validator("period")
+    @classmethod
+    def _period(cls, v: str | None) -> str | None:
+        from ..compensation import PERIODS
+
+        if v is not None and v not in PERIODS:
+            raise ValueError(f"period must be one of {PERIODS}")
+        return v
 
 
 class Reapply(BaseModel):
@@ -140,4 +181,6 @@ class Session(BaseModel):
     files: Files = Field(default_factory=Files)
     qa: QA = Field(default_factory=QA)
     notes: str = ""  # free-text Notes tab; session.json only
+    # Every pay band the posting lists (session.json only; Excel keeps the chosen one in Comp_*).
+    pay_bands: list[PayBand] = Field(default_factory=list)
     reapply: Reapply | None = None

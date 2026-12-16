@@ -7,7 +7,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from ..duplicates import DuplicateHit
-from ..sessions.models import QA, Files, JevDerived, JevRecord, LLMRecord, Limit, Question, Session, UploadMode
+from ..sessions.models import QA, Files, JevDerived, JevRecord, LLMRecord, Limit, PayBand, Question, Session, UploadMode
 
 
 class ExtractRequest(BaseModel):
@@ -26,6 +26,7 @@ class CompensationParseResponse(BaseModel):
 
     values: dict[str, Any]
     notes: list[str] = Field(default_factory=list)
+    bands: list[PayBand] = Field(default_factory=list)  # every ";"-separated band in the text
 
 
 class ExtractResponse(BaseModel):
@@ -35,6 +36,7 @@ class ExtractResponse(BaseModel):
     values: dict[str, Any] = Field(default_factory=dict)
     warnings: list[str] = Field(default_factory=list)
     duplicates: list[DuplicateHit] = Field(default_factory=list)
+    pay_bands: list[PayBand] = Field(default_factory=list)
 
 
 class ReextractRequest(BaseModel):
@@ -170,6 +172,8 @@ class RowWriteRequest(BaseModel):
     values: dict[str, Any]
     force_columns: list[str] = Field(default_factory=list)
     confirmed_folder: str | None = None
+    # Replaces Session.pay_bands in the same save (None: leave them as they are).
+    pay_bands: list[PayBand] | None = None
 
 
 class ReapplyRequest(BaseModel):

@@ -235,3 +235,36 @@ def test_compensation_eval_scores_against_the_tracker_and_writes_nothing(env, ca
     assert "all four pay columns right: model 1/2, parser alone 1/2" in text
     assert "rejected by the number check: 0; tokens 20 in / 4 out" in text
     assert env.tracker_abs.read_bytes() == before
+
+
+# -- scripts.one_time.backfill_pay_bands ------------------------------------------------------
+
+
+def test_backfill_pay_bands_reads_the_text_into_sessions_and_never_writes_excel(env, capsys):
+    from backend.excel.tracker import Tracker
+    from backend.sessions.models import PayBand
+    from backend.sessions.store import SessionStore
+    from scripts.one_time import backfill_pay_bands
+
+    tracker, store = Tracker(env.tracker_abs), SessionStore(env.applications_abs)
+    multi, kept, none = (_application(env, org, "Pending") for org in ("Alpha", "Beta", "Gamma"))
+    tracker.write_row(multi.folder, {
+        "Compensation": "$1,000 - $2,000 USD (US); $30,000 - $40,000 CAD (Canada)", "Comp_Min": 30000, "Comp_Max": 45000,
+    }, force_columns={"Compensation"})
+    store.update(kept.folder, lambda s: setattr(s, "pay_bands", [PayBand(label="mine", min=1, max=2)]))
+    tracker.write_row(none.folder, {"Compensation": None}, force_columns={"Compensation"})
+    before = env.tracker_abs.read_bytes()
+
+    assert backfill_pay_bands.main([]) == 0
+    out = capsys.readouterr().out
+    assert f"{multi.folder}: 2 band(s): US 1000-2000 USD/?; Canada 30000-40000 CAD/Year" in out
+    assert "Would save bands for 1 application(s)." in out  # kept has bands, none has no pay
+    assert f"  {multi.folder}: Comp_Max" in out  # 45000 is no band's max; 30000 is a band's min
+    assert store.load(multi.folder).pay_bands == []
+
+    assert backfill_pay_bands.main(["--apply"]) == 0
+    assert [b.label for b in store.load(multi.folder).pay_bands] == ["US", "Canada"]
+    assert store.load(kept.folder).pay_bands[0].label == "mine"
+    assert env.tracker_abs.read_bytes() == before
+    assert backfill_pay_bands.main([]) == 0
+    assert "Would save bands for 0 application(s)." in capsys.readouterr().out

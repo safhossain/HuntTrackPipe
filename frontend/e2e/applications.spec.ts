@@ -9,9 +9,18 @@ test('new application: extract, review, create, and see it on the dashboard', as
   await page.getByRole('button', { name: 'Run extraction' }).click()
   await expect(page.getByLabel(/^organization/i)).toHaveValue(organization)
   await expect(page.getByLabel(/^requisition id/i)).toHaveValue(requisitionId)
+  // Extracted and manual fields share the Session page's cards (Reapplied Date comes later).
+  await expect(page.locator('[data-field-card] > h3')).toHaveText(['Position', 'Application Details', 'Role details', 'Location', 'Compensation', 'Contact'])
+  await expect(page.locator('[data-field-card="Application Details"]').getByLabel(/^applied date/i)).toHaveValue(/^\d{4}-\d{2}-\d{2}$/)
+  await expect(page.getByLabel(/^reapplied date/i)).toHaveCount(0)
   // The structured pay columns are read from the extracted Compensation text.
   await expect(page.getByLabel(/^comp min/i)).toHaveValue('90000')
   await expect(page.getByLabel(/^comp source/i)).toHaveValue('Posted')
+  // One band: stored, but its card waits for "Add pay bands".
+  await expect(page.getByLabel('Band 1 max')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Add pay bands' }).click()
+  await expect(page.getByLabel('Band 1 max')).toHaveValue('110000')
+  await expect(page.getByRole('button', { name: 'Add pay bands' })).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Create application' }).click()
   await expect(page).toHaveURL(new RegExp(`/sessions/${requisitionId}_`))
@@ -53,6 +62,29 @@ test('dashboard filters stay in the URL and survive Back', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Clear filters' })).toBeHidden()
 })
 
+test('application fields are grouped into cards under one floating Save', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  await page.goto(application.url)
+  const card = (title: string) => page.locator(`[data-field-card="${title}"]`)
+  await expect(page.locator('[data-field-card] > h3')).toHaveText(['Position', 'Application Details', 'Role details', 'Location', 'Compensation', 'Contact'])
+  await expect(card('Position').getByLabel(/^employment type/i)).toBeVisible()
+  await expect(card('Location').getByLabel(/^location raw/i)).toBeVisible()
+  await expect(card('Compensation').getByLabel(/^comp period/i)).toBeVisible()
+  await expect(card('Role details').getByLabel(/^subrole categories/i)).toBeVisible()
+  await expect(card('Application Details').getByLabel(/^reapplied date/i)).toBeVisible()
+  await expect(card('Contact').getByLabel(/^recruiter contact/i)).toBeVisible()
+  // Posted Date is not a tracker column yet: an empty box nobody can type into.
+  await expect(card('Application Details').getByLabel(/^posted date/i)).toBeDisabled()
+
+  // The one Save stays on screen while the cards scroll by.
+  await card('Contact').getByLabel(/^recruiter name/i).fill('Robin Example')
+  await card('Contact').scrollIntoViewIfNeeded()
+  await expect(card('Position')).not.toBeInViewport()
+  await expect(page.getByRole('button', { name: 'Save (1)' })).toBeInViewport()
+  await page.getByRole('button', { name: 'Save (1)' }).click()
+  await expect(page.getByText(/Saved \d+ cell/)).toBeVisible()
+})
+
 test('an edited field is written to the tracker', async ({ page, newApplication }) => {
   const application = await newApplication()
   await page.goto(application.url)
@@ -63,22 +95,52 @@ test('an edited field is written to the tracker', async ({ page, newApplication 
   await expect(page.getByLabel(/^position level/i)).toHaveValue('Intermediate')
 })
 
-test('pay fields are filled from the Compensation text and saved as numbers', async ({ page, newApplication }) => {
+test('pay bands: read from the text, apply one, warn on mismatches, save only on Save', async ({ page, newApplication }) => {
   const application = await newApplication()
   await page.goto(application.url)
-  await page.getByLabel(/^compensation/i).fill('$20/hour - $25/hour CAD')
-  await page.getByRole('button', { name: 'Fill pay fields' }).click()
-  await expect(page.getByLabel(/^comp min/i)).toHaveValue('20')
-  await expect(page.getByLabel(/^comp max/i)).toHaveValue('25')
+  const compMin = page.getByLabel(/^comp min/i)
+  const compMax = page.getByLabel(/^comp max/i)
+  const addBands = page.getByRole('button', { name: 'Add pay bands' })
+  await expect(page.getByLabel('Band 1 min')).toHaveCount(0) // one band: card hidden
+  await addBands.click()
+  await expect(page.getByLabel('Band 1 min')).toHaveValue('90000') // saved at creation
+  await expect(compMin).not.toHaveAttribute('aria-invalid', 'true')
+
+  async function readTwoBands() {
+    if (await addBands.isVisible()) await addBands.click()
+    await page.getByLabel(/^compensation/i).fill('$97,600 - $139,000 USD (US); $125,320 - $142,783 CAD (Toronto)')
+    await page.getByRole('button', { name: 'Read from Compensation' }).click()
+    await expect(page.getByLabel('Band 2 label')).toHaveValue('Toronto')
+  }
+  await readTwoBands()
+  // 90000 is no longer any band's minimum.
+  await expect(compMin).toHaveAttribute('aria-invalid', 'true')
+  await page.getByRole('button', { name: 'Apply band 2' }).click()
+  await expect(compMin).toHaveValue('125320')
+  await expect(compMax).toHaveValue('142783')
   await expect(page.getByLabel(/^comp currency/i)).toHaveValue('CAD')
-  await expect(page.getByLabel(/^comp period/i)).toHaveValue('Hour')
-  await page.getByLabel(/^comp source/i).selectOption('Estimated')
-  await page.getByRole('button', { name: /^Save \(\d+\)/ }).click()
-  await expect(page.getByText(/Saved \d+ cell/)).toBeVisible()
+  await expect(compMin).not.toHaveAttribute('aria-invalid', 'true')
+
+  // Min and max are checked separately, against the bands on screen (saved or not).
+  await compMax.fill('150000')
+  await expect(compMax).toHaveAttribute('aria-invalid', 'true')
+  await expect(compMin).not.toHaveAttribute('aria-invalid', 'true')
+  await page.getByLabel('Band 2 max').fill('150,000')
+  await expect(compMax).not.toHaveAttribute('aria-invalid', 'true')
+
+  // Nothing above was saved: leaving the page drops it.
   await page.reload()
-  await expect(page.getByLabel(/^comp min/i)).toHaveValue('20')
-  await expect(page.getByLabel(/^comp period/i)).toHaveValue('Hour')
-  await expect(page.getByLabel(/^comp source/i)).toHaveValue('Estimated')
+  await expect(page.getByLabel('Band 2 label')).toHaveCount(0)
+  await expect(compMin).toHaveValue('90000')
+
+  await readTwoBands()
+  await page.getByRole('button', { name: 'Apply band 2' }).click()
+  await page.getByRole('button', { name: /^Save \(\d+\)/ }).click()
+  await expect(page.getByText(/and the pay bands/)).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Band 2 min')).toHaveValue('125320') // several bands: shown without asking
+  await expect(compMin).toHaveValue('125320')
+  await expect(page.getByLabel(/^comp period/i)).toHaveValue('Year')
 })
 
 test('changing the requisition ID renames the folder after confirmation', async ({ page, newApplication }) => {
@@ -128,7 +190,7 @@ test('re-extract ticks real changes but never pre-selects blanking a cell', asyn
   await reextract.click()
   await expect(row('Organization').getByRole('checkbox')).not.toBeChecked()
   await expect(page.locator('tbody input[type=checkbox]:checked')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Apply' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled()
 })
 
 test('re-apply records today and keeps the previous status', async ({ page, newApplication }) => {
@@ -201,4 +263,23 @@ test('location cards switch to provinces and metro areas', async ({ page }) => {
   await expect(cityCard.getByText('Greater Toronto Area', { exact: true })).toBeVisible()
   await expect(cityCard.getByText('Metro Vancouver', { exact: true })).toBeVisible()
   await expect(cityCard.getByText('Mississauga', { exact: true })).toBeHidden()
+})
+
+test('re-extract offers changed pay bands as a row to apply', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  await page.goto(application.url)
+  await page.getByRole('button', { name: 'Add pay bands' }).click()
+  await page.getByLabel('Band 1 min').fill('95000')
+  await page.getByRole('button', { name: 'Save (1)' }).click()
+  await expect(page.getByText('Saved the pay bands')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Re-extract', exact: true }).click()
+  const bandsRow = page.locator('tbody tr', { hasText: 'Pay bands' })
+  await expect(bandsRow).toContainText('95,000–110,000 CAD/Year')
+  await expect(bandsRow).toContainText('90,000–110,000 CAD/Year')
+  await expect(bandsRow.getByRole('checkbox')).toBeChecked()
+  await page.getByRole('button', { name: /^Apply \(\d+\)$/ }).click()
+  await expect(page.getByText(/and the pay bands/)).toBeVisible()
+  await page.getByRole('button', { name: 'Add pay bands' }).click()
+  await expect(page.getByLabel('Band 1 min')).toHaveValue('90000')
 })

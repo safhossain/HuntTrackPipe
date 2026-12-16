@@ -23,11 +23,11 @@ from .jev.questions import (
     ROLE_CATEGORY_VALUES,
 )
 from .llm.client import selected_client
-from .llm.postprocess import row_values
+from .llm.postprocess import pay_bands, row_values
 from .llm.prompts import EXTRACTION_SYSTEM
 from .llm.schema_builder import build_schema
 from .naming import folder_name
-from .sessions.models import JevDerived, JevRecord, LLMRecord, Posting, Review, Session, utc_now
+from .sessions.models import JevDerived, JevRecord, LLMRecord, PayBand, Posting, Review, Session, utc_now
 from .sessions.store import SessionStore
 
 log = logging.getLogger("htp.pipeline")
@@ -43,6 +43,7 @@ class Extraction:
     derived: JevDerived = field(default_factory=JevDerived)
     values: dict[str, Any] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    pay_bands: list[dict[str, Any]] = field(default_factory=list)  # -> Session.pay_bands
 
 
 def derived_without_jev() -> JevDerived:
@@ -135,6 +136,7 @@ def extract(posting_text: str, cfg: Settings, *, use_jev: bool = True, use_llm: 
         ex.derived.warnings.append("Jev gated out every field; LLM call skipped.")
 
     ex.values = row_values(ex.derived, llm_output, posting_text)
+    ex.pay_bands = pay_bands(ex.derived, llm_output, ex.values, posting_text)
 
     if use_jev:
         role, ans, w = classify_role_category(
@@ -284,6 +286,7 @@ def create_application(
         llm=extraction.llm,
         review=Review(values=row),
         upload_mode=upload_mode,
+        pay_bands=[PayBand.model_validate(b) for b in extraction.pay_bands],
     )
     store.create(session)
     log.info("created %s (jev=%s llm=%s)", name, bool(extraction.jev), bool(extraction.llm))
@@ -349,6 +352,7 @@ def duplicate_application(
         llm=source.llm,
         derived=derived,
         values=extracted,
+        pay_bands=[b.model_dump() for b in source.pay_bands],
     )
     posting_url = manual.get("Posting_URL") or source.posting.url
 

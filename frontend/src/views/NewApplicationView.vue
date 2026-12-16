@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { ApiError, api, type DuplicateHit, type ExtractResponse, type Row, type RowValue } from '../api/client'
+import { ApiError, api, type DuplicateHit, type ExtractResponse, type PayBand, type Row, type RowValue } from '../api/client'
+import FieldCards from '../components/FieldCards.vue'
 import FieldInput from '../components/FieldInput.vue'
+import PayBands from '../components/PayBands.vue'
 import JevPanel from '../components/JevPanel.vue'
 import PageHeader from '../components/PageHeader.vue'
-import { fillPayFields } from '../pay'
+import { applyBand, readBands, showsBandsByDefault, visibleBandWarning } from '../pay'
 import { useAppStore } from '../stores/app'
 import { cleanPostingText, errorText, todayIso } from '../utils'
 
@@ -22,6 +24,11 @@ const creating = ref(false)
 const result = ref<ExtractResponse | null>(null)
 const duplicates = ref<DuplicateHit[]>([])
 const values = reactive<Row>({})
+const bands = ref<PayBand[]>([])  // saved with the application on Create
+const readingBands = ref(false)
+// One band or none: the card waits for "Add pay bands" (the bands are saved the same way).
+const bandsOpened = ref(false)
+const bandsShown = computed(() => bandsOpened.value || showsBandsByDefault(bands.value))
 const manual = reactive<Row>({
   Applied_Date: todayIso(),
   Application_Status: 'Not Applied',
@@ -46,13 +53,21 @@ function setRow(target: Row, col: string, v: RowValue) {
   target[col] = v
 }
 
-async function fillPay() {
+async function readBandsFromText() {
+  readingBands.value = true
   try {
-    for (const note of await fillPayFields(values, (c, v) => setRow(values, c, v))) app.toast(note, 'info', 8000)
+    const r = await readBands(values)
+    bands.value = r.bands
+    bandsOpened.value = true
+    for (const note of r.notes) app.toast(note, 'info', 8000)
   } catch (e) {
     app.toast(errorText(e), 'error')
+  } finally {
+    readingBands.value = false
   }
 }
+
+const warningFor = (c: string) => visibleBandWarning(c, values[c] ?? null, bands.value, bandsShown.value)
 
 async function runExtract() {
   if (!posting.value.trim()) return app.toast('Paste a posting first.', 'error')
@@ -63,6 +78,8 @@ async function runExtract() {
     result.value = r
     duplicates.value = r.duplicates ?? []
     for (const c of extractedCols.value) values[c] = r.values[c] ?? null
+    bands.value = (r.pay_bands ?? []).map((b) => ({ ...b }))
+    bandsOpened.value = false
     if (url.value && !manual.Posting_URL) manual.Posting_URL = url.value
     for (const w of r.warnings) app.toast(w, 'info', 8000)
   } catch (e) {
@@ -84,7 +101,7 @@ async function create(allowDuplicate = false) {
     const { session, report } = await api.createSession({
       posting_text: posting.value,
       posting_url: url.value.trim() || null,
-      extraction: { ...result.value, values: { ...values } },
+      extraction: { ...result.value, values: { ...values }, pay_bands: bands.value },
       manual: { ...manual },
       allow_duplicate: allowDuplicate,
     })
@@ -154,30 +171,40 @@ const hintFor = (col: string) => {
       <JevPanel :jev="result.jev" :derived="result.derived" :warnings="result.warnings" />
 
       <div class="space-y-4">
-        <div class="card space-y-3">
-          <div class="flex items-baseline justify-between">
-            <h3 class="font-semibold">Extracted fields <span class="text-xs font-normal text-slate-500">(edit before creating)</span></h3>
-            <span v-if="result.llm" class="text-xs text-slate-500">{{ result.llm.model }} · {{ (result.llm.usage as any)?.input_tokens }} in / {{ (result.llm.usage as any)?.output_tokens }} out</span>
-          </div>
-          <div class="grid gap-3 sm:grid-cols-2">
+        <div class="flex flex-wrap items-baseline justify-between gap-2 px-1">
+          <h3 class="font-semibold">Review fields <span class="text-xs font-normal text-slate-500">(edit before creating)</span></h3>
+          <span v-if="result.llm" class="text-xs text-slate-500">{{ result.llm.model }} · {{ (result.llm.usage as any)?.input_tokens }} in / {{ (result.llm.usage as any)?.output_tokens }} out</span>
+        </div>
+        <FieldCards :columns="[...extractedCols, ...manualCols]">
+          <template #field="{ column: c }">
             <FieldInput
-              v-for="c in extractedCols"
-              :key="c"
+              v-if="manualCols.includes(c)"
+              :column="c"
+              :model-value="manual[c] ?? null"
+              @update:model-value="(v) => setRow(manual, c, v)"
+            />
+            <FieldInput
+              v-else
               :column="c"
               :model-value="values[c] ?? null"
               :hint="hintFor(c)"
+              :warning="warningFor(c)"
+              :add-bands="!bandsShown"
               @update:model-value="(v) => setRow(values, c, v)"
-              @fill-pay="fillPay"
+              @add-bands="bandsOpened = true"
             />
-          </div>
-        </div>
-
-        <div class="card space-y-3">
-          <h3 class="font-semibold">Manual fields</h3>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <FieldInput v-for="c in manualCols" :key="c" :column="c" :model-value="manual[c] ?? null" @update:model-value="(v) => setRow(manual, c, v)" />
-          </div>
-        </div>
+          </template>
+          <template #bands>
+            <PayBands
+              v-if="bandsShown"
+              v-model="bands"
+              :reading="readingBands"
+              :can-read="Boolean(String(values.Compensation ?? '').trim())"
+              @apply="(b) => applyBand(b, (col, v) => setRow(values, col, v))"
+              @read="readBandsFromText"
+            />
+          </template>
+        </FieldCards>
 
         <div class="flex items-center justify-end gap-3">
           <span class="text-xs text-slate-500">{{ app.trackerLocked ? 'Tracker is open in Excel — close it to create.' : 'Creates the folder, posting.txt, session.json and the tracker row.' }}</span>

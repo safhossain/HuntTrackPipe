@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.compensation import COMP_COLUMNS, compensation_values, parse_amount, parse_compensation
+from backend.compensation import COMP_COLUMNS, band_label, compensation_values, parse_amount, parse_bands, parse_compensation
 
 
 @pytest.mark.parametrize("text, country, expected", [
@@ -94,3 +94,25 @@ def test_parse_amount_refuses_anything_but_one_number(value):
         return
     with pytest.raises(ValueError):
         parse_amount(value)
+
+
+@pytest.mark.parametrize("segment, label", [
+    ("$125,320 - $142,783 CAD (Toronto and Vancouver)", "Toronto and Vancouver"),
+    ("94,193 to 110,816 (job grade 16)", "job grade 16"),
+    ("Montreal: $34.00 CAD/hour", "Montreal"),
+    ("Salary range: $60,000 - $70,000", None),  # names the field, not a band
+    ("$60,000 - $70,000 (CAD)", "CAD"),
+    ("$59,500 - $84,000 CAD", None),
+])
+def test_band_label(segment, label):
+    assert band_label(segment) == label
+
+
+def test_parse_bands_reads_every_band_of_a_text():
+    text = "$82,586 to $97,160 (job grade 15); 94,193 to 110,816 (job grade 16)"
+    assert parse_bands(text, "Canada") == [
+        {"label": "job grade 15", "min": 82586, "max": 97160, "currency": "CAD", "period": "Year"},
+        {"label": "job grade 16", "min": 94193, "max": 110816, "currency": "CAD", "period": "Year"},
+    ]
+    assert parse_bands("$20/hour") == [{"label": None, "min": 20, "max": 20, "currency": None, "period": "Hour"}]
+    assert parse_bands("Competitive") == [] and parse_bands(None) == []

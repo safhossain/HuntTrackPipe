@@ -91,6 +91,15 @@ export async function waitForApi(maxMs = 90_000): Promise<void> {
 export type RowValue = string | number | null
 export type Row = Record<string, RowValue>
 
+/** One pay band the posting lists (session.pay_bands). min / max may hold typed text until saved. */
+export interface PayBand {
+  label: string | null
+  min: number | string | null
+  max: number | string | null
+  currency: string | null
+  period: string | null
+}
+
 export interface Meta {
   extracted_columns: string[]
   manual_columns: string[]
@@ -194,6 +203,7 @@ export interface ExtractResponse {
   values: Row
   warnings: string[]
   duplicates: DuplicateHit[]
+  pay_bands: PayBand[]
 }
 
 export interface DiffEntry {
@@ -329,6 +339,7 @@ export interface Session {
   files: Files
   qa: QA
   notes: string
+  pay_bands: PayBand[]
   /** The one re-apply: date mirrors Reapplied_Date; previous status/outcome are history. */
   reapply: { date: string; previous_status: string | null; previous_outcome: string | null; at: string } | null
 }
@@ -373,7 +384,7 @@ export const api = {
     request<ExtractResponse>('/extract', { method: 'POST', body: JSON.stringify({ posting_text, use_jev, use_llm }) }),
   /** Comp_Min / Comp_Max / Comp_Currency / Comp_Period read from a Compensation text. Writes nothing. */
   parseCompensation: (text: RowValue, country: RowValue) =>
-    request<{ values: Row; notes: string[] }>('/extract/compensation', {
+    request<{ values: Row; notes: string[]; bands: PayBand[] }>('/extract/compensation', {
       method: 'POST',
       body: JSON.stringify({ text: text === null ? null : String(text), country: country === null ? null : String(country) }),
     }),
@@ -408,10 +419,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ use_jev, use_llm }),
     }),
-  writeRow: (folder: string, values: Row, force_columns: string[], confirmed_folder?: string) =>
+  /** ``pay_bands`` replaces the saved bands in the same save; omit it to leave them as they are. */
+  writeRow: (folder: string, values: Row, force_columns: string[], confirmed_folder?: string, pay_bands?: PayBand[]) =>
     request<{ folder: string; report: WriteReport; row: Row | null }>(`/sessions/${encodeURIComponent(folder)}/row`, {
       method: 'PUT',
-      body: JSON.stringify({ values, force_columns, confirmed_folder }),
+      body: JSON.stringify({ values, force_columns, confirmed_folder, pay_bands }),
     }),
   reapply: (folder: string, date: string) =>
     request<{ folder: string; report: WriteReport; row: Row | null }>(`/sessions/${encodeURIComponent(folder)}/reapply`, {

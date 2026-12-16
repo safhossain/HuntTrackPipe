@@ -93,7 +93,7 @@ def test_schema_without_jev_asks_everything():
     d = derived_without_jev()
     fields = list(FIELD_TO_COLUMN)
     at = fields.index("compensation") + 1  # the model's pay band follows the pay text
-    assert list(build_schema(d)["properties"]) == [*fields[:at], *MODEL_FIELDS, *fields[at:]]
+    assert list(build_schema(d)["properties"]) == [*fields[:at], "pay_bands", *MODEL_FIELDS, *fields[at:]]
     assert d.upload_mode == "separate_uploads"
 
 
@@ -215,3 +215,26 @@ def test_no_pay_text_means_no_band_even_if_the_model_gives_one():
     d = derive(answers(), JevSettings())
     out = row_values(d, {"compensation": None, "comp_min": 1, "comp_max": 2, "comp_currency": None, "comp_period": None}, "")
     assert all(out[c] is None for c in COMP_COLUMNS) and not d.warnings
+
+
+def test_pay_bands_keep_the_models_checked_bands_else_read_the_text():
+    from backend.llm.postprocess import pay_bands
+
+    d = derive(answers(), JevSettings())
+    values = {"Compensation": BANDS_TEXT, "Location_Country": None}
+    model = [
+        {"label": "US", "min": 97600, "max": 139000, "currency": "USD", "period": "Year"},
+        {"label": "Toronto", "min": "125,320", "max": 142783, "currency": "CAD", "period": None},
+        {"label": "made up", "min": 1, "max": 2, "currency": "CAD", "period": "Year"},
+    ]
+    bands = pay_bands(d, {"pay_bands": model}, values, POSTING_BANDS)
+    assert bands == [
+        {"label": "US", "min": 97600, "max": 139000, "currency": "USD", "period": "Year"},
+        {"label": "Toronto", "min": 125320, "max": 142783, "currency": "CAD", "period": "Year"},
+    ]
+    assert d.warnings == ["Pay bands from the model dropped (band 3: 1 - 2 not written in the posting)."]
+    # No usable model bands: read from the text, labels included.
+    from_text = pay_bands(d, {"pay_bands": []}, values, POSTING_BANDS)
+    assert [(b["label"], b["min"], b["currency"]) for b in from_text] == [
+        ("US", 97600, "USD"), ("Toronto", 125320, "CAD"), ("other Canada", 116965, "CAD")]
+    assert pay_bands(d, {}, {"Compensation": None}, POSTING_BANDS) == []
