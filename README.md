@@ -150,6 +150,12 @@ Bulk changes to real applications run from `scripts/maint/`. Each script preview
 3. Migration: `Tracker.add_columns([ColumnSpec(...)])` appends the columns (style copied from a `like` column, refuses if the cells to the right are in use). Fill rows with `Tracker.write_row(..., session_update=store.update_with_workbook(...))`, so Excel and `session.json` change in one save under the session lock. Every write keeps a rolling backup (`backups_keep`), so a bulk script also copies the tracker once to `.htp_backup/pre-<script>_<time>.xlsx` first. Corrections that name real applications go in a JSON file passed to the script (`--fixes`), not in the repo; keep the file next to that backup.
 4. Verify: `export_rows --diff`, then re-run the script and check it plans no writes.
 
+### Location columns
+
+`Location_Country`, `Location_Region`, `Location_City` and `Location_Raw` say where a role can be done from; [`backend/locations.py`](backend/locations.py) defines them. Countries are English names (`Worldwide` for remote-from-anywhere), regions are two-letter province / state codes (blank: no restriction within the country), cities are every city you could be based in (blank for remote roles unless you must live near one). Several values are joined with `; `, primary first, e.g. `Toronto; Montreal; Ottawa`. `Location_Raw` is the posting's location line, word for word, where exclusions such as "except Saskatchewan" live.
+
+Typing in Excel is lenient: the app reads `USA / Canada`, `Ontario` or `Montréal, Québec` and writes them back in the canonical form the next time it saves that cell; a value it does not know is kept as typed. `scripts/one_time/standardize_locations.py` added Location_Region / Location_Raw and rewrote the old cells.
+
 ### Dashboard colors and Outcome chart
 
 [`frontend/src/applicationColors.ts`](frontend/src/applicationColors.ts) is the shared source for row colors and priority rules. Withdrawn, Role Closed (same dark slate as Withdrawn; a user-added outcome), Ghosted (stone grey), Rejected, Offer, and Accepted override status. AI Interview or Video Upload Request with Pending, blank, or Early interest is yellow; Early interest + Applied (or blank status) is blue-grey. Not Applied never sets the row color. Badge warnings (independent of row color): Not Applied on the Status chip; Not Applied with an Outcome other than Pending, Withdrawn, Role Closed, or blank gets two yellow warnings on the Outcome chip; blank Status with a set Outcome gets one yellow warning on each chip. Otherwise Pending/blank/Early interest outcomes follow status. Unrecognized outcomes retain the default white background.
@@ -172,9 +178,9 @@ The dashboard has 11 cards, computed from managed sessions and their Excel rows.
 | 4 | Status (two columns wide) |
 | 5 | Application submission count by … (week / month radios; week default; full width) |
 
-Outcome, Work mode, both locations, Role category, Subrole categories, Employment type, and Position level use pies. Applied through, Status, and Application submission count by … (month) use horizontal bars; week mode uses vertical bars. Location and role cards also show distinct-label counts, excluding `Not set`.
+Outcome, Work mode, both locations, Role category, Subrole categories, Employment type, and Position level use pies. The Location country card switches to provinces / states (Location_Region) and the Location city card to metro areas (Greater Toronto Area and so on, from the city table in `backend/locations.py`). Applied through, Status, and Application submission count by … (month) use horizontal bars; week mode uses vertical bars. Location and role cards also show distinct-label counts, excluding `Not set`.
 
-Location lists are split for counting (commas are preserved); subroles split on commas. Duplicate labels within an application count once, so a multi-location/subrole application can contribute to several slices. Excel values are unchanged. Other missing values appear as `Not set`.
+Location cells hold several values joined with `; ` (see below); subroles split on commas. Duplicate labels within an application count once, so a multi-location/subrole application can contribute to several slices. Excel values are unchanged. Other missing values appear as `Not set`.
 
 Status includes average applications per day, the busiest apply date and count, and the top three organizations. These statistics use rows with an Applied_Date, regardless of status; a Reapplied_Date counts as a second submission on its own date. The average covers the inclusive first-to-last apply-date span, including days with zero applications. Application submission count by … instead uses session creation timestamps (plus one entry per Reapplied_Date), with radio buttons to group by week-within-month (`26-Oct` / `(W1)`, …; default, leftmost) or calendar month (`YYYY-MM`). Refresh reloads the data for all cards.
 

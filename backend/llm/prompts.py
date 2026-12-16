@@ -7,7 +7,7 @@ Rules:
 - Return null for any field the posting does not state. Never invent compensation, deadlines, IDs, contact details or cities.
 - Copy identifiers, titles and compensation verbatim; do not reformat numbers.
 - subrole_categories: at most 3 labels, most specific first. Prefer the labels listed in the schema; when none fits well, you may use a label that is not in that list. position_level: exactly one label.
-- location_country / location_city: office or role base location only; remote-with-no-office -> null city.
+- location_*: where the candidate could work from, every listed option, primary first. Remote roles: countries/provinces they are open to, no city unless the candidate must live near one; never the employer's headquarters.
 - Plain ASCII punctuation only. No markdown.
 - Respond with the JSON object only."""
 

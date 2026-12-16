@@ -22,7 +22,9 @@ EXTRACTED_COLUMNS: tuple[str, ...] = (
     "Organization",
     "Position_Title",
     "Location_Country",
+    "Location_Region",  # backend/locations.py: the four location columns and their format
     "Location_City",
+    "Location_Raw",
     "Compensation",
     *COMP_COLUMNS,  # derived from Compensation (backend/compensation.py)
     "Work_Mode",

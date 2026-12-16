@@ -183,3 +183,22 @@ test('a provider failure is shown to the user', async ({ page, expectedServerErr
   await expect(page.getByText(/LLM call failed/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Create application' })).toHaveCount(0)
 })
+
+test('location cards switch to provinces and metro areas', async ({ page }) => {
+  await page.goto('/')
+  const countryCard = page.locator('.card').filter({ has: page.getByRole('radiogroup', { name: 'Location by' }) })
+  const cityCard = page.locator('.card').filter({ has: page.getByRole('radiogroup', { name: 'City by' }) })
+  // Multi-value cells ("Toronto; Montreal", "United States; Canada") count once per value.
+  await expect(countryCard.getByText('United States', { exact: true })).toBeVisible()
+  await expect(cityCard.getByText('Mississauga', { exact: true })).toBeVisible()
+
+  await countryCard.getByLabel('province').check()
+  await expect(countryCard.getByRole('heading', { name: 'Location province / state' })).toBeVisible()
+  await expect(countryCard.getByText('QC', { exact: true })).toBeVisible()
+
+  await cityCard.getByLabel('metro').check()
+  await expect(cityCard.getByRole('heading', { name: 'Location metro area' })).toBeVisible()
+  await expect(cityCard.getByText('Greater Toronto Area', { exact: true })).toBeVisible()
+  await expect(cityCard.getByText('Metro Vancouver', { exact: true })).toBeVisible()
+  await expect(cityCard.getByText('Mississauga', { exact: true })).toBeHidden()
+})

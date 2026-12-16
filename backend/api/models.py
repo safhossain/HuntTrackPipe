@@ -156,6 +156,8 @@ class SessionSummary(BaseModel):
     upload_mode: str
     pending_write: bool = False
     row: dict[str, Any] | None = None
+    # Metro areas of the row's cities (backend/locations.py), for the dashboard.
+    metros: list[str] = Field(default_factory=list)
 
 
 class SessionListResponse(BaseModel):

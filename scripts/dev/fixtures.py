@@ -9,6 +9,7 @@ from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from backend.compensation import COMP_COLUMNS
 from backend.excel.tracker import formulas_for
+from backend.locations import RAW_COL, REGION_COL
 
 HEADERS = [
     "Requisition_ID", "Organization", "Position_Title", "Compensation", "Work_Mode", "Employment_Type",
@@ -17,9 +18,12 @@ HEADERS = [
     "Folder", "Found_From", "Location_Country", "Location_City", "Reapplied_Date",
     # Appended by scripts/one_time/migrate_compensation.py.
     *COMP_COLUMNS,
+    # Appended by scripts/one_time/standardize_locations.py.
+    REGION_COL, RAW_COL,
 ]
 # Each one-time migration appends columns; these are the layouts before them, newest first.
-PRE_COMPENSATION_HEADERS = [h for h in HEADERS if h not in COMP_COLUMNS]
+PRE_LOCATION_HEADERS = [h for h in HEADERS if h not in (REGION_COL, RAW_COL)]
+PRE_COMPENSATION_HEADERS = [h for h in PRE_LOCATION_HEADERS if h not in COMP_COLUMNS]
 LEGACY_HEADERS = [h for h in PRE_COMPENSATION_HEADERS if h != "Reapplied_Date"]  # before Reapplied_Date
 
 

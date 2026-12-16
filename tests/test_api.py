@@ -957,3 +957,17 @@ def test_compensation_parse_endpoint_reads_the_band_and_writes_nothing(client, e
     r = client.post("/api/extract/compensation", json={"text": "Competitive salary"})
     assert r.json()["values"] == dict.fromkeys(["Comp_Min", "Comp_Max", "Comp_Currency", "Comp_Period"])
     assert r.json()["notes"] == ["No number found in Compensation."]
+
+
+def test_hand_edited_location_cells_are_normalized_and_listed_with_metros(client, session):
+    url = f"/api/sessions/{session.folder}/row"
+    values = {"Location_Country": "USA / Canada", "Location_Region": "ontario", "Location_City": "Woodbridge, Toronto",
+              "Location_Raw": "Woodbridge, ON / remote"}
+    r = client.put(url, json={"values": values, "force_columns": list(values)})
+    assert r.status_code == 200, r.text
+    row = r.json()["row"]
+    assert (row["Location_Country"], row["Location_Region"], row["Location_City"]) == (
+        "United States; Canada", "ON", "Vaughan; Toronto")
+    assert row["Location_Raw"] == "Woodbridge, ON / remote"  # raw text is kept as typed
+    listed = next(s for s in client.get("/api/sessions").json()["sessions"] if s["folder"] == session.folder)
+    assert listed["metros"] == ["Greater Toronto Area"]

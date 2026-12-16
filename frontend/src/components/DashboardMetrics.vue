@@ -47,6 +47,8 @@ interface Slice extends Bucket { d: string; full: boolean }
 
 /** Local UI preference only; defaults to week. */
 const createdGrain = ref<CreatedGrain>('week')
+const countryGrain = ref<'country' | 'region'>('country')
+const cityGrain = ref<'city' | 'metro'>('city')
 const weekTip = ref<WeekTip | null>(null)
 watch(createdGrain, () => { weekTip.value = null })
 
@@ -55,7 +57,8 @@ function cell(s: SessionSummary, col: string): string {
   return v === null || v === undefined || String(v).trim() === '' ? 'Not set' : String(v).trim()
 }
 
-/** Split multi-location free text for metrics only. Keeps "Toronto, ON" intact (no bare commas). */
+/** Split a location cell ("Toronto; Montreal", stored with "; ") for metrics. Lenient about hand-typed
+ * separators; keeps "Toronto, ON" intact (no bare commas). */
 function splitLocations(raw: string): string[] {
   const text = raw.trim()
   if (!text || text === 'Not set') return ['Not set']
@@ -212,8 +215,13 @@ const reappliedTotal = computed(() => props.sessions.filter((s) => reappliedIso(
 const byOutcome = computed(() => outcomeColorBuckets(props.sessions.map((s) => s.row)))
 const byStatus = computed(() => tally((s) => cell(s, 'Application_Status'), STATUS_COLOR))
 const byWorkMode = computed(() => tally((s) => cell(s, 'Work_Mode')))
-const byCountry = computed(() => tallyMulti((s) => splitLocations(cell(s, 'Location_Country'))))
-const byCity = computed(() => tallyMulti((s) => splitLocations(cell(s, 'Location_City'))))
+const byCountry = computed(() => tallyMulti((s) => splitLocations(
+  cell(s, countryGrain.value === 'region' ? 'Location_Region' : 'Location_Country'),
+)))
+/** Metro mode uses the server's city -> metro lookup (backend/locations.py). */
+const byCity = computed(() => tallyMulti((s) => (
+  cityGrain.value === 'metro' && s.metros?.length ? s.metros : splitLocations(cell(s, 'Location_City'))
+)))
 const byRoleCategory = computed(() => tally((s) => cell(s, 'Role_Category')))
 const bySubrole = computed(() => tallyMulti((s) => splitCategories(cell(s, 'Subrole_Categories'))))
 const byEmploymentType = computed(() => tally((s) => cell(s, 'Employment_Type')))
@@ -368,9 +376,22 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
       </div>
 
       <div class="card">
-        <h3 class="mb-2 text-sm font-semibold">Location country</h3>
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <h3 class="text-sm font-semibold">Location {{ countryGrain === 'region' ? 'province / state' : 'country' }}</h3>
+          <div class="flex items-center gap-3 text-xs text-slate-600" role="radiogroup" aria-label="Location by">
+            <label class="inline-flex cursor-pointer items-center gap-1.5">
+              <input v-model="countryGrain" type="radio" value="country" class="accent-indigo-600" />
+              country
+            </label>
+            <label class="inline-flex cursor-pointer items-center gap-1.5">
+              <input v-model="countryGrain" type="radio" value="region" class="accent-indigo-600" />
+              province
+            </label>
+          </div>
+        </div>
         <p class="mb-2 text-[11px] text-slate-400">
-          {{ countryCount }} countr{{ countryCount === 1 ? 'y' : 'ies' }} identified
+          <template v-if="countryGrain === 'region'">{{ countryCount }} province{{ countryCount === 1 ? '' : 's' }} / state{{ countryCount === 1 ? '' : 's' }} identified</template>
+          <template v-else>{{ countryCount }} countr{{ countryCount === 1 ? 'y' : 'ies' }} identified</template>
         </p>
         <p v-if="!byCountry.length" class="text-sm text-slate-500">No applications yet.</p>
         <div v-else class="flex items-center gap-4">
@@ -393,9 +414,22 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
       </div>
 
       <div class="card">
-        <h3 class="mb-2 text-sm font-semibold">Location city</h3>
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <h3 class="text-sm font-semibold">Location {{ cityGrain === 'metro' ? 'metro area' : 'city' }}</h3>
+          <div class="flex items-center gap-3 text-xs text-slate-600" role="radiogroup" aria-label="City by">
+            <label class="inline-flex cursor-pointer items-center gap-1.5">
+              <input v-model="cityGrain" type="radio" value="city" class="accent-indigo-600" />
+              city
+            </label>
+            <label class="inline-flex cursor-pointer items-center gap-1.5">
+              <input v-model="cityGrain" type="radio" value="metro" class="accent-indigo-600" />
+              metro
+            </label>
+          </div>
+        </div>
         <p class="mb-2 text-[11px] text-slate-400">
-          {{ cityCount }} cit{{ cityCount === 1 ? 'y' : 'ies' }} identified
+          <template v-if="cityGrain === 'metro'">{{ cityCount }} metro area{{ cityCount === 1 ? '' : 's' }} identified</template>
+          <template v-else>{{ cityCount }} cit{{ cityCount === 1 ? 'y' : 'ies' }} identified</template>
         </p>
         <p v-if="!byCity.length" class="text-sm text-slate-500">No applications yet.</p>
         <div v-else class="flex items-center gap-4">

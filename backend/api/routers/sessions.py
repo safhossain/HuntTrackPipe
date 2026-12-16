@@ -11,6 +11,7 @@ from ...columns import EXTRACTED_COLUMNS, REAPPLIED_COLUMN, list_validation_opti
 from ...duplicates import posting_hash
 from ...excel.tracker import TrackerError, TrackerLocked, tracker_write
 from ...files.trash import discard
+from ...locations import CITY_COL, COUNTRY_COL, REGION_COL, metros
 from ...naming import folder_with_identity, folder_with_requisition, sanitize
 from ...pipeline import Extraction, create_application, duplicate_application, extract
 from ...sessions.models import Posting, Reapply, Session
@@ -47,6 +48,12 @@ def _rows_by_folder() -> tuple[dict[str, dict[str, Any]], str | None]:
     return {str(r.get("Folder")): r for r in rows if r.get("Folder")}, None
 
 
+def _metros(row: dict[str, Any] | None) -> list[str]:
+    if not row:
+        return []
+    return metros(row.get(CITY_COL), row.get(REGION_COL), row.get(COUNTRY_COL))
+
+
 @router.get("", response_model=SessionListResponse)
 def list_sessions() -> SessionListResponse:
     store = get_store()
@@ -58,6 +65,7 @@ def list_sessions() -> SessionListResponse:
             upload_mode=s.upload_mode,
             pending_write=s.review.pending_write is not None,
             row=rows.get(s.folder),
+            metros=_metros(rows.get(s.folder)),
         )
         for s in store.list_sessions()
     ]

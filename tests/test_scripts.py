@@ -120,6 +120,60 @@ def test_migrate_compensation_adds_columns_fills_them_and_applies_fixes(env, cap
     assert tracker.read_row(posted.folder)["Comp_Max"] == 150000
 
 
+# -- scripts.one_time.standardize_locations -----------------------------------------------
+
+
+def test_standardize_locations_adds_columns_rewrites_cells_and_applies_fixes(env, capsys, tmp_path):
+    import json
+
+    from backend.excel.tracker import BACKUP_DIR, Tracker
+    from backend.sessions.store import SessionStore
+    from scripts.one_time import standardize_locations
+    from tests.conftest import PRE_LOCATION_HEADERS, make_tracker
+
+    make_tracker(env.tracker_abs, PRE_LOCATION_HEADERS)  # the layout before this migration
+    tracker, store = Tracker(env.tracker_abs), SessionStore(env.applications_abs)
+    multi, remote, plain, done = (_application(env, org, "Pending") for org in ("Alpha", "Beta", "Gamma", "Delta"))
+    cells = {
+        multi.folder: ("United States/Canada", "Toronto, ON or Vancouver, BC"),
+        remote.folder: ("Canada", "Winnipeg"),
+        plain.folder: ("Canada", "Thornhill"),
+    }
+    for folder, (country, city) in cells.items():
+        tracker.write_row(folder, {"Location_Country": country, "Location_City": city},
+                          force_columns={"Location_Country", "Location_City"})
+    fixes = tmp_path / "fixes.json"
+    fixes.write_text(json.dumps({
+        remote.folder: {"reason": "remote, Manitoba only", "Location_Region": "Manitoba", "Location_City": None,
+                        "Location_Raw": "Winnipeg, Manitoba (Remote)"},
+        plain.folder: {"Location_City": "Markham"},
+        done.folder: {"Location_Raw": None},  # nothing to do
+    }))
+
+    assert standardize_locations.main(["--fixes", str(fixes)]) == 0
+    out = capsys.readouterr().out
+    assert "columns to add: ['Location_Region', 'Location_Raw']" in out
+    assert "Would write 3 row(s); 3 fix(es)." in out
+    assert "Location_City: 'Toronto, ON or Vancouver, BC' -> 'Toronto; Vancouver'" in out
+    assert tracker.headers() == PRE_LOCATION_HEADERS  # preview wrote nothing
+
+    assert standardize_locations.main(["--fixes", str(fixes), "--apply"]) == 0
+    assert "pre-standardize_locations_" in capsys.readouterr().out
+    assert any((env.tracker_abs.parent / BACKUP_DIR).glob("pre-standardize_locations_*.xlsx"))
+    cols = ("Location_Country", "Location_Region", "Location_City", "Location_Raw")
+    row = tracker.read_row(multi.folder)
+    assert tuple(row[c] for c in cols) == ("United States; Canada", "ON; BC", "Toronto; Vancouver", None)
+    row = tracker.read_row(remote.folder)
+    assert tuple(row[c] for c in cols) == ("Canada", "MB", None, "Winnipeg, Manitoba (Remote)")
+    assert store.load(remote.folder).review.values["Location_Region"] == "MB"
+    assert tracker.read_row(plain.folder)["Location_City"] == "Markham"
+
+    tracker.write_row(multi.folder, {"Location_Raw": "typed later"}, force_columns={"Location_Raw"})
+    assert standardize_locations.main(["--fixes", str(fixes), "--apply"]) == 0
+    assert "Writing 0 row(s)" in capsys.readouterr().out  # re-running is a no-op and keeps later edits
+    assert tracker.read_row(multi.folder)["Location_Raw"] == "typed later"
+
+
 # -- scripts.maint.export_rows ------------------------------------------------------------
 
 

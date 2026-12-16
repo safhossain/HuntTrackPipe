@@ -14,7 +14,7 @@ from .config import Settings
 from .duplicates import DuplicateError, find_duplicates, posting_hash
 from .excel.tracker import Tracker, TrackerError, WriteReport
 from .jev.client import JevClient
-from .jev.derive import derive
+from .jev.derive import derive, with_location_followers
 from .jev.questions import (
     CHOICE_COLUMNS,
     EMPLOYMENT_TYPE_VALUES,
@@ -48,7 +48,7 @@ class Extraction:
 def derived_without_jev() -> JevDerived:
     """Fallback when Jev is skipped: ask the LLM for everything."""
     return JevDerived(
-        schema_fields=list(EXISTENCE.values()),
+        schema_fields=with_location_followers(list(EXISTENCE.values())),
         low_confidence_choices=[fld for _, fld, _ in CHOICE_COLUMNS.values()],
         upload_mode="separate_uploads",
         warnings=["Jev skipped: all fields sent to the LLM."],
@@ -167,7 +167,7 @@ def _noul_prob(answers: dict[str, Any], key: str) -> float | None:
 
 
 def extract_locations(posting_text: str, cfg: Settings) -> Extraction:
-    """Jev + LLM for Location_Country / Location_City only (cheaper migration path)."""
+    """Jev + LLM for the location columns only (cheaper migration path)."""
     ex = Extraction()
     questions = {k: QUESTIONS[k] for k in LOCATION_EXISTENCE}
     client = JevClient(cfg.jev)
@@ -180,6 +180,7 @@ def extract_locations(posting_text: str, cfg: Settings) -> Extraction:
             d.schema_fields.append(fld)
         elif p >= cfg.jev.noul_include_threshold:
             d.schema_fields.append(fld)
+    d.schema_fields = with_location_followers(d.schema_fields)
     d.warnings = resp.warnings + d.warnings
     ex.jev = JevRecord(model=resp.model, answers=resp.answers, usage=resp.usage, derived=d)
     ex.derived = d

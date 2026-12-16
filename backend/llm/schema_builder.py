@@ -21,7 +21,9 @@ FIELD_TO_COLUMN: dict[str, str] = {
     "organization": "Organization",
     "position_title": "Position_Title",
     "location_country": "Location_Country",
+    "location_region": "Location_Region",
     "location_city": "Location_City",
+    "location_raw": "Location_Raw",
     "compensation": "Compensation",
     "work_mode": "Work_Mode",
     "employment_type": "Employment_Type",
@@ -35,6 +37,10 @@ FIELD_TO_COLUMN: dict[str, str] = {
 
 def _nullable_string(description: str) -> dict[str, Any]:
     return {"type": ["string", "null"], "description": description}
+
+
+def _string_list(description: str) -> dict[str, Any]:
+    return {"type": "array", "items": {"type": "string"}, "description": description}
 
 
 def _nullable_enum(values: list[str], description: str) -> dict[str, Any]:
@@ -52,15 +58,27 @@ FIELD_SPECS: dict[str, dict[str, Any]] = {
         "Name of the hiring organization (not the job board or staffing agency, unless it is hiring for itself). null if unknown."
     ),
     "position_title": _nullable_string("The job title exactly as written. null if none."),
-    "location_country": _nullable_string(
-        "Country (or territory) where the role is based / the office is located. Prefer a common English country name "
-        "(e.g. 'Canada', 'United States', 'United Kingdom', 'Germany'). Infer from a stated city or province only when "
-        "unambiguous (e.g. Toronto/Ontario -> Canada). null if the posting gives no usable national location."
+    "location_country": _string_list(
+        "Every country the candidate could work from, primary first: the office countries, or for a remote role the "
+        "countries it is open to (e.g. ['United States', 'Canada']). Common English names ('Canada', 'United States', "
+        "'United Kingdom'). ['Worldwide'] when it can be done remotely from anywhere. Infer from a city or province "
+        "only when unambiguous (Toronto/Ontario -> Canada). Empty if the posting gives no usable country."
     ),
-    "location_city": _nullable_string(
-        "City, town or metro area where the role is based / the office is located, as written when possible "
-        "(e.g. 'Toronto', 'New York', 'San Francisco Bay Area'). null if no city/metro is stated; do not invent one "
-        "for remote-only postings that name no office city."
+    "location_region": _string_list(
+        "Provinces / states the candidate could work from, as two-letter codes, primary first (e.g. ['ON', 'QC'], "
+        "['NY']): the provinces of the listed offices, or the provinces a remote role is restricted to. Empty when "
+        "a remote role is open to the whole country, when it is restricted by exclusion ('anywhere except SK'), "
+        "or outside Canada and the United States."
+    ),
+    "location_city": _string_list(
+        "Every city the candidate could be based in, primary first (e.g. ['Toronto', 'Montreal', 'Ottawa'] when the "
+        "posting lists several offices). City names only, no province. Empty for a remote role unless the candidate "
+        "must live near a named city; never list a remote employer's headquarters."
+    ),
+    "location_raw": _nullable_string(
+        "The posting's location line(s) copied verbatim, joined with ' | ' when there are several (e.g. "
+        "'Primary Location: Toronto, ON | All Available Locations: Toronto, ON; Montreal, QC'). Include remote "
+        "restrictions or exclusions as written. null if the posting states no location."
     ),
     "compensation": _nullable_string(
         "Pay as written, including currency and period, e.g. 'CAD 80,000-95,000 / year' or '$35/hour'. "

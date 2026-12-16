@@ -47,6 +47,16 @@ SAMPLES = (
     ("DevOps Engineer", "Globex", "GX-606", 15, "Final Round", "Offer"),
     ("Systems Analyst", "Hooli", "HL-808", 35, "Applied", "Pending"),  # re-applied below
 )
+# (Location_Country, Location_Region, Location_City) per sample, in the canonical format.
+LOCATIONS = (
+    ("Canada", "ON", "Toronto"),
+    ("Canada", "ON", "Mississauga"),
+    ("Canada", "QC", "Montreal"),
+    ("Canada", "ON; QC", "Toronto; Montreal"),
+    ("United States; Canada", None, None),
+    ("Canada", "ON", "Toronto"),
+    ("Canada", "BC", "Burnaby"),
+)
 
 
 def seed(root: Path, provider: str, fake_url: str) -> None:
@@ -83,12 +93,12 @@ def seed(root: Path, provider: str, fake_url: str) -> None:
 
     sessions = []
     today = date.today()
-    for title, org, req, age, status, outcome in SAMPLES:
+    for (title, org, req, age, status, outcome), (country, region, city) in zip(SAMPLES, LOCATIONS, strict=True):
         text = posting(title, org, req)
         found = fake_providers.parse_posting(text)
         values = {
             "Requisition_ID": req, "Organization": org, "Position_Title": title,
-            "Location_City": "Toronto", "Location_Country": "Canada",
+            "Location_City": city, "Location_Country": country, "Location_Region": region,
             "Compensation": found["compensation"], "Work_Mode": "Hybrid",
             "Employment_Type": "Permanent Full-time", "Role_Category": "Backend",
             "Subrole_Categories": "Python, SQL", "Position_Level": found["position_level"],

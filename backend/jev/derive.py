@@ -6,7 +6,7 @@ from typing import Any
 
 from ..config import JevSettings
 from ..sessions.models import JevDerived
-from .questions import CHOICE_COLUMNS, DOC_NOULS, EXISTENCE, UPLOAD_MODES
+from .questions import CHOICE_COLUMNS, DOC_NOULS, EXISTENCE, LOCATION_FOLLOWERS, LOCATION_GATED, UPLOAD_MODES
 
 
 def _noul(answers: dict[str, Any], key: str) -> float | None:
@@ -27,6 +27,13 @@ def _choice(answers: dict[str, Any], key: str) -> tuple[str | None, float | None
     return a.get("choice"), (float(conf) if conf is not None else None)
 
 
+def with_location_followers(fields: list[str]) -> list[str]:
+    """Add Location_Region / Location_Raw when a country or city field is asked for."""
+    if set(fields) & set(LOCATION_GATED):
+        return fields + [f for f in LOCATION_FOLLOWERS if f not in fields]
+    return fields
+
+
 def derive(answers: dict[str, Any], cfg: JevSettings) -> JevDerived:
     d = JevDerived()
 
@@ -43,6 +50,7 @@ def derive(answers: dict[str, Any], cfg: JevSettings) -> JevDerived:
             d.schema_fields.append(fld)
         elif p >= cfg.noul_include_threshold:
             d.schema_fields.append(fld)
+    d.schema_fields = with_location_followers(d.schema_fields)
 
     # Choices -> direct value or LLM enum field
     for key, (column, fld, mapping) in CHOICE_COLUMNS.items():

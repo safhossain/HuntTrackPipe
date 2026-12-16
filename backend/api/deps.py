@@ -9,6 +9,7 @@ from ..compensation import NUMBER_COLUMNS, parse_amount
 from ..config import Settings, settings
 from ..excel.tracker import Tracker, WriteReport
 from ..llm.postprocess import parse_iso_date
+from ..locations import normalize_cell
 from ..sessions.store import SessionStore
 from .models import WriteReportModel
 
@@ -51,5 +52,5 @@ def coerce_row_values(values: dict[str, Any]) -> dict[str, Any]:
             v = parsed if parsed is not None else v
         if col in NUMBER_COLUMNS:
             v = parse_amount(v)
-        out[col] = v
+        out[col] = normalize_cell(col, v)
     return out

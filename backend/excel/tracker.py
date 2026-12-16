@@ -30,6 +30,7 @@ from openpyxl.worksheet.table import Table, TableColumn, TableFormula
 from openpyxl.worksheet.worksheet import Worksheet
 
 from ..compensation import COMP_COLUMNS, NUMBER_COLUMNS
+from ..locations import RAW_COL, REGION_COL
 
 TABLE_NAME = "Applications"
 FOLDER_COL = "Folder"
@@ -51,6 +52,7 @@ DATE_COLS = {"Applied_Date", REAPPLIED_COL, "Deadline"}
 MIGRATIONS: dict[str, str] = {
     REAPPLIED_COL: "npm run py -- -m scripts.one_time.migrate_reapplied_date",
     **{c: "npm run py -- -m scripts.one_time.migrate_compensation --apply" for c in COMP_COLUMNS},
+    **{c: "npm run py -- -m scripts.one_time.standardize_locations --apply" for c in (REGION_COL, RAW_COL)},
 }
 NUMBER_COLS = frozenset(NUMBER_COLUMNS)
 NUMBER_FORMAT = "#,##0"

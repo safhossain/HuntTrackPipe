@@ -339,6 +339,8 @@ export interface SessionSummary {
   upload_mode: string
   pending_write: boolean
   row: Row | null
+  /** Metro areas of the row's cities (empty when no city). */
+  metros?: string[]
 }
 
 export interface SessionListResponse {

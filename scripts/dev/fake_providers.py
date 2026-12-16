@@ -68,6 +68,8 @@ def parse_posting(text: str) -> dict[str, Any]:
         "position_title": title.strip() or None,
         "location_country": country.strip() or None,
         "location_city": city.strip() or None,
+        "location_region": [],
+        "location_raw": location,
         "compensation": _find(r"^(?:Salary|Pay|Compensation):?\s*(.*\d.*?)\.?$", text),
         "deadline": _find(r"Apply by\s*(\d{4}-\d{2}-\d{2})", text),
         "recruiter_name": _find(r"^Contact:\s*([^,\n]+)", text),

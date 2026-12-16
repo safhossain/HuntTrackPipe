@@ -20,6 +20,10 @@ EXISTENCE: dict[str, str] = {
     "has_position_level": "position_level",
 }
 
+# Asked whenever either location gate opens; they have no Jev question of their own.
+LOCATION_FOLLOWERS: tuple[str, ...] = ("location_region", "location_raw")
+LOCATION_GATED: tuple[str, ...] = ("location_country", "location_city")
+
 DOC_NOULS: dict[str, str] = {
     "requires_cover_letter": "CoverLetter",
     "requires_transcript": "Transcript",
@@ -116,9 +120,9 @@ QUESTIONS: dict[str, dict] = {
         "Only a team or department is mentioned, or the role is described vaguely without a title",
     ),
     "has_location_country": _noul(
-        "The posting indicates a country (or territory) where this role is based or the office is located.",
-        "A country is named (e.g. 'Canada', 'United States', 'UK') or a city/province that clearly identifies one (e.g. 'Toronto, Ontario', 'Berlin, Germany')",
-        "No country or identifiable national location; fully remote with no geography, or only a vague region like 'EMEA'",
+        "The posting indicates a country (or territory) where this role is based or the office is located, or the countries a remote role is open to.",
+        "A country is named (e.g. 'Canada', 'United States', 'UK') or a city/province that clearly identifies one (e.g. 'Toronto, Ontario', 'Berlin, Germany'), or the role is open to remote work from anywhere / internationally",
+        "No geography at all, or only a vague region like 'EMEA'",
     ),
     "has_location_city": _noul(
         "The posting states a city, town or metro area for where this role is based or the office is located.",

@@ -27,7 +27,7 @@ from backend import config as config_mod  # noqa: E402
 from backend.config import Settings  # noqa: E402
 from backend.pipeline import Extraction, create_application  # noqa: E402
 from backend.sessions.models import JevDerived  # noqa: E402
-from scripts.dev.fixtures import HEADERS, LEGACY_HEADERS, PRE_COMPENSATION_HEADERS, make_tracker  # noqa: E402,F401
+from scripts.dev.fixtures import HEADERS, LEGACY_HEADERS, PRE_COMPENSATION_HEADERS, PRE_LOCATION_HEADERS, make_tracker  # noqa: E402,F401
 
 POSTING = """Senior Backend Engineer - Acme Corp
 Req ID: R-12345

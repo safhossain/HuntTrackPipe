@@ -115,8 +115,10 @@ def test_row_values_merge_direct_and_llm():
         "requisition_id": " R-1 ",
         "organization": "Acme",
         "position_title": "Dev",
-        "location_country": " Canada ",
-        "location_city": "Toronto",
+        "location_country": [" Canada "],
+        "location_region": [],
+        "location_city": "Toronto",  # a plain string is accepted too
+        "location_raw": " Toronto, ON (hybrid) ",
         "compensation": None,
         "employment_type": "Permanent Full-time",
         "deadline": "2026-12-01",
@@ -129,6 +131,8 @@ def test_row_values_merge_direct_and_llm():
     assert out["Work_Mode"] == "Remote"
     assert out["Requisition_ID"] == "R-1"
     assert out["Location_Country"] == "Canada" and out["Location_City"] == "Toronto"
+    assert out["Location_Region"] == "ON"  # implied by the city
+    assert out["Location_Raw"] == "Toronto, ON (hybrid)"
     assert out["Compensation"] is None and out["Recruiter_Name"] is None
     assert out["Deadline"] == date(2026, 12, 1)
     assert out["Subrole_Categories"] == "Backend, Cloud, Data"
@@ -142,6 +146,25 @@ def test_derive_gates_location_fields():
     d = derive(answers(has_location_country=noul(0.9), has_location_city=noul(0.1)), cfg)
     assert "location_country" in d.schema_fields
     assert "location_city" not in d.schema_fields
+    # Region and raw text have no Jev question: they follow either location gate.
+    assert {"location_region", "location_raw"} <= set(d.schema_fields)
+    d = derive(answers(has_location_country=noul(0.1), has_location_city=noul(0.1)), cfg)
+    assert not {"location_region", "location_raw"} & set(d.schema_fields)
+    assert {"location_region", "location_raw"} <= set(derived_without_jev().schema_fields)
+
+
+def test_row_values_normalize_multi_location_and_skip_currency_guess():
+    out = row_values(derived_without_jev(), {
+        "location_country": ["USA", "Canada"],
+        "location_region": [],
+        "location_city": ["Toronto, ON", "New York"],
+        "location_raw": "Toronto; New York",
+        "compensation": "$90,000 - $110,000 / year",
+    })
+    assert out["Location_Country"] == "United States; Canada"
+    assert out["Location_Region"] == "ON; NY"
+    assert out["Location_City"] == "Toronto; New York City"
+    assert out["Comp_Currency"] is None  # two countries: "$" stays ambiguous
 
 
 def test_row_values_keeps_deadline_phrase():

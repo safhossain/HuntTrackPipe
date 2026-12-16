@@ -6,11 +6,13 @@ from datetime import date
 from typing import Any
 
 from ..compensation import compensation_values
+from ..locations import CITY_COL, COUNTRY_COL, REGION_COL, normalize_location
 from ..sessions.models import JevDerived
 from ..subroles import normalize_subroles
 from .schema_builder import FIELD_TO_COLUMN, MAX_ROLE_CATEGORIES
 
 _ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_LOCATION = {"location_country": COUNTRY_COL, "location_region": REGION_COL, "location_city": CITY_COL}
 
 
 def parse_iso_date(value: Any) -> date | None:
@@ -41,6 +43,8 @@ def row_values(derived: JevDerived, llm_output: dict[str, Any]) -> dict[str, Any
         if fld not in llm_output:
             continue
         raw = llm_output[fld]
+        if fld in _LOCATION:
+            out[column] = None  # keeps column order; normalized together below
         if fld == "subrole_categories":
             cats = normalize_subroles((str(x) for x in (raw or []) if x is not None), MAX_ROLE_CATEGORIES)
             out[column] = ", ".join(cats) if cats else None
@@ -48,6 +52,10 @@ def row_values(derived: JevDerived, llm_output: dict[str, Any]) -> dict[str, Any
             out[column] = parse_iso_date(raw) or _clean_str(raw)
         else:
             out[column] = _clean_str(raw)
+    asked = {fld: llm_output[fld] for fld in _LOCATION if fld in llm_output}
+    if asked:
+        loc = normalize_location(asked.get("location_country"), asked.get("location_region"), asked.get("location_city"))
+        out.update({col: loc[col] for col in _LOCATION.values() if col in out or loc[col]})
     if "Compensation" in out:
         out.update(compensation_values(out["Compensation"], out.get("Location_Country")))
     return out
