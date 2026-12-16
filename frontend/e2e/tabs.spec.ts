@@ -114,3 +114,13 @@ test('settings shows the sandbox configuration', async ({ page }) => {
   await expect(page.getByText('ANTHROPIC_API_KEY set')).toBeVisible()
   await expect(page.getByLabel('Candidate name (file names)')).toHaveValue('Sandbox Candidate')
 })
+
+test('settings saves your location for picking pay bands', async ({ page }) => {
+  await page.goto('/settings')
+  const location = page.getByLabel('Your location (picks the pay band)')
+  await location.fill('Toronto, ON, Canada')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+  await page.reload()
+  await expect(location).toHaveValue('Toronto, ON, Canada')
+})

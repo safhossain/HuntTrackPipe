@@ -10,8 +10,10 @@ applies to this application, as numbers Excel can sort and filter:
   figure under 500 means Hour and 10,000 or more means Year; otherwise blank.
 * ``Comp_Source``: Posted (from the posting) or Estimated (the user's guess).
 
-When the text lists several bands (by location, grade, level), separated by
-``;``, the first is used and a note asks the user to check which band applies.
+Which band: the extraction model picks the band that applies to the candidate
+(``model_band``; its figures must appear in the posting). Without an accepted
+model band, the parser reads the text: with several bands, separated by ``;``,
+the first is used and a note asks the user to check which band applies.
 
 No imports from the rest of the backend, so the tracker, the API and the
 scripts can all use it.
@@ -158,3 +160,42 @@ def compensation_values(text: Any, country: Any = None) -> dict[str, Any]:
         COMP_PERIOD: parsed.period,
         COMP_SOURCE: POSTED,
     }
+
+
+# Extraction-schema fields for the model's chosen band -> the column each fills.
+MODEL_FIELDS: dict[str, str] = {
+    "comp_min": COMP_MIN, "comp_max": COMP_MAX, "comp_currency": COMP_CURRENCY, "comp_period": COMP_PERIOD,
+}
+_SPACED_THOUSANDS = re.compile(r"(?<![\w.])(\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?![\w])")
+
+
+def posted_amounts(text: str) -> set[float]:
+    """Every figure written in ``text`` ("85,000", "85k", "21.50", French "85 000")."""
+    found = {round(_number(m.group(1), m.group(2), m.group(3)), 2) for m in _AMOUNT.finditer(text)}
+    found |= {float(re.sub(r"\D", "", m.group(1))) for m in _SPACED_THOUSANDS.finditer(text)}
+    return found
+
+
+def model_band(output: dict[str, Any], posting_text: str | None) -> tuple[dict[str, Any] | None, str | None]:
+    """The model's band as column values, or (None, why it was not used).
+
+    Accepted only when both figures are written in the posting (no arithmetic, no
+    invented numbers), min <= max, and currency / period are allowed values.
+    """
+    raw = {field: output.get(field) for field in MODEL_FIELDS}
+    if raw["comp_min"] is None and raw["comp_max"] is None:
+        return None, "the model gave no band"
+    try:
+        lo, hi = parse_amount(raw["comp_min"]), parse_amount(raw["comp_max"])
+    except ValueError:
+        return None, f"not numbers: {raw['comp_min']!r} - {raw['comp_max']!r}"
+    lo, hi = (lo if lo is not None else hi), (hi if hi is not None else lo)
+    if lo > hi:
+        return None, f"min {lo} is above max {hi}"
+    posted = posted_amounts(posting_text or "")
+    missing = [n for n in (lo, hi) if round(float(n), 2) not in posted]
+    if missing:
+        return None, f"{', '.join(str(n) for n in missing)} not written in the posting"
+    if raw["comp_currency"] not in (None, *CURRENCIES) or raw["comp_period"] not in (None, *PERIODS):
+        return None, f"unknown currency/period {raw['comp_currency']!r} / {raw['comp_period']!r}"
+    return {COMP_MIN: lo, COMP_MAX: hi, COMP_CURRENCY: raw["comp_currency"], COMP_PERIOD: raw["comp_period"]}, None

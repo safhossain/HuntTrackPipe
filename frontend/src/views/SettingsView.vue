@@ -10,6 +10,7 @@ const openaiDefaults = { extract_model: 'gpt-6-luna', qa_model: 'gpt-6-luna', ef
 
 interface Form {
   candidate_name: string
+  candidate_location: string
   applications_dir: string
   tracker_path: string
   candidate_context_path: string
@@ -22,6 +23,7 @@ interface Form {
 
 const form = reactive<Form>({
   candidate_name: '',
+  candidate_location: '',
   applications_dir: '',
   tracker_path: '',
   candidate_context_path: '',
@@ -41,6 +43,7 @@ const logsLoading = ref(false)
 function fill(s: SettingsView) {
   const c = s.config as Record<string, any>
   form.candidate_name = c.candidate_name ?? ''
+  form.candidate_location = c.candidate_location ?? ''
   form.applications_dir = c.applications_dir ?? ''
   form.tracker_path = c.tracker_path ?? ''
   form.candidate_context_path = c.candidate_context_path ?? ''
@@ -61,6 +64,7 @@ async function save() {
   try {
     const patch = {
       candidate_name: form.candidate_name.trim(),
+      candidate_location: form.candidate_location.trim(),
       applications_dir: form.applications_dir.trim(),
       tracker_path: form.tracker_path.trim(),
       candidate_context_path: form.candidate_context_path.trim(),
@@ -147,6 +151,7 @@ const lineClass = (ln: string) => (/ ERROR +/.test(ln) ? 'text-red-700' : / WARN
       <div class="card space-y-4">
         <div class="grid gap-3 sm:grid-cols-2">
           <label class="block"><span class="label">Candidate name (file names)</span><input v-model="form.candidate_name" class="input" required /></label>
+          <label class="block"><span class="label">Your location (picks the pay band)</span><input v-model="form.candidate_location" class="input" placeholder="e.g. Toronto, ON, Canada" /></label>
           <label class="block"><span class="label">Backups to keep</span><input v-model.number="form.backups_keep" type="number" min="0" class="input" /></label>
           <label class="block sm:col-span-2"><span class="label">Applications dir</span><input v-model="form.applications_dir" class="input font-mono text-xs" required /></label>
           <label class="block sm:col-span-2"><span class="label">Tracker workbook</span><input v-model="form.tracker_path" class="input font-mono text-xs" required /></label>

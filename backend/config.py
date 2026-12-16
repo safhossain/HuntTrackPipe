@@ -59,6 +59,9 @@ class Settings(BaseModel):
     tracker_path: Path = Path("JobHunting/Applications/job_application_tracker.xlsx")
     candidate_name: str = "Candidate Name"
     candidate_context_path: Path = Path("JobHunting/candidate_context.txt")
+    # Where you are based (e.g. "Toronto, ON, Canada"). Extraction uses it to pick the pay band
+    # that applies to you when a posting lists bands by location. Blank: the first band is used.
+    candidate_location: str = ""
     jev: JevSettings = Field(default_factory=JevSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     openai: OpenAISettings = Field(default_factory=OpenAISettings)

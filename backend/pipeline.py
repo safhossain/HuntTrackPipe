@@ -64,7 +64,7 @@ def run_jev(posting_text: str, cfg: Settings) -> JevRecord:
 
 
 def run_llm(posting_text: str, derived: JevDerived, cfg: Settings) -> LLMRecord:
-    schema = build_schema(derived)
+    schema = build_schema(derived, cfg.candidate_location)
     res = selected_client(cfg).structured(
         model=cfg.selected_llm.extract_model,
         system=EXTRACTION_SYSTEM,
@@ -134,7 +134,7 @@ def extract(posting_text: str, cfg: Settings, *, use_jev: bool = True, use_llm: 
     elif use_llm and not needs_llm:
         ex.derived.warnings.append("Jev gated out every field; LLM call skipped.")
 
-    ex.values = row_values(ex.derived, llm_output)
+    ex.values = row_values(ex.derived, llm_output, posting_text)
 
     if use_jev:
         role, ans, w = classify_role_category(
@@ -192,7 +192,7 @@ def extract_locations(posting_text: str, cfg: Settings) -> Extraction:
     else:
         d.warnings.append("Jev gated out both location fields; LLM call skipped.")
 
-    ex.values = row_values(d, llm_output)
+    ex.values = row_values(d, llm_output, posting_text)
     ex.warnings = list(d.warnings)
     return ex
 
@@ -225,7 +225,7 @@ def extract_employment_type(posting_text: str, cfg: Settings) -> Extraction:
         ex.llm = run_llm(posting_text, d, cfg)
         llm_output = ex.llm.output
 
-    ex.values = row_values(d, llm_output)
+    ex.values = row_values(d, llm_output, posting_text)
     ex.warnings = list(d.warnings)
     return ex
 

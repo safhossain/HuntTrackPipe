@@ -5,7 +5,7 @@ import re
 from datetime import date
 from typing import Any
 
-from ..compensation import compensation_values
+from ..compensation import MODEL_FIELDS, compensation_values, model_band
 from ..locations import CITY_COL, COUNTRY_COL, REGION_COL, normalize_location
 from ..sessions.models import JevDerived
 from ..subroles import normalize_subroles
@@ -33,8 +33,12 @@ def _clean_str(value: Any) -> str | None:
     return s or None
 
 
-def row_values(derived: JevDerived, llm_output: dict[str, Any]) -> dict[str, Any]:
-    """Return {Excel column: value} in Excel column order (deadline as date when ISO)."""
+def row_values(derived: JevDerived, llm_output: dict[str, Any], posting_text: str | None = None) -> dict[str, Any]:
+    """Return {Excel column: value} in Excel column order (deadline as date when ISO).
+
+    The pay columns come from the model's chosen band when it passes
+    ``compensation.model_band`` (checked against ``posting_text``), else from the
+    Compensation text; a rejected band adds a warning to ``derived.warnings``."""
     out: dict[str, Any] = {}
     for fld, column in FIELD_TO_COLUMN.items():
         if column in derived.direct_values:
@@ -57,5 +61,12 @@ def row_values(derived: JevDerived, llm_output: dict[str, Any]) -> dict[str, Any
         loc = normalize_location(asked.get("location_country"), asked.get("location_region"), asked.get("location_city"))
         out.update({col: loc[col] for col in _LOCATION.values() if col in out or loc[col]})
     if "Compensation" in out:
-        out.update(compensation_values(out["Compensation"], out.get("Location_Country")))
+        pay = compensation_values(out["Compensation"], out.get("Location_Country"))
+        if out["Compensation"] is not None and any(f in llm_output for f in MODEL_FIELDS):
+            band, problem = model_band(llm_output, posting_text)
+            if band is None:
+                derived.warnings.append(f"Pay band from the model not used ({problem}); read from the Compensation text.")
+            else:
+                pay.update({col: v for col, v in band.items() if v is not None})
+        out.update(pay)
     return out

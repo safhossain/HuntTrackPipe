@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..compensation import CURRENCIES, PERIODS
 from ..jev.questions import EMPLOYMENT_TYPE_VALUES, WORK_MODE_VALUES
 from ..sessions.models import JevDerived
 from ..subroles import SUBROLE_CATEGORIES
@@ -116,18 +117,56 @@ FIELD_SPECS: dict[str, dict[str, Any]] = {
 }
 
 
+def _nullable_number(description: str) -> dict[str, Any]:
+    return {"type": ["number", "null"], "description": description}
+
+
+def pay_band_specs(candidate_location: str | None) -> dict[str, dict[str, Any]]:
+    """comp_min / comp_max / comp_currency / comp_period: the one band that applies to the
+    candidate. Asked together with ``compensation``; checked in ``compensation.model_band``."""
+    where = (candidate_location or "").strip()
+    location_rule = (
+        f"The candidate is based in {where}. Bands by location: use the band for where the candidate would "
+        "work: their own location if the role can be done from there, else the role's own location; when no "
+        "band names that place, the band for its country."
+        if where else
+        "The candidate's location is unknown: when bands differ by location, use the first band listed."
+    )
+    rules = (
+        "Pick the ONE pay band that applies to this candidate. " + location_rule + " Bands by grade, level, "
+        "experience or year of study: span from the lowest minimum to the highest maximum. A single figure: "
+        "comp_min and comp_max are both that figure. Copy figures from the posting as plain numbers "
+        "('85k' -> 85000, '$21.50' -> 21.5); never compute, convert or round. null when no numeric pay is stated."
+    )
+    return {
+        "comp_min": _nullable_number("Lower end of the applicable pay band. " + rules),
+        "comp_max": _nullable_number("Upper end of the applicable pay band (same rules as comp_min)."),
+        "comp_currency": _nullable_enum(
+            list(CURRENCIES),
+            "Currency of that band. Only when the posting states it or it is clear from the band's location "
+            "(a Canada band in dollars is CAD); a bare '$' with no location stays null.",
+        ),
+        "comp_period": _nullable_enum(list(PERIODS), "'Year' for salaries, 'Hour' for hourly rates. null if unclear."),
+    }
+
+
 def ordered_fields(derived: JevDerived) -> list[str]:
     wanted = set(derived.schema_fields) | set(derived.low_confidence_choices)
     return [f for f in FIELD_SPECS if f in wanted]
 
 
-def build_schema(derived: JevDerived) -> dict[str, Any]:
+def build_schema(derived: JevDerived, candidate_location: str | None = None) -> dict[str, Any]:
     fields = ordered_fields(derived)
     if not fields:
         raise ValueError("No fields selected for extraction; nothing to ask the LLM.")
+    properties: dict[str, Any] = {}
+    for f in fields:
+        properties[f] = FIELD_SPECS[f]
+        if f == "compensation":
+            properties.update(pay_band_specs(candidate_location))
     return {
         "type": "object",
-        "properties": {f: FIELD_SPECS[f] for f in fields},
-        "required": fields,
+        "properties": properties,
+        "required": list(properties),
         "additionalProperties": False,
     }

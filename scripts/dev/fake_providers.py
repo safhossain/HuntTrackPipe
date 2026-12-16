@@ -149,8 +149,11 @@ def llm_output(user: str, schema: dict[str, Any], long: bool = False) -> dict[st
 
     found = parse_posting(user.removeprefix("<job_posting>\n").removesuffix("\n</job_posting>"))
     out: dict[str, Any] = {}
+    from backend.compensation import MODEL_FIELDS, compensation_values
+
+    band = compensation_values(found.get("compensation"), found.get("location_country"))
     for name, spec in props.items():
-        value = found.get(name)
+        value = band[MODEL_FIELDS[name]] if name in MODEL_FIELDS else found.get(name)
         if name in ("work_mode", "employment_type"):
             allowed = spec["anyOf"][0]["enum"]
             key = (value or "").replace("_", " ").replace("co op", "co-op").lower()

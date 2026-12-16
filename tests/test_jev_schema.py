@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from backend.compensation import COMP_COLUMNS
+from backend.compensation import COMP_COLUMNS, MODEL_FIELDS
 
 from backend.columns import meta_payload
 from backend.config import JevSettings
@@ -91,7 +91,9 @@ def test_schema_is_strict_and_ordered():
 
 def test_schema_without_jev_asks_everything():
     d = derived_without_jev()
-    assert list(build_schema(d)["properties"]) == list(FIELD_TO_COLUMN)
+    fields = list(FIELD_TO_COLUMN)
+    at = fields.index("compensation") + 1  # the model's pay band follows the pay text
+    assert list(build_schema(d)["properties"]) == [*fields[:at], *MODEL_FIELDS, *fields[at:]]
     assert d.upload_mode == "separate_uploads"
 
 
@@ -169,3 +171,47 @@ def test_row_values_normalize_multi_location_and_skip_currency_guess():
 
 def test_row_values_keeps_deadline_phrase():
     assert row_values(derived_without_jev(), {"deadline": "Open until filled"})["Deadline"] == "Open until filled"
+
+
+POSTING_BANDS = """Salary
+US: $97,600 - $139,000 USD. Toronto: $125,320 - $142,783 CAD. Rest of Canada: 116 965 $ - 133 264 $ CAD."""
+BANDS_TEXT = "$97,600 - $139,000 USD (US); $125,320 - $142,783 CAD (Toronto); $116,965 - $133,264 CAD (other Canada)"
+
+
+def test_pay_band_schema_names_the_candidate_location():
+    d = derive(answers(), JevSettings())
+    with_home = build_schema(d, "Toronto, ON, Canada")["properties"]["comp_min"]["description"]
+    assert "based in Toronto, ON, Canada" in with_home
+    assert "use the first band" in build_schema(d)["properties"]["comp_min"]["description"]
+    assert "comp_min" not in build_schema(derive(answers(has_compensation=noul(0.01)), JevSettings()))["properties"]
+
+
+def test_model_band_is_used_when_its_figures_are_in_the_posting():
+    d = derive(answers(), JevSettings())
+    out = row_values(d, {"compensation": BANDS_TEXT, "comp_min": 125320, "comp_max": 142783,
+                         "comp_currency": "CAD", "comp_period": "Year"}, POSTING_BANDS)
+    assert (out["Comp_Min"], out["Comp_Max"], out["Comp_Currency"], out["Comp_Source"]) == (125320, 142783, "CAD", "Posted")
+    # French spaced thousands count as written figures.
+    out = row_values(d, {"compensation": BANDS_TEXT, "comp_min": 116965, "comp_max": 133264,
+                         "comp_currency": "CAD", "comp_period": None}, POSTING_BANDS)
+    assert (out["Comp_Min"], out["Comp_Period"]) == (116965, "Year")  # period filled from the text
+    assert not d.warnings
+
+
+@pytest.mark.parametrize("band, why", [
+    ({"comp_min": 125000, "comp_max": 142783}, "125000 not written in the posting"),
+    ({"comp_min": 142783, "comp_max": 125320}, "above max"),
+    ({"comp_min": None, "comp_max": None}, "no band"),
+    ({"comp_min": "lots", "comp_max": 142783}, "not numbers"),
+])
+def test_a_band_that_fails_the_check_falls_back_to_the_text(band, why):
+    d = derive(answers(), JevSettings())
+    out = row_values(d, {"compensation": BANDS_TEXT, "comp_currency": "CAD", "comp_period": "Year", **band}, POSTING_BANDS)
+    assert (out["Comp_Min"], out["Comp_Max"], out["Comp_Currency"]) == (97600, 139000, "USD")  # first band
+    assert len(d.warnings) == 1 and why in d.warnings[0] and "Pay band from the model not used" in d.warnings[0]
+
+
+def test_no_pay_text_means_no_band_even_if_the_model_gives_one():
+    d = derive(answers(), JevSettings())
+    out = row_values(d, {"compensation": None, "comp_min": 1, "comp_max": 2, "comp_currency": None, "comp_period": None}, "")
+    assert all(out[c] is None for c in COMP_COLUMNS) and not d.warnings

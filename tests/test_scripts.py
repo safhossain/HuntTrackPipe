@@ -200,3 +200,38 @@ def test_export_rows_is_read_only_and_reports_excel_session_drift(env, capsys, t
     assert export_rows.main(["--diff"]) == 0
     assert capsys.readouterr().out.strip() == f"{b.folder}: Organization: tracker='Beta Ltd' session='Beta'"
     assert env.tracker_abs.read_bytes() != before  # changed only by the write above, never by the script
+
+
+# -- evals.compensation.run_eval -----------------------------------------------------------
+
+
+def test_compensation_eval_scores_against_the_tracker_and_writes_nothing(env, capsys, tmp_path, monkeypatch):
+    from backend.excel.tracker import Tracker
+    from backend.llm.schema_builder import build_schema
+    from backend.sessions.models import LLMRecord
+    from evals.compensation import run_eval
+    from scripts.dev.fake_providers import llm_output
+
+    def fake_run_llm(posting, derived, cfg):
+        schema = build_schema(derived, cfg.candidate_location)
+        assert "based in Toronto" in schema["properties"]["comp_min"]["description"]
+        out = llm_output(f"<job_posting>\n{posting}\n</job_posting>", schema)
+        out["compensation"] = "CAD 140,000-160,000 / year"  # the fake's own regex misses this posting's wording
+        out.update(comp_min=140000, comp_max=160000, comp_currency="CAD", comp_period="Year")
+        return LLMRecord(model="fake", output=out, usage={"input_tokens": 10, "output_tokens": 2})
+
+    monkeypatch.setattr(run_eval, "run_llm", fake_run_llm)
+    right, wrong = _application(env, "Alpha", "Pending"), _application(env, "Beta", "Pending")
+    tracker = Tracker(env.tracker_abs)
+    tracker.write_row(right.folder, {"Comp_Min": 140000, "Comp_Max": 160000, "Comp_Currency": "CAD", "Comp_Period": "Year"})
+    tracker.write_row(wrong.folder, {"Comp_Min": 1, "Comp_Max": 2, "Comp_Currency": "CAD", "Comp_Period": "Year"})
+    before = env.tracker_abs.read_bytes()
+    folders = tmp_path / "folders.txt"
+    folders.write_text(f"{right.folder}\n{wrong.folder}\nnot-a-folder\n", encoding="utf-8")
+    out = tmp_path / "result.json"
+
+    assert run_eval.main(["--folders", str(folders), "--location", "Toronto, ON, Canada", "--out", str(out)]) == 0
+    text = capsys.readouterr().out
+    assert "all four pay columns right: model 1/2, parser alone 1/2" in text
+    assert "rejected by the number check: 0; tokens 20 in / 4 out" in text
+    assert env.tracker_abs.read_bytes() == before
