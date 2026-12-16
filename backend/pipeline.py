@@ -238,7 +238,6 @@ def create_application(
     manual: dict[str, Any] | None = None,
     date_created: date | None = None,
     allow_duplicate: bool = False,
-    compensation_estimated: bool = False,
 ) -> tuple[Session, WriteReport]:
     """Create the folder + session.json, then write the Excel row.
 
@@ -282,7 +281,7 @@ def create_application(
         posting=Posting(text=posting_text, url=posting_url, hash=posting_hash(posting_text)),
         jev=extraction.jev,
         llm=extraction.llm,
-        review=Review(values=row, compensation_estimated=bool(compensation_estimated)),
+        review=Review(values=row),
         upload_mode=upload_mode,
     )
     store.create(session)
@@ -360,7 +359,6 @@ def duplicate_application(
         manual=manual,
         date_created=date_created or date.today(),
         allow_duplicate=True,
-        compensation_estimated=source.review.compensation_estimated,
     )
     store = SessionStore(cfg.applications_abs)
     changed = False

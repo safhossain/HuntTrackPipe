@@ -3,6 +3,8 @@ from datetime import date
 
 import pytest
 
+from backend.compensation import COMP_COLUMNS
+
 from backend.columns import meta_payload
 from backend.config import JevSettings
 from backend.jev.derive import derive
@@ -130,7 +132,9 @@ def test_row_values_merge_direct_and_llm():
     assert out["Compensation"] is None and out["Recruiter_Name"] is None
     assert out["Deadline"] == date(2026, 12, 1)
     assert out["Subrole_Categories"] == "Backend, Cloud, Data"
-    assert list(out) == list(FIELD_TO_COLUMN.values())
+    # Compensation's structured columns follow, all blank when there is no pay.
+    assert list(out) == [*FIELD_TO_COLUMN.values(), *COMP_COLUMNS]
+    assert all(out[c] is None for c in COMP_COLUMNS)
 
 
 def test_derive_gates_location_fields():

@@ -53,6 +53,7 @@ def seed(root: Path, provider: str, fake_url: str) -> None:
     """Config, tracker and applications in ``root``. HTP_CONFIG must already point there."""
     import pymupdf
 
+    from backend.compensation import compensation_values
     from backend.config import load_settings
     from backend.excel.tracker import Tracker
     from backend.files.manager import FileManager
@@ -91,6 +92,7 @@ def seed(root: Path, provider: str, fake_url: str) -> None:
             "Compensation": found["compensation"], "Work_Mode": "Hybrid",
             "Employment_Type": "Permanent Full-time", "Role_Category": "Backend",
             "Subrole_Categories": "Python, SQL", "Position_Level": found["position_level"],
+            **compensation_values(found["compensation"], "Canada"),
         }
         applied = None if age is None else today - timedelta(days=age)
         session, _ = create_application(

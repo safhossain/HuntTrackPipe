@@ -5,6 +5,7 @@ import re
 from datetime import date
 from typing import Any
 
+from ..compensation import compensation_values
 from ..sessions.models import JevDerived
 from ..subroles import normalize_subroles
 from .schema_builder import FIELD_TO_COLUMN, MAX_ROLE_CATEGORIES
@@ -47,4 +48,6 @@ def row_values(derived: JevDerived, llm_output: dict[str, Any]) -> dict[str, Any
             out[column] = parse_iso_date(raw) or _clean_str(raw)
         else:
             out[column] = _clean_str(raw)
+    if "Compensation" in out:
+        out.update(compensation_values(out["Compensation"], out.get("Location_Country")))
     return out

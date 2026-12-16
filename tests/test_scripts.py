@@ -73,3 +73,76 @@ def test_purge_inputs_previews_then_deletes_only_the_matching_outcome(env, capsy
 
     assert purge_inputs.main(["--outcome", "Ghosted"]) == 0
     assert "Would delete 0 input file(s) across 0 application(s)" in capsys.readouterr().out
+
+
+# -- scripts.one_time.migrate_compensation -----------------------------------------------
+
+
+def test_migrate_compensation_adds_columns_fills_them_and_applies_fixes(env, capsys, tmp_path):
+    import json
+
+    from backend.excel.tracker import BACKUP_DIR, Tracker
+    from backend.sessions.store import SessionStore
+    from scripts.one_time import migrate_compensation
+    from tests.conftest import PRE_COMPENSATION_HEADERS, make_tracker
+
+    make_tracker(env.tracker_abs, PRE_COMPENSATION_HEADERS)  # the layout before this migration
+    tracker, store = Tracker(env.tracker_abs), SessionStore(env.applications_abs)
+    posted, estimated, wrong = (_application(env, org, "Pending") for org in ("Alpha", "Beta", "Gamma"))
+    tracker.write_row(estimated.folder, {"Compensation": "$70,001 to 80,000"}, force_columns={"Compensation"})
+    store.update(estimated.folder, lambda s: setattr(s.review, "compensation_estimated", True))
+    fixes = tmp_path / "fixes.json"
+    fixes.write_text(json.dumps({wrong.folder: {"reason": "pasted from another row", "Compensation": None}}))
+
+    assert migrate_compensation.main(["--fixes", str(fixes)]) == 0
+    out = capsys.readouterr().out
+    assert "columns to add: ['Comp_Min', 'Comp_Max', 'Comp_Currency', 'Comp_Period', 'Comp_Source']" in out
+    assert "Would write 3 row(s); 1 fix(es)." in out
+    assert f"{estimated.folder}: Currency not stated." in out.split("Check by hand")[1]
+    assert tracker.headers() == PRE_COMPENSATION_HEADERS  # preview wrote nothing
+
+    assert migrate_compensation.main(["--fixes", str(fixes), "--apply"]) == 0
+    assert "pre-migrate_compensation_" in capsys.readouterr().out
+    assert any((env.tracker_abs.parent / BACKUP_DIR).glob("pre-migrate_compensation_*.xlsx"))
+    row = tracker.read_row(posted.folder)
+    assert (row["Comp_Min"], row["Comp_Max"], row["Comp_Currency"], row["Comp_Period"], row["Comp_Source"]) == (
+        140000, 160000, "CAD", "Year", "Posted")
+    row = tracker.read_row(estimated.folder)
+    assert (row["Comp_Min"], row["Comp_Max"], row["Comp_Currency"], row["Comp_Source"]) == (70001, 80000, None, "Estimated")
+    session = store.load(estimated.folder)
+    assert session.review.compensation_estimated is False and session.review.values["Comp_Source"] == "Estimated"
+    row = tracker.read_row(wrong.folder)
+    assert row["Compensation"] is None and all(row[c] is None for c in ("Comp_Min", "Comp_Source"))
+
+    tracker.write_row(posted.folder, {"Comp_Max": 150000}, force_columns={"Comp_Max"})  # a later hand edit
+    assert migrate_compensation.main(["--apply"]) == 0
+    assert "Writing 0 row(s)" in capsys.readouterr().out
+    assert tracker.read_row(posted.folder)["Comp_Max"] == 150000
+
+
+# -- scripts.maint.export_rows ------------------------------------------------------------
+
+
+def test_export_rows_is_read_only_and_reports_excel_session_drift(env, capsys, tmp_path):
+    import json
+
+    from backend.excel.tracker import Tracker
+    from scripts.maint import export_rows
+
+    a, b = _application(env, "Alpha", "Pending"), _application(env, "Beta", "Pending")
+    (env.applications_abs / "old").mkdir()  # not an application: skipped
+    before = env.tracker_abs.read_bytes()
+
+    out = tmp_path / "rows.json"
+    assert export_rows.main(["--column", "Organization", "--column", "Comp_Min", "--posting", "--out", str(out)]) == 0
+    items = {i["folder"]: i for i in json.loads(out.read_text(encoding="utf-8"))}
+    assert set(items) == {a.folder, b.folder}
+    assert items[a.folder]["tracker"] == {"Organization": "Alpha", "Comp_Min": None}
+    assert items[a.folder]["session"] == {"Organization": "Alpha"}  # Comp_Min was never recorded
+    assert "Alpha" in items[a.folder]["posting"]
+
+    Tracker(env.tracker_abs).write_row(b.folder, {"Organization": "Beta Ltd"}, force_columns={"Organization"})
+    capsys.readouterr()
+    assert export_rows.main(["--diff"]) == 0
+    assert capsys.readouterr().out.strip() == f"{b.folder}: Organization: tracker='Beta Ltd' session='Beta'"
+    assert env.tracker_abs.read_bytes() != before  # changed only by the write above, never by the script

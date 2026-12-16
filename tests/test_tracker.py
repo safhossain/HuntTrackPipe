@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 
 from backend.excel.tracker import (
     BACKUP_DIR,
@@ -13,7 +14,7 @@ from backend.excel.tracker import (
     TrackerLocked,
 )
 
-from .conftest import HEADERS, LEGACY_HEADERS, make_tracker
+from .conftest import HEADERS, LEGACY_HEADERS, PRE_COMPENSATION_HEADERS, make_tracker
 
 
 @pytest.fixture
@@ -60,7 +61,7 @@ def test_first_write_uses_seed_row_and_defaults(tracker: Tracker):
     assert row["Application_Status"] == "Not Applied" and row["Outcome"] == "Pending"
     assert str(row["Days_Since_Applied"]).startswith("=IF(")
     assert row["Position_Title"] is None
-    assert _table_ref(tracker.path) == "A1:W2"
+    assert _table_ref(tracker.path) == f"A1:{get_column_letter(len(HEADERS))}2"
     assert "Position_Title" not in rep.written
 
 
@@ -68,7 +69,7 @@ def test_second_folder_appends_and_extends_table(tracker: Tracker):
     tracker.write_row("F1", {"Organization": "Acme"})
     rep = tracker.write_row("F2", {"Organization": "Beta"})
     assert rep.row == 3 and rep.created
-    assert _table_ref(tracker.path) == "A1:W3"
+    assert _table_ref(tracker.path) == f"A1:{get_column_letter(len(HEADERS))}3"
     assert [r["Folder"] for r in tracker.read_all()] == ["F1", "F2"]
     assert str(tracker.read_row("F2")["Days_Since_Applied"]).startswith("=IF(")
 
@@ -155,7 +156,8 @@ def test_sync_list_validations_by_header(tracker: Tracker):
         "Found_From": ["HiringCafe", "Referral"],
         "Missing_Col": ["Nope"],  # ignored
     })
-    assert set(touched) == {"Applied_Through", "Found_From"}
+    # The number columns' "decimal >= 0" validation is refreshed with the lists.
+    assert set(touched) == {"Applied_Through", "Found_From", "Comp_Min", "Comp_Max"}
     wb = load_workbook(tracker.path)
     dvs = {str(dv.sqref): dv.formula1 for dv in wb.active.data_validations.dataValidation}
     assert any("Lever" in f for f in dvs.values())
@@ -309,14 +311,14 @@ def test_add_reapplied_column_migrates_legacy_tracker(tmp_path: Path):
 
     result = t.add_reapplied_column()
     assert result == {"added": True, "formulas_updated": 2, "calculated_columns": ["Days_Since_Applied"]}
-    assert t.headers() == HEADERS
+    assert t.headers() == PRE_COMPENSATION_HEADERS
     assert _table_ref(path) == "A1:W3"
     ws = load_workbook(path)["Sheet1"]
     table = ws.tables["Applications"]
-    assert [c.name for c in table.tableColumns] == HEADERS
+    assert [c.name for c in table.tableColumns] == PRE_COMPENSATION_HEADERS
     calc = next(c for c in table.tableColumns if c.name == "Days_Since_Applied").calculatedColumnFormula
     assert calc.attr_text == REAPPLIED_FORMULA_COLS["Days_Since_Applied"][1:]
-    assert ws.cell(2, len(HEADERS)).number_format == "yyyy-mm-dd"
+    assert ws.cell(2, len(PRE_COMPENSATION_HEADERS)).number_format == "yyyy-mm-dd"
     for folder in ("F1", "F2"):
         assert t.read_row(folder)["Days_Since_Applied"] == REAPPLIED_FORMULA_COLS["Days_Since_Applied"]
     assert t.read_row("F1")["Applied_Date"] == date(2026, 11, 16)
@@ -343,3 +345,38 @@ def test_old_formula_is_upgraded_on_write(tmp_path: Path):
     t = Tracker(path)
     t.write_row("F1", {"Organization": "Acme"})
     assert t.read_row("F1")["Days_Since_Applied"] == REAPPLIED_FORMULA_COLS["Days_Since_Applied"]
+
+
+def test_numbers_get_a_number_format_and_the_columns_a_number_validation(tracker: Tracker):
+    tracker.write_row("F1", {"Comp_Min": 59500, "Comp_Max": 21.5}, list_options={"Comp_Currency": ["CAD", "USD"]})
+    ws = load_workbook(tracker.path)["Sheet1"]
+    assert ws.cell(2, HEADERS.index("Comp_Min") + 1).number_format == "#,##0"
+    assert ws.cell(2, HEADERS.index("Comp_Max") + 1).number_format == "#,##0.00"
+    assert tracker.read_row("F1")["Comp_Min"] == 59500
+    decimals = {str(dv.sqref): dv for dv in ws.data_validations.dataValidation if dv.type == "decimal"}
+    letters = {get_column_letter(HEADERS.index(c) + 1) for c in ("Comp_Min", "Comp_Max")}
+    assert {ref[0:2].rstrip("0123456789") for ref in decimals} == letters
+    assert all(dv.operator == "greaterThanOrEqual" and dv.formula1 == "0" for dv in decimals.values())
+
+
+def test_add_columns_appends_styled_columns_once(tmp_path: Path):
+    from backend.excel.tracker import ColumnSpec
+
+    path = make_tracker(tmp_path / "old.xlsx", PRE_COMPENSATION_HEADERS)
+    t = Tracker(path, backups_keep=2)
+    t.write_row("F1", {"Organization": "Acme", "Compensation": "$1"})
+    specs = [ColumnSpec("Comp_Min", like="Compensation", number_format="#,##0"), ColumnSpec("Comp_Currency")]
+    assert t.add_columns(specs, list_options={"Comp_Currency": ["CAD", "USD"]}) == ["Comp_Min", "Comp_Currency"]
+    assert t.headers() == [*PRE_COMPENSATION_HEADERS, "Comp_Min", "Comp_Currency"]
+    ws = load_workbook(path)["Sheet1"]
+    assert [c.name for c in ws.tables["Applications"].tableColumns] == t.headers()
+    assert ws.cell(2, len(PRE_COMPENSATION_HEADERS) + 1).number_format == "#,##0"
+    assert any(dv.type == "list" and "USD" in dv.formula1 for dv in ws.data_validations.dataValidation)
+    assert t.add_columns(specs) == []
+    assert t.read_row("F1")["Compensation"] == "$1"
+
+
+def test_a_missing_migrated_column_names_its_migration(tmp_path: Path):
+    t = Tracker(make_tracker(tmp_path / "old.xlsx", PRE_COMPENSATION_HEADERS))
+    with pytest.raises(TrackerError, match="migrate_compensation --apply"):
+        t.write_row("F1", {"Comp_Min": 1})

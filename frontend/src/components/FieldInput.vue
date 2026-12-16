@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // One tracker column -> the right input (select for dropdown columns, date for Applied_Date / Reapplied_Date, text otherwise).
 // Editable option columns (Application_Status, Outcome, Applied_Through, Found_From) can grow via "Add…".
-// Compensation shows a compact "Estimated." toggle (session-only; not an Excel column).
-import { computed, ref } from 'vue'
+// Compensation has a "Fill pay fields" button: the parent reads Comp_Min / Comp_Max / Comp_Currency /
+// Comp_Period from the text (POST /extract/compensation) and puts them in the form for review.
+// Number columns (meta.number_columns) take digits; the API also accepts "85k" or "$85,000".
+import { computed, ref, useId } from 'vue'
 import { api, ApiError, type RowValue } from '../api/client'
 import { useAppStore } from '../stores/app'
 import { outcomeLabel, postingUrlHref } from '../utils'
@@ -11,20 +13,22 @@ const props = defineProps<{
   column: string
   modelValue: RowValue
   hint?: string
-  /** Compensation only: optional Estimated? flag (session.json, not Excel). */
-  estimated?: boolean
 }>()
 const emit = defineEmits<{
   'update:modelValue': [value: RowValue]
-  'update:estimated': [value: boolean]
+  /** Compensation only: fill the structured pay fields from this text. */
+  'fill-pay': []
 }>()
 const app = useAppStore()
 
 const ADD = '__htp_add__'
+// The label names the control by id: its Open / Copy link / Fill pay fields buttons must not become the labelled control.
+const controlId = useId()
 const options = computed(() => app.meta?.options[props.column] ?? null)
 const editable = computed(() => Boolean(app.meta?.editable_option_columns?.includes(props.column)))
 const isDate = computed(() => props.column === 'Applied_Date' || props.column === 'Reapplied_Date')
 const isCompensation = computed(() => props.column === 'Compensation')
+const isNumber = computed(() => Boolean(app.meta?.number_columns?.includes(props.column)))
 const str = computed(() => (props.modelValue === null || props.modelValue === undefined ? '' : String(props.modelValue)))
 const adding = ref(false)
 const selectEl = ref<HTMLSelectElement | null>(null)
@@ -44,11 +48,10 @@ async function copyPostingLink() {
 
 function onInput(ev: Event) {
   const v = (ev.target as HTMLInputElement | HTMLSelectElement).value
-  emit('update:modelValue', v === '' ? null : v)
-}
-
-function toggleEstimated() {
-  emit('update:estimated', !props.estimated)
+  if (v === '') return emit('update:modelValue', null)
+  // A plain number stays a number, so retyping the stored value is not an edit.
+  if (isNumber.value && /^\d+(\.\d+)?$/.test(v.trim())) return emit('update:modelValue', Number(v.trim()))
+  emit('update:modelValue', v)
 }
 
 async function onSelectChange(ev: Event) {
@@ -85,7 +88,7 @@ async function onSelectChange(ev: Event) {
 </script>
 
 <template>
-  <label class="block min-w-0">
+  <label class="block min-w-0" :for="controlId">
     <span class="label">
       {{ column.replace(/_/g, ' ') }}
       <a
@@ -102,10 +105,19 @@ async function onSelectChange(ev: Event) {
         class="ml-1 inline-block rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0 text-[10px] font-semibold normal-case leading-4 tracking-normal text-indigo-700 hover:bg-indigo-100"
         @click.stop="copyPostingLink"
       >Copy link</button>
+      <button
+        v-if="isCompensation"
+        type="button"
+        class="ml-1.5 inline-block rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0 text-[10px] font-semibold normal-case leading-4 tracking-normal text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+        :disabled="!str.trim()"
+        title="Read min, max, currency and period from this text into the fields below (review, then save)"
+        @click.stop.prevent="emit('fill-pay')"
+      >Fill pay fields</button>
       <span v-if="hint" class="ml-1 normal-case text-slate-400">{{ hint }}</span>
     </span>
     <select
       v-if="options"
+      :id="controlId"
       ref="selectEl"
       class="input"
       :value="str"
@@ -116,30 +128,9 @@ async function onSelectChange(ev: Event) {
       <option v-if="editable" :value="ADD">Add…</option>
       <option v-for="o in options" :key="o" :value="o">{{ column === 'Outcome' ? outcomeLabel(o) : o }}</option>
     </select>
-    <input v-else-if="isDate" type="date" class="input" :value="str.slice(0, 10)" @input="onInput" />
-    <div v-else-if="isCompensation" class="flex min-w-0 items-end gap-1.5">
-      <input
-        type="text"
-        class="input min-w-0 flex-1"
-        :value="str"
-        placeholder="e.g. CAD 80,000 / year"
-        @input="onInput"
-      />
-      <div class="flex shrink-0 flex-col items-center gap-0.5 pb-0.5">
-        <span class="text-[10px] leading-none text-slate-500">Estimated.</span>
-        <button
-          type="button"
-          role="checkbox"
-          :aria-checked="estimated ? 'true' : 'false'"
-          class="flex h-8 w-8 items-center justify-center rounded border text-sm font-semibold leading-none transition"
-          :class="estimated
-            ? 'border-amber-400 bg-amber-50 text-amber-800'
-            : 'border-slate-300 bg-white text-slate-400 hover:border-slate-400'"
-          title="Mark compensation as estimated (saved in session, not Excel)"
-          @click.prevent="toggleEstimated"
-        >{{ estimated ? '✓' : '' }}</button>
-      </div>
-    </div>
-    <input v-else type="text" class="input" :value="str" :placeholder="column === 'Deadline' ? 'YYYY-MM-DD or phrase' : ''" @input="onInput" />
+    <input v-else-if="isDate" :id="controlId" type="date" class="input" :value="str.slice(0, 10)" @input="onInput" />
+    <input v-else-if="isCompensation" :id="controlId" type="text" class="input" :value="str" placeholder="e.g. CAD 80,000 / year" @input="onInput" />
+    <input v-else-if="isNumber" :id="controlId" type="text" inputmode="decimal" class="input" :value="str" placeholder="e.g. 85000" @input="onInput" />
+    <input v-else :id="controlId" type="text" class="input" :value="str" :placeholder="column === 'Deadline' ? 'YYYY-MM-DD or phrase' : ''" @input="onInput" />
   </label>
 </template>

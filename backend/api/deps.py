@@ -5,6 +5,7 @@ from datetime import date
 from typing import Any
 
 from ..columns import DATE_COLUMNS
+from ..compensation import NUMBER_COLUMNS, parse_amount
 from ..config import Settings, settings
 from ..excel.tracker import Tracker, WriteReport
 from ..llm.postprocess import parse_iso_date
@@ -36,8 +37,9 @@ def report_model(r: WriteReport) -> WriteReportModel:
 
 
 def coerce_row_values(values: dict[str, Any]) -> dict[str, Any]:
-    """JSON -> Excel-ready values: ISO strings in date columns become dates;
-    empty strings become None (so they are not written)."""
+    """JSON -> Excel-ready values: ISO strings in date columns become dates, number
+    columns become numbers ("85k" -> 85000; ValueError for other text); empty strings
+    become None (so they are not written)."""
     out: dict[str, Any] = {}
     for col, v in values.items():
         if isinstance(v, str):
@@ -47,5 +49,7 @@ def coerce_row_values(values: dict[str, Any]) -> dict[str, Any]:
         if v is not None and col in DATE_COLUMNS and not isinstance(v, date):
             parsed = parse_iso_date(v)
             v = parsed if parsed is not None else v
+        if col in NUMBER_COLUMNS:
+            v = parse_amount(v)
         out[col] = v
     return out

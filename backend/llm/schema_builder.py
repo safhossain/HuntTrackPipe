@@ -63,7 +63,9 @@ FIELD_SPECS: dict[str, dict[str, Any]] = {
         "for remote-only postings that name no office city."
     ),
     "compensation": _nullable_string(
-        "Pay as written, including currency and period, e.g. 'CAD 80,000-95,000 / year' or '$35/hour'. null if no numeric pay is stated."
+        "Pay as written, including currency and period, e.g. 'CAD 80,000-95,000 / year' or '$35/hour'. "
+        "When several bands are given (by location, grade or level), list each with its label, separated by '; ', "
+        "e.g. '$97,600 - $139,000 USD (US); $125,320 - $142,783 CAD (Toronto)'. null if no numeric pay is stated."
     ),
     "work_mode": _nullable_enum(
         list(WORK_MODE_VALUES.values()),

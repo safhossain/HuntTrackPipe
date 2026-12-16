@@ -30,8 +30,6 @@ from ..models import (
     SessionDetail,
     NotesRequest,
     NotesResponse,
-    SessionFlagsRequest,
-    SessionFlagsResponse,
     SessionListResponse,
     SessionSummary,
 )
@@ -86,7 +84,6 @@ def create_session(req: CreateSessionRequest) -> CreateSessionResponse:
         extraction=ex,
         manual=coerce_row_values(req.manual),
         allow_duplicate=req.allow_duplicate,
-        compensation_estimated=req.compensation_estimated,
     )
     return CreateSessionResponse(session=session, report=report_model(report))
 
@@ -162,19 +159,6 @@ def duplicate_session(folder: str, req: DuplicateSessionRequest) -> CreateSessio
         values=coerce_row_values(req.values),
     )
     return CreateSessionResponse(session=session, report=report_model(report))
-
-
-@router.put("/{folder}/flags", response_model=SessionFlagsResponse)
-def put_session_flags(folder: str, req: SessionFlagsRequest) -> SessionFlagsResponse:
-    """Persist UI-only session flags (not Excel columns), e.g. Compensation Estimated."""
-    store, _ = _load_or_404(folder)
-
-    def apply(s: Session) -> None:
-        if req.compensation_estimated is not None:
-            s.review.compensation_estimated = req.compensation_estimated
-
-    session = store.update(folder, apply)
-    return SessionFlagsResponse(compensation_estimated=session.review.compensation_estimated)
 
 
 @router.put("/{folder}/notes", response_model=NotesResponse)

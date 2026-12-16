@@ -7,6 +7,7 @@ from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
+from backend.compensation import COMP_COLUMNS
 from backend.excel.tracker import formulas_for
 
 HEADERS = [
@@ -14,14 +15,17 @@ HEADERS = [
     "Deadline", "Applied_Date", "Posting_URL", "Application_Status", "Recruiter_Name", "Recruiter_Contact",
     "Outcome", "Role_Category", "Subrole_Categories", "Position_Level", "Days_Since_Applied", "Applied_Through",
     "Folder", "Found_From", "Location_Country", "Location_City", "Reapplied_Date",
+    # Appended by scripts/one_time/migrate_compensation.py.
+    *COMP_COLUMNS,
 ]
-# The tracker layout before the Reapplied_Date migration.
-LEGACY_HEADERS = [h for h in HEADERS if h != "Reapplied_Date"]
+# Each one-time migration appends columns; these are the layouts before them, newest first.
+PRE_COMPENSATION_HEADERS = [h for h in HEADERS if h not in COMP_COLUMNS]
+LEGACY_HEADERS = [h for h in PRE_COMPENSATION_HEADERS if h != "Reapplied_Date"]  # before Reapplied_Date
 
 
 def make_tracker(path: Path, headers: list[str] = HEADERS) -> Path:
-    """Minimal clone of the real tracker: 23 headers, table ``Applications`` over A1:W2,
-    one empty seed row carrying the Days_Since_Applied formula."""
+    """Minimal clone of the real tracker: the current headers, table ``Applications``
+    over the header row and one empty seed row carrying the Days_Since_Applied formula."""
     wb = Workbook()
     ws = wb.active
     ws.title = "Sheet1"

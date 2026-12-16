@@ -29,6 +29,8 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.table import Table, TableColumn, TableFormula
 from openpyxl.worksheet.worksheet import Worksheet
 
+from ..compensation import COMP_COLUMNS, NUMBER_COLUMNS
+
 TABLE_NAME = "Applications"
 FOLDER_COL = "Folder"
 REAPPLIED_COL = "Reapplied_Date"
@@ -45,6 +47,14 @@ REAPPLIED_FORMULA_COLS: dict[str, str] = {
     ),
 }
 DATE_COLS = {"Applied_Date", REAPPLIED_COL, "Deadline"}
+# Columns added to an existing tracker by a one-time migration -> the command that adds them.
+MIGRATIONS: dict[str, str] = {
+    REAPPLIED_COL: "npm run py -- -m scripts.one_time.migrate_reapplied_date",
+    **{c: "npm run py -- -m scripts.one_time.migrate_compensation --apply" for c in COMP_COLUMNS},
+}
+NUMBER_COLS = frozenset(NUMBER_COLUMNS)
+NUMBER_FORMAT = "#,##0"
+DECIMAL_FORMAT = "#,##0.00"
 # The user's decision (ask before changing): an Applied row still Pending this many calendar
 # days after its latest application date becomes Ghosted. Needs the options pinned in
 # tests/test_rules.py::test_status_options_keep_the_values_the_engine_writes.
@@ -172,6 +182,56 @@ def _apply_list_validations(
         ws.add_data_validation(dv)
         touched.append(name)
     return touched
+
+
+def _apply_number_validations(
+    ws: Worksheet, headers: dict[str, int], *, body_first_row: int, body_last_row: int,
+) -> list[str]:
+    """Excel "decimal >= 0" validation on the number columns' table body, so a typed
+    "85k" is refused in Excel instead of being saved as text."""
+    if body_last_row < body_first_row:
+        return []
+    touched: list[str] = []
+    dvs = ws.data_validations.dataValidation
+    for name in sorted(NUMBER_COLS):
+        if name not in headers:
+            continue
+        col = headers[name]
+        dvs[:] = [dv for dv in dvs if not _dv_covers_column(dv, col)]
+        dv = DataValidation(
+            type="decimal", operator="greaterThanOrEqual", formula1="0", allow_blank=True,
+            showErrorMessage=True, errorTitle=name, error="Enter a number only, e.g. 85000 or 21.50.",
+        )
+        letter = get_column_letter(col)
+        dv.add(f"{letter}{body_first_row}:{letter}{body_last_row}")
+        ws.add_data_validation(dv)
+        touched.append(name)
+    return touched
+
+
+def _apply_validations(
+    ws: Worksheet, headers: dict[str, int], options_by_header: dict[str, list[str]],
+    *, body_first_row: int, body_last_row: int,
+) -> list[str]:
+    """Every validation HTP keeps on the table body: the dropdown lists and the number columns."""
+    bounds = {"body_first_row": body_first_row, "body_last_row": body_last_row}
+    return _apply_list_validations(ws, headers, options_by_header, **bounds) + _apply_number_validations(
+        ws, headers, **bounds,
+    )
+
+
+def number_format_for(value: int | float) -> str:
+    return NUMBER_FORMAT if float(value).is_integer() else DECIMAL_FORMAT
+
+
+@dataclass(frozen=True)
+class ColumnSpec:
+    """A column to append to the Applications table (see ``Tracker.add_columns``).
+    ``like`` names an existing column whose header/body style and width are copied."""
+
+    name: str
+    like: str | None = None
+    number_format: str | None = None
 
 
 class TrackerError(RuntimeError):
@@ -515,7 +575,7 @@ class Tracker:
         wb, ws, table = self._open()
         headers = self._headers(ws, table)
         _min_c, min_row, _max_c, max_row = self._bounds(table)
-        touched = _apply_list_validations(
+        touched = _apply_validations(
             ws, headers, options_by_header, body_first_row=min_row + 1, body_last_row=max_row,
         )
         if touched:
@@ -597,6 +657,60 @@ class Tracker:
         log.info("deleted tracker columns: %s (table now %s)", present, ref)
         return present
 
+    def _add_columns(self, ws: Worksheet, table: Table, headers: dict[str, int], specs: list[ColumnSpec]) -> list[str]:
+        """Append ``specs`` missing from ``headers`` to the right edge of the table, in order.
+        Updates ``headers``; refuses when the cells right of the table are not empty."""
+        missing = [spec for spec in specs if spec.name not in headers]
+        if not missing:
+            return []
+        _, header_row, max_col, max_row = self._bounds(table)
+        first, last = max_col + 1, max_col + len(missing)
+        for col in range(first, last + 1):
+            if any(not _is_empty(ws.cell(r, col).value) for r in range(header_row, max_row + 1)):
+                raise TrackerError(
+                    f"Column {get_column_letter(col)} next to the table is not empty; clear it before adding "
+                    f"{', '.join(spec.name for spec in missing)}."
+                )
+        for col, spec in enumerate(missing, start=first):
+            header = ws.cell(header_row, col, spec.name)
+            header._style = copy(ws.cell(header_row, max_col)._style)
+            like = headers.get(spec.like) if spec.like else None
+            for r in range(header_row + 1, max_row + 1):
+                cell = ws.cell(r, col)
+                if like:
+                    cell._style = copy(ws.cell(r, like)._style)
+                if spec.number_format:
+                    cell.number_format = spec.number_format
+            if like:
+                width = ws.column_dimensions[get_column_letter(like)].width
+                if width:
+                    ws.column_dimensions[get_column_letter(col)].width = width
+            headers[spec.name] = col
+        self._extend_table_cols(table, last)
+        _append_table_columns(table, [spec.name for spec in missing])
+        return [spec.name for spec in missing]
+
+    @tracker_write()
+    def add_columns(self, specs: list[ColumnSpec], list_options: dict[str, list[str]] | None = None) -> list[str]:
+        """One-time migrations: append the missing ``specs`` to the Applications table and
+        refresh the body validations (dropdowns from ``list_options``, number columns).
+        Idempotent; returns the names added."""
+        self.check_writable()
+        wb, ws, table = self._open()
+        try:
+            headers = self._headers(ws, table)
+            added = self._add_columns(ws, table, headers, specs)
+            if added:
+                _, header_row, _, max_row = self._bounds(table)
+                _apply_validations(
+                    ws, headers, list_options or {}, body_first_row=header_row + 1, body_last_row=max_row,
+                )
+                self._save(wb)
+                log.info("added tracker columns: %s (table now %s)", added, table.ref)
+            return added
+        finally:
+            wb.close()
+
     @tracker_write()
     def add_reapplied_column(self) -> dict[str, Any]:
         """One-time migration: append ``Reapplied_Date`` to the table and switch the
@@ -606,29 +720,10 @@ class Tracker:
         wb, ws, table = self._open()
         try:
             headers = self._headers(ws, table)
-            min_col, header_row, max_col, max_row = self._bounds(table)
-            added = REAPPLIED_COL not in headers
-            if added:
-                col = max_col + 1
-                if any(not _is_empty(ws.cell(r, col).value) for r in range(header_row, max_row + 1)):
-                    raise TrackerError(
-                        f"Column {get_column_letter(col)} next to the table is not empty; clear it before adding {REAPPLIED_COL}."
-                    )
-                header = ws.cell(header_row, col, REAPPLIED_COL)
-                header._style = copy(ws.cell(header_row, max_col)._style)
-                applied_col = headers.get("Applied_Date")
-                for r in range(header_row + 1, max_row + 1):
-                    cell = ws.cell(r, col)
-                    if applied_col:
-                        cell._style = copy(ws.cell(r, applied_col)._style)
-                    cell.number_format = DATE_FORMAT
-                if applied_col:
-                    width = ws.column_dimensions[get_column_letter(applied_col)].width
-                    if width:
-                        ws.column_dimensions[get_column_letter(col)].width = width
-                self._extend_table_cols(table, col)
-                _append_table_columns(table, [REAPPLIED_COL])
-                headers[REAPPLIED_COL] = col
+            _, header_row, _, max_row = self._bounds(table)
+            added = bool(self._add_columns(
+                ws, table, headers, [ColumnSpec(REAPPLIED_COL, like="Applied_Date", number_format=DATE_FORMAT)],
+            ))
 
             formulas = formulas_for(headers)
             updated = 0
@@ -686,7 +781,11 @@ class Tracker:
         headers = self._headers(ws, table)
         unknown = [c for c in values if c not in headers]
         if unknown:
-            raise TrackerError(f"Unknown tracker column(s): {unknown}. Headers: {list(headers)}")
+            hint = ""
+            if set(unknown) & set(MIGRATIONS):
+                scripts = sorted({MIGRATIONS[c] for c in unknown if c in MIGRATIONS})
+                hint = " Close Excel and run: " + "; ".join(scripts)
+            raise TrackerError(f"Unknown tracker column(s): {unknown}. Headers: {list(headers)}.{hint}")
 
         row = self._find_row(ws, table, folder)
         if new_folder:
@@ -728,6 +827,9 @@ class Tracker:
             elif column in DATE_COLS and isinstance(value, (date, datetime)):
                 cell.value = value if isinstance(value, datetime) else datetime(value.year, value.month, value.day)
                 cell.number_format = DATE_FORMAT
+            elif column in NUMBER_COLS and isinstance(value, (int, float)) and not isinstance(value, bool):
+                cell.value = value
+                cell.number_format = number_format_for(value)
             else:
                 cell.value = value
             report.written[column] = value
@@ -745,7 +847,7 @@ class Tracker:
 
         if list_options:
             _min_c, min_row, _max_c, max_row = self._bounds(table)
-            _apply_list_validations(
+            _apply_validations(
                 ws, headers, list_options, body_first_row=min_row + 1, body_last_row=max_row,
             )
 

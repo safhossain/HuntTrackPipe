@@ -55,7 +55,8 @@ class Review(BaseModel):
     values: dict[str, Any] = Field(default_factory=dict)
     written_at: str | None = None
     pending_write: dict[str, Any] | None = None
-    # UI-only flag; not written to Excel. Marks Compensation as a user estimate.
+    # Legacy: the Compensation "Estimated" toggle before Comp_Source. Nothing reads it
+    # except scripts/one_time/migrate_compensation.py, which moves it into Comp_Source.
     compensation_estimated: bool = False
 
 

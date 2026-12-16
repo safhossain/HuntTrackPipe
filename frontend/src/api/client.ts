@@ -96,6 +96,8 @@ export interface Meta {
   manual_columns: string[]
   engine_columns: string[]
   date_columns: string[]
+  /** Excel number columns (Comp_Min / Comp_Max): typed text like "85k" is parsed by the API. */
+  number_columns: string[]
   options: Record<string, string[]>
   editable_option_columns: string[]
   doc_types: string[]
@@ -321,7 +323,6 @@ export interface Session {
     values: Row
     written_at: string | null
     pending_write: { values: Row; force_columns: string[] } | null
-    compensation_estimated: boolean
   }
   upload_mode: string
   upload_mode_source: string
@@ -368,6 +369,12 @@ export const api = {
   logs: (lines = 200) => request<LogsResponse>(`/logs?lines=${lines}`),
   extract: (posting_text: string, use_jev: boolean, use_llm: boolean) =>
     request<ExtractResponse>('/extract', { method: 'POST', body: JSON.stringify({ posting_text, use_jev, use_llm }) }),
+  /** Comp_Min / Comp_Max / Comp_Currency / Comp_Period read from a Compensation text. Writes nothing. */
+  parseCompensation: (text: RowValue, country: RowValue) =>
+    request<{ values: Row; notes: string[] }>('/extract/compensation', {
+      method: 'POST',
+      body: JSON.stringify({ text: text === null ? null : String(text), country: country === null ? null : String(country) }),
+    }),
   sessions: () => request<SessionListResponse>('/sessions'),
   session: (folder: string) => request<SessionDetail>(`/sessions/${encodeURIComponent(folder)}`),
   createSession: (body: {
@@ -376,7 +383,6 @@ export const api = {
     extraction: ExtractResponse
     manual: Row
     allow_duplicate?: boolean
-    compensation_estimated?: boolean
   }) => request<{ session: Session; report: WriteReport }>('/sessions', { method: 'POST', body: JSON.stringify(body) }),
   deleteSession: (folder: string) =>
     request<{ warning: string | null }>(`/sessions/${encodeURIComponent(folder)}`, { method: 'DELETE' }),
@@ -384,11 +390,6 @@ export const api = {
     request<{ session: Session; report: WriteReport }>(`/sessions/${encodeURIComponent(folder)}/duplicate`, {
       method: 'POST',
       body: JSON.stringify({ values }),
-    }),
-  setSessionFlags: (folder: string, flags: { compensation_estimated?: boolean }) =>
-    request<{ compensation_estimated: boolean }>(`/sessions/${encodeURIComponent(folder)}/flags`, {
-      method: 'PUT',
-      body: JSON.stringify(flags),
     }),
   setSessionNotes: (folder: string, notes: string) =>
     request<{ notes: string }>(`/sessions/${encodeURIComponent(folder)}/notes`, {

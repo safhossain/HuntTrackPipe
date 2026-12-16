@@ -493,10 +493,15 @@ def test_create_duplicate_and_reextract_flow(client, env, monkeypatch):
 
     detail = client.get(f"/api/sessions/{folder}").json()
     assert detail["row"]["Organization"] == "Acme Corp" and detail["row_error"] is None
-    assert detail["session"]["review"]["compensation_estimated"] is False
-    fr = client.put(f"/api/sessions/{folder}/flags", json={"compensation_estimated": True})
-    assert fr.status_code == 200 and fr.json()["compensation_estimated"] is True
-    assert client.get(f"/api/sessions/{folder}").json()["session"]["review"]["compensation_estimated"] is True
+    # Structured pay columns: typed numbers are stored as numbers; Comp_Source is an ordinary column.
+    pay = {"Comp_Min": "140k", "Comp_Max": "160,000", "Comp_Currency": "CAD", "Comp_Period": "Year", "Comp_Source": "Estimated"}
+    r = client.put(f"/api/sessions/{folder}/row", json={"values": pay})
+    assert r.status_code == 200, r.text
+    row = r.json()["row"]
+    assert (row["Comp_Min"], row["Comp_Max"], row["Comp_Currency"], row["Comp_Source"]) == (140000, 160000, "CAD", "Estimated")
+    assert client.get(f"/api/sessions/{folder}").json()["session"]["review"]["values"]["Comp_Min"] == 140000
+    bad = client.put(f"/api/sessions/{folder}/row", json={"values": {"Comp_Max": "about 90k"}, "force_columns": ["Comp_Max"]})
+    assert bad.status_code == 400 and "Not a number" in bad.json()["detail"]
     nr = client.put(f"/api/sessions/{folder}/notes", json={"notes": "follow up Tuesday"})
     assert nr.status_code == 200 and nr.json()["notes"] == "follow up Tuesday"
     assert client.get(f"/api/sessions/{folder}").json()["session"]["notes"] == "follow up Tuesday"
@@ -942,3 +947,13 @@ def test_slow_requests_keep_what_was_saved_meanwhile(client, env, session, monke
     assert client.post(f"{base}/files/combine", json={}).status_code == 200
     saved = store.load(folder)
     assert saved.notes == "typed during combine" and saved.files.combined is not None
+
+
+def test_compensation_parse_endpoint_reads_the_band_and_writes_nothing(client, env):
+    r = client.post("/api/extract/compensation", json={"text": "$59,500 - $84,000", "country": "Canada"})
+    assert r.status_code == 200, r.text
+    assert r.json()["values"] == {"Comp_Min": 59500, "Comp_Max": 84000, "Comp_Currency": "CAD", "Comp_Period": "Year"}
+    assert r.json()["notes"] == ["Currency taken from Location_Country (Canada)."]
+    r = client.post("/api/extract/compensation", json={"text": "Competitive salary"})
+    assert r.json()["values"] == dict.fromkeys(["Comp_Min", "Comp_Max", "Comp_Currency", "Comp_Period"])
+    assert r.json()["notes"] == ["No number found in Compensation."]

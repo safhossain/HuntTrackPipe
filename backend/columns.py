@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
 
+from .compensation import COMP_COLUMNS, COMP_CURRENCY, COMP_PERIOD, COMP_SOURCE, CURRENCIES, NUMBER_COLUMNS, PERIODS, SOURCES
 from .jev.questions import EMPLOYMENT_TYPE_VALUES, ROLE_CATEGORY_VALUES, WORK_MODE_VALUES
 from .naming import DOC_TYPES
 
@@ -23,6 +24,7 @@ EXTRACTED_COLUMNS: tuple[str, ...] = (
     "Location_Country",
     "Location_City",
     "Compensation",
+    *COMP_COLUMNS,  # derived from Compensation (backend/compensation.py)
     "Work_Mode",
     "Employment_Type",
     "Deadline",
@@ -61,6 +63,9 @@ EDITABLE_OPTION_COLUMNS: tuple[str, ...] = (
 
 # Reinforced onto the Applications table body on every tracker write / sync.
 LIST_SYNC_COLUMNS: tuple[str, ...] = (
+    COMP_CURRENCY,
+    COMP_PERIOD,
+    COMP_SOURCE,
     "Work_Mode",
     "Employment_Type",
     "Application_Status",
@@ -86,6 +91,9 @@ DEFAULT_OPTIONS: dict[str, list[str]] = {
     "Applied_Through": ["Org-Portal", "Indeed", "LinkedIn", "Email", "Workday", "Greenhouse", "AshbyHQ", "UltiPro", "Other"],
     "Found_From": ["HiringCafe", "LinkedIn", "Indeed", "GCJobs", "CRA", "Other"],
     "Role_Category": list(ROLE_CATEGORY_VALUES.values()),
+    COMP_CURRENCY: list(CURRENCIES),
+    COMP_PERIOD: list(PERIODS),
+    COMP_SOURCE: list(SOURCES),
 }
 
 # Back-compat alias for shipped defaults (prefer resolved_options()).
@@ -125,6 +133,7 @@ def meta_payload(cfg: Settings | None = None) -> dict[str, Any]:
         "manual_columns": list(MANUAL_COLUMNS),
         "engine_columns": list(ENGINE_COLUMNS),
         "date_columns": list(DATE_COLUMNS),
+        "number_columns": list(NUMBER_COLUMNS),
         "options": resolved_options(cfg_options),
         "editable_option_columns": list(EDITABLE_OPTION_COLUMNS),
         "doc_types": _dropdown_order(DOC_TYPES),

@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError, type DiffEntry, type FilesView, type QAView, type ReextractResponse, type Row, type RowValue, type SessionDetail } from '../api/client'
 import FieldInput from '../components/FieldInput.vue'
+import { fillPayFields } from '../pay'
 import FilesPanel from '../components/FilesPanel.vue'
 import JevPanel from '../components/JevPanel.vue'
 import QaPanel from '../components/QaPanel.vue'
@@ -155,17 +156,10 @@ function setField(c: string, v: RowValue) {
   form[c] = v
 }
 
-const compensationEstimated = computed(() => detail.value?.session.review.compensation_estimated ?? false)
-
-async function setCompensationEstimated(v: boolean) {
-  if (!detail.value) return
-  const prev = detail.value.session.review.compensation_estimated
-  detail.value.session.review.compensation_estimated = v
+async function fillPay() {
   try {
-    const r = await api.setSessionFlags(props.folder, { compensation_estimated: v })
-    detail.value.session.review.compensation_estimated = r.compensation_estimated
+    for (const note of await fillPayFields(form, setField)) app.toast(note, 'info', 8000)
   } catch (e) {
-    detail.value.session.review.compensation_estimated = prev
     app.toast(errorText(e), 'error')
   }
 }
@@ -493,9 +487,8 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
             :column="c"
             :model-value="form[c] ?? null"
             :hint="dirty.includes(c) ? '• edited' : undefined"
-            :estimated="c === 'Compensation' ? compensationEstimated : undefined"
             @update:model-value="(v) => setField(c, v)"
-            @update:estimated="setCompensationEstimated"
+            @fill-pay="fillPay"
           />
         </div>
       </div>

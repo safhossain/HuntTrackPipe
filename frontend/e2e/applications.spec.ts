@@ -9,6 +9,9 @@ test('new application: extract, review, create, and see it on the dashboard', as
   await page.getByRole('button', { name: 'Run extraction' }).click()
   await expect(page.getByLabel(/^organization/i)).toHaveValue(organization)
   await expect(page.getByLabel(/^requisition id/i)).toHaveValue(requisitionId)
+  // The structured pay columns are read from the extracted Compensation text.
+  await expect(page.getByLabel(/^comp min/i)).toHaveValue('90000')
+  await expect(page.getByLabel(/^comp source/i)).toHaveValue('Posted')
 
   await page.getByRole('button', { name: 'Create application' }).click()
   await expect(page).toHaveURL(new RegExp(`/sessions/${requisitionId}_`))
@@ -58,6 +61,24 @@ test('an edited field is written to the tracker', async ({ page, newApplication 
   await expect(page.getByText(/Saved \d+ cell/)).toBeVisible()
   await page.reload()
   await expect(page.getByLabel(/^position level/i)).toHaveValue('Intermediate')
+})
+
+test('pay fields are filled from the Compensation text and saved as numbers', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  await page.goto(application.url)
+  await page.getByLabel(/^compensation/i).fill('$20/hour - $25/hour CAD')
+  await page.getByRole('button', { name: 'Fill pay fields' }).click()
+  await expect(page.getByLabel(/^comp min/i)).toHaveValue('20')
+  await expect(page.getByLabel(/^comp max/i)).toHaveValue('25')
+  await expect(page.getByLabel(/^comp currency/i)).toHaveValue('CAD')
+  await expect(page.getByLabel(/^comp period/i)).toHaveValue('Hour')
+  await page.getByLabel(/^comp source/i).selectOption('Estimated')
+  await page.getByRole('button', { name: /^Save \(\d+\)/ }).click()
+  await expect(page.getByText(/Saved \d+ cell/)).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel(/^comp min/i)).toHaveValue('20')
+  await expect(page.getByLabel(/^comp period/i)).toHaveValue('Hour')
+  await expect(page.getByLabel(/^comp source/i)).toHaveValue('Estimated')
 })
 
 test('changing the requisition ID renames the folder after confirmation', async ({ page, newApplication }) => {

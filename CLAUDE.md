@@ -4,11 +4,12 @@ Local, single-user job-application tracker: FastAPI (`backend/`) + Vue 3 (`front
 
 ## Commands
 
-Run Python as `npm run py -- <args>` (e.g. `npm run py -- -m pytest tests/test_api.py`). It uses this machine's interpreter (`HTP_PYTHON`, else `.python-path`, else `python`); `CLAUDE.local.md` says which one, if present.
+Run Python as `npm run py -- <args>` (e.g. `npm run py -- -m pytest tests/test_api.py`; `pytest.ini` already adds `-q`, and a second `-q` hides the pass/fail summary). It uses this machine's interpreter (`HTP_PYTHON`, else `.python-path`, else `python`); `CLAUDE.local.md` says which one, if present.
 
 - `npm run check`: pytest, typecheck, color and convention tests. Don't run `npm --prefix frontend run build`: it rewrites the tracked `frontend/dist/`.
 - `npm --prefix frontend run test:e2e`: browser tests (start their own sandbox, ~1 min).
-- Bulk changes to real applications (only when asked): a `scripts/maint/` script, which previews without `--apply`. See README "Maintenance scripts".
+- Bulk changes to real applications (only when asked): a `scripts/maint/` script (repeatable) or a `scripts/one_time/` one (tracker layout changes, one-off rewrites); both preview without `--apply`. See README "Maintenance scripts".
+- Survey real data read-only with `npm run py -- -m scripts.maint.export_rows` (Excel may stay open; output holds personal data, so write it to your scratch directory). Adding or standardizing a tracker column: follow README "Adding or standardizing a tracker column".
 - `npm run sandbox` (in the background), then http://localhost:5280: the app on throwaway data with fake providers. It doesn't reload backend edits. Stop it with `npm run sandbox -- --stop`.
 
 ## Never

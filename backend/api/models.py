@@ -16,6 +16,18 @@ class ExtractRequest(BaseModel):
     use_llm: bool = True
 
 
+class CompensationParseRequest(BaseModel):
+    text: str | None = None
+    country: str | None = None
+
+
+class CompensationParseResponse(BaseModel):
+    """Comp_Min / Comp_Max / Comp_Currency / Comp_Period read from the text (None when absent)."""
+
+    values: dict[str, Any]
+    notes: list[str] = Field(default_factory=list)
+
+
 class ExtractResponse(BaseModel):
     jev: JevRecord | None = None
     llm: LLMRecord | None = None
@@ -107,21 +119,12 @@ class CreateSessionRequest(BaseModel):
     extraction: ExtractResponse
     manual: dict[str, Any] = Field(default_factory=dict)
     allow_duplicate: bool = False
-    compensation_estimated: bool = False
 
 
 class DuplicateSessionRequest(BaseModel):
     """Optional tracker-column overrides applied before the new folder is named."""
 
     values: dict[str, Any] = Field(default_factory=dict)
-
-
-class SessionFlagsRequest(BaseModel):
-    compensation_estimated: bool | None = None
-
-
-class SessionFlagsResponse(BaseModel):
-    compensation_estimated: bool
 
 
 class NotesRequest(BaseModel):

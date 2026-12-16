@@ -5,6 +5,7 @@ import { ApiError, api, type DuplicateHit, type ExtractResponse, type Row, type 
 import FieldInput from '../components/FieldInput.vue'
 import JevPanel from '../components/JevPanel.vue'
 import PageHeader from '../components/PageHeader.vue'
+import { fillPayFields } from '../pay'
 import { useAppStore } from '../stores/app'
 import { cleanPostingText, errorText, todayIso } from '../utils'
 
@@ -26,7 +27,6 @@ const manual = reactive<Row>({
   Application_Status: 'Not Applied',
   Outcome: 'Pending',
 })
-const compensationEstimated = ref(false)
 
 const extractedCols = computed(() => app.meta?.extracted_columns ?? [])
 // Reapplied_Date is set later from the Session page, never at creation.
@@ -46,8 +46,12 @@ function setRow(target: Row, col: string, v: RowValue) {
   target[col] = v
 }
 
-function setCompensationEstimated(v: boolean) {
-  compensationEstimated.value = v
+async function fillPay() {
+  try {
+    for (const note of await fillPayFields(values, (c, v) => setRow(values, c, v))) app.toast(note, 'info', 8000)
+  } catch (e) {
+    app.toast(errorText(e), 'error')
+  }
 }
 
 async function runExtract() {
@@ -83,7 +87,6 @@ async function create(allowDuplicate = false) {
       extraction: { ...result.value, values: { ...values } },
       manual: { ...manual },
       allow_duplicate: allowDuplicate,
-      compensation_estimated: compensationEstimated.value,
     })
     app.toast(`Created ${session.folder} (row ${report.row})`, 'success')
     const skipped = Object.keys(report.skipped)
@@ -106,6 +109,7 @@ async function create(allowDuplicate = false) {
 const hintFor = (col: string) => {
   if (!result.value) return undefined
   if (col in result.value.derived.direct_values) return '(Jev)'
+  if (col.startsWith('Comp_')) return '(from Compensation)'
   const llmField = col.toLowerCase()
   if (result.value.llm && llmField in result.value.llm.output) return '(LLM)'
   return '(not in posting)'
@@ -162,9 +166,8 @@ const hintFor = (col: string) => {
               :column="c"
               :model-value="values[c] ?? null"
               :hint="hintFor(c)"
-              :estimated="c === 'Compensation' ? compensationEstimated : undefined"
               @update:model-value="(v) => setRow(values, c, v)"
-              @update:estimated="setCompensationEstimated"
+              @fill-pay="fillPay"
             />
           </div>
         </div>
