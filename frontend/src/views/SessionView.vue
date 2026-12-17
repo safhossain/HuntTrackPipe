@@ -51,6 +51,14 @@ const bands = ref<PayBand[]>([])
 const savedBands = ref<PayBand[]>([])
 const bandsDirty = computed(() => bandsKey(bands.value) !== bandsKey(savedBands.value))
 const saveCount = computed(() => dirty.value.length + (bandsDirty.value ? 1 : 0))
+/** Why Save is greyed out (its hover tooltip); null when it can be clicked. */
+const saveBlocked = computed(() => {
+  if (saving.value) return 'Saving…'
+  if (postingSaving.value) return 'Wait for the posting to finish saving'
+  if (!saveCount.value) return 'Nothing to save: no changes since the last save'
+  if (app.trackerLocked && dirty.value.length) return 'Close Excel first'
+  return null
+})
 const readingBands = ref(false)
 // One band or none: the card waits for "Add pay bands" (the bands are saved the same way).
 const bandsOpened = ref(false)
@@ -571,7 +579,7 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
         <!-- One Save for every card; it floats under the navbar while the cards scroll by.
              Save sits on the left and pr-14 keeps the bar clear of App.vue's fixed "Scroll to top" button. -->
         <div class="sticky z-30 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 bg-white/95 py-2 pl-4 pr-14 shadow-sm backdrop-blur" style="top: calc(var(--navbar-offset, 0px) + 0.5rem)">
-          <button class="btn-primary" :disabled="saving || postingSaving || !saveCount || (app.trackerLocked && dirty.length > 0)" :title="app.trackerLocked && dirty.length ? 'Close Excel first' : undefined" @click="save">{{ saving ? 'Saving…' : `Save ${saveCount ? `(${saveCount})` : ''}` }}</button>
+          <button class="btn-primary" :disabled="Boolean(saveBlocked)" :title="saveBlocked ?? undefined" @click="save">{{ saving ? 'Saving…' : `Save ${saveCount ? `(${saveCount})` : ''}` }}</button>
           <h3 class="font-semibold">Tracker row <span class="text-xs font-normal text-slate-500">(values read from Excel; your edits overwrite)</span></h3>
         </div>
         <FieldCards :columns="columns" :replaced="compView === 'visual' ? ['Compensation'] : []">

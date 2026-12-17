@@ -88,9 +88,15 @@ test('application fields are grouped into cards under one floating Save', async 
 test('an edited field is written to the tracker', async ({ page, newApplication }) => {
   const application = await newApplication()
   await page.goto(application.url)
+  // With nothing edited, Save is greyed out and its tooltip says why.
+  const nothingToSave = 'Nothing to save: no changes since the last save'
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveAttribute('title', nothingToSave)
   await page.getByLabel(/^position level/i).fill('Intermediate')
+  await expect(page.getByRole('button', { name: 'Save (1)' })).not.toHaveAttribute('title')
   await page.getByRole('button', { name: 'Save (1)' }).click()
   await expect(page.getByText(/Saved \d+ cell/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveAttribute('title', nothingToSave)
   await page.reload()
   await expect(page.getByLabel(/^position level/i)).toHaveValue('Intermediate')
 })
