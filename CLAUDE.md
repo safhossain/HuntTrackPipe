@@ -6,7 +6,7 @@ Local, single-user job-application tracker: FastAPI (`backend/`) + Vue 3 (`front
 
 Run Python as `npm run py -- <args>` (e.g. `npm run py -- -m pytest tests/test_api.py`; `pytest.ini` already adds `-q`, and a second `-q` hides the pass/fail summary). It uses this machine's interpreter (`HTP_PYTHON`, else `.python-path`, else `python`); `CLAUDE.local.md` says which one, if present.
 
-- `npm run check`: pytest, typecheck, color and convention tests. Don't run `npm --prefix frontend run build`: it rewrites the tracked `frontend/dist/`.
+- `npm run check`: pytest, typecheck, color, convention and pay number-line tests. Don't run `npm --prefix frontend run build`: it rewrites the tracked `frontend/dist/`.
 - `npm --prefix frontend run test:e2e`: browser tests (start their own sandbox, ~1 min).
 - Bulk changes to real applications (only when asked): a `scripts/maint/` script (repeatable) or a `scripts/one_time/` one (tracker layout changes, one-off rewrites); both preview without `--apply`. See README "Maintenance scripts".
 - Survey real data read-only with `npm run py -- -m scripts.maint.export_rows` (Excel may stay open; output holds personal data, so write it to your scratch directory). Adding or standardizing a tracker column: follow README "Adding or standardizing a tracker column". To measure an extraction change on real postings, `evals/compensation/run_eval.py` is the pattern: the tracker is the answer key, nothing is written, and it makes real calls (confirm first).

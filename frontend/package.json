@@ -9,6 +9,7 @@
     "typecheck": "vue-tsc -b",
     "test:colors": "node --test tests/applicationColors.test.mjs",
     "test:conventions": "node --test tests/conventions.test.mjs",
+    "test:payline": "node --test tests/payLine.test.mjs",
     "preview": "vite preview",
     "test:e2e": "playwright test"
   },

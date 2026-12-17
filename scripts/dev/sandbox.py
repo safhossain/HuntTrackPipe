@@ -78,6 +78,7 @@ def seed(root: Path, provider: str, fake_url: str) -> None:
         "candidate_name": "Sandbox Candidate",
         "candidate_context_path": (root / "candidate_context.txt").as_posix(),
         "jev": {"base_url": fake_url},
+        "fx": {"base_url": f"{fake_url}/v1"},
         "llm": {"extract_provider": provider},
     }
     (root / "htp.config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")

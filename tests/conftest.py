@@ -45,6 +45,8 @@ def write_config(path: Path, root: Path, **extra) -> dict:
         "candidate_name": "Test Candidate",
         "candidate_context_path": (root / "candidate_context.txt").as_posix(),
         "backups_keep": 3,
+        # Nothing listens on port 9: a test that forgets to fake the rates fails fast, never online.
+        "fx": {"base_url": "http://127.0.0.1:9/v1", "timeout_s": 1},
         **extra,
     }
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")

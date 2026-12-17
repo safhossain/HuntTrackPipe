@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 SCHEMA_VERSION = 1
 
@@ -167,6 +167,20 @@ class QA(BaseModel):
     last_answered_at: str | None = None
 
 
+class PayLine(BaseModel):
+    """The ends the user set on the Compensation card's number line, in yearly amounts
+    (hourly pay is drawn as yearly). None = automatic: 30,000 and 200,000, moved out to fit the pay."""
+
+    min: float | None = Field(default=None, ge=0)
+    max: float | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> "PayLine":
+        if self.min is not None and self.max is not None and self.min >= self.max:
+            raise ValueError("The line's start must be below its end.")
+        return self
+
+
 class Session(BaseModel):
     schema_version: int = SCHEMA_VERSION
     session_id: str = Field(default_factory=lambda: str(uuid4()))
@@ -183,4 +197,5 @@ class Session(BaseModel):
     notes: str = ""  # free-text Notes tab; session.json only
     # Every pay band the posting lists (session.json only; Excel keeps the chosen one in Comp_*).
     pay_bands: list[PayBand] = Field(default_factory=list)
+    pay_line: PayLine = Field(default_factory=PayLine)  # session.json only
     reapply: Reapply | None = None

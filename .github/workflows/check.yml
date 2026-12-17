@@ -20,3 +20,4 @@ jobs:
       - run: npm --prefix frontend run typecheck
       - run: npm --prefix frontend run test:colors
       - run: npm --prefix frontend run test:conventions
+      - run: npm --prefix frontend run test:payline

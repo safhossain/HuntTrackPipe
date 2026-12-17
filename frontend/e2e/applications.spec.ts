@@ -10,7 +10,7 @@ test('new application: extract, review, create, and see it on the dashboard', as
   await expect(page.getByLabel(/^organization/i)).toHaveValue(organization)
   await expect(page.getByLabel(/^requisition id/i)).toHaveValue(requisitionId)
   // Extracted and manual fields share the Session page's cards (Reapplied Date comes later).
-  await expect(page.locator('[data-field-card] > h3')).toHaveText(['Position', 'Application Details', 'Role details', 'Location', 'Compensation', 'Contact'])
+  await expect(page.locator('[data-field-card] h3')).toHaveText(['Position', 'Application Details', 'Role details', 'Location', 'Compensation', 'Contact'])
   await expect(page.locator('[data-field-card="Application Details"]').getByLabel(/^applied date/i)).toHaveValue(/^\d{4}-\d{2}-\d{2}$/)
   await expect(page.getByLabel(/^reapplied date/i)).toHaveCount(0)
   // The structured pay columns are read from the extracted Compensation text.
@@ -66,10 +66,10 @@ test('application fields are grouped into cards under one floating Save', async 
   const application = await newApplication()
   await page.goto(application.url)
   const card = (title: string) => page.locator(`[data-field-card="${title}"]`)
-  await expect(page.locator('[data-field-card] > h3')).toHaveText(['Position', 'Application Details', 'Role details', 'Location', 'Compensation', 'Contact'])
+  await expect(page.locator('[data-field-card] h3')).toHaveText(['Position', 'Application Details', 'Role details', 'Location', 'Compensation', 'Contact'])
   await expect(card('Position').getByLabel(/^employment type/i)).toBeVisible()
   await expect(card('Location').getByLabel(/^location raw/i)).toBeVisible()
-  await expect(card('Compensation').getByLabel(/^comp period/i)).toBeVisible()
+  await expect(card('Compensation').getByRole('button', { name: 'Visual' })).toBeVisible()
   await expect(card('Role details').getByLabel(/^subrole categories/i)).toBeVisible()
   await expect(card('Application Details').getByLabel(/^reapplied date/i)).toBeVisible()
   await expect(card('Contact').getByLabel(/^recruiter contact/i)).toBeVisible()
@@ -98,6 +98,7 @@ test('an edited field is written to the tracker', async ({ page, newApplication 
 test('pay bands: read from the text, apply one, warn on mismatches, save only on Save', async ({ page, newApplication }) => {
   const application = await newApplication()
   await page.goto(application.url)
+  await page.getByRole('button', { name: 'Edit', exact: true }).click() // the choice is kept across reloads
   const compMin = page.getByLabel(/^comp min/i)
   const compMax = page.getByLabel(/^comp max/i)
   const addBands = page.getByRole('button', { name: 'Add pay bands' })
@@ -141,6 +142,90 @@ test('pay bands: read from the text, apply one, warn on mismatches, save only on
   await expect(page.getByLabel('Band 2 min')).toHaveValue('125320') // several bands: shown without asking
   await expect(compMin).toHaveValue('125320')
   await expect(page.getByLabel(/^comp period/i)).toHaveValue('Year')
+})
+
+test('compensation visual mode: saved pay on a number line, ends saved per application', async ({ page, newApplication }) => {
+  const application = await newApplication() // CAD 90,000-110,000 a year, one band with the same figures
+  await page.goto(application.url)
+  const comp = page.locator('[data-field-card="Compensation"]')
+  const labels = comp.locator('[data-pay-value]')
+  const bandMarks = comp.locator('[data-pay-mark="band"]')
+  // Visual is the default: green range, and the band that is the same range is not drawn again.
+  await expect(comp.getByRole('button', { name: 'Visual' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(comp.getByLabel(/^comp min/i)).toHaveCount(0)
+  await expect(labels).toHaveText(['$90k', '$110k'])
+  await expect(comp.locator('[data-pay-name="green"]')).toBeVisible()
+  await expect(comp.locator('[data-pay-mark="comp"]')).toHaveCount(2)
+  await expect(bandMarks).toHaveCount(0)
+
+  // Double-click an end to change it; it is saved at once, for this application.
+  await expect(comp.getByRole('button', { name: /^Line start: \$30k \(automatic\)/ })).toBeVisible()
+  await comp.getByRole('button', { name: /^Line end: \$200k \(automatic\)/ }).dblclick()
+  await comp.getByLabel(/^new end/i).fill('150000')
+  await comp.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(comp.getByText('$150k', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(comp.getByRole('button', { name: /^Line end: \$150k\./ })).toBeVisible()
+
+  // Edits show on the line only once saved; the band no longer matching becomes yellow.
+  await comp.getByRole('button', { name: 'Edit', exact: true }).click()
+  await comp.getByLabel(/^comp min/i).fill('70000')
+  await comp.getByRole('button', { name: 'Visual' }).click()
+  await expect(comp.getByText('Showing saved pay')).toBeVisible()
+  await expect(labels).toHaveText(['$90k', '$110k'])
+  await page.getByRole('button', { name: 'Save (1)' }).click()
+  await expect(labels).toHaveText(['$70k', '$110k'])
+  await expect(comp.getByText('Showing saved pay')).toHaveCount(0)
+  await expect(bandMarks).toHaveCount(1)
+  // Hovering a band shows its callout alone; the green goes grey until the pointer leaves.
+  await bandMarks.first().hover()
+  await expect(comp.locator('[data-pay-value="amber"]')).toHaveText(['$90k', '$110k'])
+  await expect(comp.locator('[data-pay-name="amber"]')).toBeVisible()
+  await expect(comp.locator('[data-pay-value="green"]')).toHaveCount(0)
+  await expect(comp.locator('[data-pay-mark="comp"]').first()).toHaveClass(/bg-slate-300/)
+  await page.mouse.move(0, 0)
+  await expect(labels).toHaveText(['$70k', '$110k'])
+  // Hovering the green greys out the bands and keeps the green callout.
+  const bandLine = bandMarks.first().locator('div').first()
+  await expect(bandLine).toHaveClass(/bg-amber-400/)
+  await comp.locator('[data-pay-mark="comp-area"]').hover()
+  await expect(bandLine).toHaveClass(/bg-slate-300/)
+  await expect(labels).toHaveText(['$70k', '$110k'])
+  await page.mouse.move(0, 0)
+  await expect(bandLine).toHaveClass(/bg-amber-400/)
+})
+
+test('compensation visual mode converts other currencies and says so', async ({ page, newApplication }) => {
+  const application = await newApplication() // CAD 90,000-110,000 a year
+  // A second band in USD (sandbox rates per 1 EUR: CAD 1.5, USD 1.08).
+  const saved = await page.request.put(`/api/sessions/${encodeURIComponent(application.folder)}/row`, {
+    data: { values: {}, pay_bands: [
+      { label: 'Toronto', min: 90000, max: 110000, currency: 'CAD', period: 'Year' },
+      { label: 'US', min: 100000, max: 120000, currency: 'USD', period: 'Year' },
+    ] },
+  })
+  expect(saved.ok(), await saved.text()).toBeTruthy()
+  await page.goto(application.url)
+  const comp = page.locator('[data-field-card="Compensation"]')
+  const currency = comp.getByLabel('Currency on the line')
+  await expect(currency).toHaveValue('CAD')
+  await expect(comp.locator('[data-pay-value="green"]')).toHaveText(['$90k', '$110k'])
+  await expect(comp.locator('[data-pay-name="green"]')).toHaveText('Toronto')
+
+  await comp.locator('[data-pay-mark="band"]').hover()
+  await expect(comp.locator('[data-pay-value="amber"]')).toHaveText(['≈ $138.9k', '≈ $166.7k'])
+  await expect(comp.locator('[data-pay-name="amber"]')).toHaveText('US · converted from USD')
+  await expect(comp.locator('[data-pay-note="converted"]')).toContainText('Converted to CAD')
+  await page.mouse.move(0, 0)
+
+  // In USD the Comp_ figures are the converted ones; the choice is kept across reloads.
+  await currency.selectOption('USD')
+  await expect(comp.locator('[data-pay-value="green"]')).toHaveText(['≈ $64.8k', '≈ $79.2k'])
+  await expect(comp.locator('[data-pay-name="green"]')).toHaveText('Toronto · converted from CAD')
+  await page.reload()
+  await expect(currency).toHaveValue('USD')
+  await expect(comp.locator('[data-pay-mark="band"]')).toHaveCount(1)
+  await expect(comp.locator('[data-pay-note="off"]')).toHaveCount(0)
 })
 
 test('changing the requisition ID renames the folder after confirmation', async ({ page, newApplication }) => {
@@ -268,6 +353,7 @@ test('location cards switch to provinces and metro areas', async ({ page }) => {
 test('re-extract offers changed pay bands as a row to apply', async ({ page, newApplication }) => {
   const application = await newApplication()
   await page.goto(application.url)
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
   await page.getByRole('button', { name: 'Add pay bands' }).click()
   await page.getByLabel('Band 1 min').fill('95000')
   await page.getByRole('button', { name: 'Save (1)' }).click()

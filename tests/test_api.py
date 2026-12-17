@@ -51,6 +51,20 @@ def _payload(client, text=POSTING, **manual) -> dict:
     return {"posting_text": text, "posting_url": "https://jobs.example/1", "extraction": ex, "manual": manual}
 
 
+def test_pay_line_ends_are_saved_per_application(client, session):
+    url = f"/api/sessions/{session.folder}"
+    assert client.get(url).json()["session"]["pay_line"] == {"min": None, "max": None}
+    r = client.put(f"{url}/pay-line", json={"min": 50000, "max": 400000})
+    assert r.status_code == 200, r.text
+    assert client.get(url).json()["session"]["pay_line"] == {"min": 50000, "max": 400000}
+    # The start cannot be negative or pass the end; a refused change keeps the saved ends.
+    assert client.put(f"{url}/pay-line", json={"min": -1, "max": None}).status_code == 422
+    assert client.put(f"{url}/pay-line", json={"min": 400000, "max": 300000}).status_code == 422
+    assert client.get(url).json()["session"]["pay_line"] == {"min": 50000, "max": 400000}
+    # null goes back to automatic.
+    assert client.put(f"{url}/pay-line", json={"min": None, "max": None}).json() == {"min": None, "max": None}
+
+
 def test_delete_application_removes_folder_and_excel_row(client, env, session):
     from openpyxl import load_workbook
 

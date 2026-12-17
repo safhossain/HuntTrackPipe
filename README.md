@@ -71,7 +71,7 @@ npm run check
 npm --prefix frontend run test:e2e
 ```
 
-`npm run check` runs pytest, the TypeScript check, the color tests and the convention tests; CI runs the same on every push (`.github/workflows/check.yml`). `test:e2e` drives Edge through the main screens against its own sandbox (needs LibreOffice). `npm --prefix frontend run build` rebuilds the committed `frontend/dist/` bundle.
+`npm run check` runs pytest, the TypeScript check, the color tests, the convention tests and the pay number-line tests; CI runs the same on every push (`.github/workflows/check.yml`). `test:e2e` drives Edge through the main screens against its own sandbox (needs LibreOffice). `npm --prefix frontend run build` rebuilds the committed `frontend/dist/` bundle.
 
 Try the app on throwaway data with fake providers (no API cost, `JobHunting/` untouched, own ports 5280 / 8110): `npm run sandbox`. The fake providers' failure markers are listed in `scripts/dev/fake_providers.py`.
 
@@ -119,6 +119,10 @@ The tracker must contain a table named `Applications` with these headers (order 
   - Nothing here is saved until **Save** (or **Create application**): band edits count as one change in the Save count and land in the same save as the row's cells. Bands alone save without Excel, so they work while the workbook is open; with cells and Excel open, the cells wait for Retry and the bands are saved.
   - Re-extract offers changed bands as a **Pay bands** row in its table, ticked when the run found any. Duplicate copies the bands.
   - Applications created before bands existed got them once from their Compensation text: `npm run py -- -m scripts.one_time.backfill_pay_bands` (preview; `--apply` saves; never writes Excel, skips applications that already have bands).
+- **Pay number line**: the Session page's Compensation card has **Visual | Edit** (Visual by default; the choice is kept for every application). Visual draws the *saved* pay on a line from $30k to $200k (`frontend/src/payLine.ts`, `PayLine.vue`):
+  - Green: Comp_Min / Comp_Max, with value boxes and a name box (the matching band's label, else "Selected range" / "Salary"). Yellow: the other bands, each in its own lane, shown on hover; hovering one greys out the rest. Hourly pay is placed as yearly (× 2,080).
+  - The ends stretch 5% past any pay outside them. Double-click an end circle to set it for that application (saved at once in `session.json`, `pay_line`); **Automatic** clears it.
+  - Everything is drawn in the currency picked beside the toggle (CAD by default, kept for every application). Other currencies are converted with the European Central Bank's daily reference rates from [Frankfurter](https://frankfurter.dev) (free, no key; `fx.base_url` in `htp.config.json`): converted figures start with ≈, the name box says "converted from USD", and the date of the rates shows under the line. Rates are fetched at most every 6 hours into `.htp_cache/fx_rates.json`; offline, the last saved rates are used. Pay with no currency is drawn as stated ("currency not stated"); pay that can't be converted (no rates at all) is listed under the line instead of drawn.
 - **Files tab**: three kinds of file live in an application folder:
   - **Uploaded files (inputs)**: everything listed under the upload area. That covers files dropped into the tab, untracked files you adopt, and conversion results, which are added as new inputs.
   - **Final files and the combined PDF (outputs)**: made from the inputs with **Make final** and **Combine → PDF**.
@@ -200,6 +204,7 @@ JobHunting/Applications/
   job_application_tracker.xlsx
   .htp_backup/                                     # last 10 tracker copies, one per write
   .htp_logs/htp.log                                # rotating log
+  .htp_cache/fx_rates.json                         # exchange rates for the pay number line
   .htp_sessions.lock                               # serializes session.json writes across processes
   R-204817_Shopify_Junior-Software-Engineer_2026-10-11/
     session.json                                   # engine state, file manifest, Q&A, notes, pay bands

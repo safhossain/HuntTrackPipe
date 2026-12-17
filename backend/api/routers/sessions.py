@@ -14,7 +14,7 @@ from ...files.trash import discard
 from ...locations import CITY_COL, COUNTRY_COL, REGION_COL, metros
 from ...naming import folder_with_identity, folder_with_requisition, sanitize
 from ...pipeline import Extraction, create_application, duplicate_application, extract
-from ...sessions.models import Posting, Reapply, Session
+from ...sessions.models import PayLine, Posting, Reapply, Session
 from ..deps import coerce_row_values, get_settings, get_store, get_tracker, report_model
 from ..models import (
     CreateSessionRequest,
@@ -177,6 +177,14 @@ def put_session_notes(folder: str, req: NotesRequest) -> NotesResponse:
     store, _ = _load_or_404(folder)
     session = store.update(folder, lambda s: setattr(s, "notes", req.notes))
     return NotesResponse(notes=session.notes)
+
+
+@router.put("/{folder}/pay-line", response_model=PayLine)
+def put_session_pay_line(folder: str, req: PayLine) -> PayLine:
+    """The ends of the Compensation card's number line (session.json only; null = automatic)."""
+    store, _ = _load_or_404(folder)
+    session = store.update(folder, lambda s: setattr(s, "pay_line", req))
+    return session.pay_line
 
 
 @router.put("/{folder}/posting", response_model=Posting)

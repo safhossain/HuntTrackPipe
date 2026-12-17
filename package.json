@@ -8,7 +8,7 @@
     "ui": "npm run dev --prefix frontend",
     "py": "node scripts/py.mjs",
     "sandbox": "node scripts/py.mjs -m scripts.dev.sandbox",
-    "check": "node scripts/py.mjs -m pytest && npm --prefix frontend run typecheck && npm --prefix frontend run test:colors && npm --prefix frontend run test:conventions"
+    "check": "node scripts/py.mjs -m pytest && npm --prefix frontend run typecheck && npm --prefix frontend run test:colors && npm --prefix frontend run test:conventions && npm --prefix frontend run test:payline"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

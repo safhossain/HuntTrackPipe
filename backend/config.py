@@ -49,6 +49,13 @@ class OpenAISettings(BaseModel):
     token_warn: int = 80_000  # Haiku's price jumps 5x above 100k input tokens; warn before the cliff
 
 
+class FxSettings(BaseModel):
+    """Exchange rates for the Compensation number line (backend/fx.py): Frankfurter's public instance."""
+
+    base_url: str = "https://api.frankfurter.dev/v1"
+    timeout_s: float = 10.0
+
+
 class FileSettings(BaseModel):
     image_dpi: int = 150
     soffice_path: str | None = None
@@ -66,6 +73,7 @@ class Settings(BaseModel):
     llm: LLMSettings = Field(default_factory=LLMSettings)
     openai: OpenAISettings = Field(default_factory=OpenAISettings)
     files: FileSettings = Field(default_factory=FileSettings)
+    fx: FxSettings = Field(default_factory=FxSettings)
     backups_keep: int = 10
     # Editable dropdown lists (Application_Status, Outcome, Applied_Through, Found_From).
     # Absent keys fall back to shipped defaults in columns.DEFAULT_OPTIONS.

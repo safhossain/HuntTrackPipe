@@ -17,6 +17,7 @@ import json
 import re
 import threading
 import time
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -165,6 +166,14 @@ def llm_output(user: str, schema: dict[str, Any], long: bool = False) -> dict[st
     return out
 
 
+# Frankfurter's /latest (backend/fx.py): fixed rates per 1 EUR, dated today.
+FX_RATES = {"CAD": 1.5, "USD": 1.08, "GBP": 0.84, "CHF": 0.93, "INR": 90.0, "JPY": 160.0}
+
+
+def fx_latest() -> dict[str, Any]:
+    return {"amount": 1.0, "base": "EUR", "date": date.today().isoformat(), "rates": FX_RATES}
+
+
 # -- HTTP ---------------------------------------------------------------------
 
 
@@ -179,6 +188,11 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def do_GET(self) -> None:
+        if self.path.split("?")[0] == "/v1/latest":
+            return self._send(200, fx_latest())
+        return self._send(404, {"error": f"unknown path {self.path}"})
 
     def do_POST(self) -> None:
         raw = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode("utf-8")

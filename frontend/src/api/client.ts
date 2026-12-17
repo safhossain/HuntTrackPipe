@@ -100,6 +100,23 @@ export interface PayBand {
   period: string | null
 }
 
+/** Exchange rates for the pay number line (GET /fx/rates, backend/fx.py): units per 1 ``base``. */
+export interface FxRates {
+  base: string
+  date: string
+  rates: Record<string, number>
+  fetched_at: string
+  source: string
+  /** The last refresh failed: these are the latest saved rates. */
+  stale: boolean
+  error: string | null
+}
+
+export interface PayLineEnds {
+  min: number | null
+  max: number | null
+}
+
 export interface Meta {
   extracted_columns: string[]
   manual_columns: string[]
@@ -340,6 +357,8 @@ export interface Session {
   qa: QA
   notes: string
   pay_bands: PayBand[]
+  /** The Compensation number line's ends, yearly amounts; null = automatic. */
+  pay_line: PayLineEnds
   /** The one re-apply: date mirrors Reapplied_Date; previous status/outcome are history. */
   reapply: { date: string; previous_status: string | null; previous_outcome: string | null; at: string } | null
 }
@@ -368,6 +387,7 @@ export interface SessionDetail {
 
 export const api = {
   meta: () => request<Meta>('/meta'),
+  fxRates: () => request<FxRates>('/fx/rates'),
   addOption: (column: string, value: string) =>
     request<AddOptionResponse>(`/meta/options/${encodeURIComponent(column)}`, {
       method: 'POST',
@@ -408,6 +428,11 @@ export const api = {
     request<{ notes: string }>(`/sessions/${encodeURIComponent(folder)}/notes`, {
       method: 'PUT',
       body: JSON.stringify({ notes }),
+    }),
+  setPayLine: (folder: string, ends: PayLineEnds) =>
+    request<PayLineEnds>(`/sessions/${encodeURIComponent(folder)}/pay-line`, {
+      method: 'PUT',
+      body: JSON.stringify(ends),
     }),
   setSessionPosting: (folder: string, text: string) =>
     request<Session['posting']>(`/sessions/${encodeURIComponent(folder)}/posting`, {

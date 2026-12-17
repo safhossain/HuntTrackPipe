@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, ApiError, type DiffEntry, type FilesView, type PayBand, type QAView, type ReextractResponse, type Row, type RowValue, type SessionDetail } from '../api/client'
+import { api, ApiError, type DiffEntry, type FilesView, type FxRates, type PayBand, type PayLineEnds, type QAView, type ReextractResponse, type Row, type RowValue, type SessionDetail } from '../api/client'
 import FieldCards from '../components/FieldCards.vue'
 import FieldInput from '../components/FieldInput.vue'
 import PayBands from '../components/PayBands.vue'
+import PayLine from '../components/PayLine.vue'
+import type { Pay } from '../payLine'
 import { amount, applyBand, bandsKey, bandsSummary, readBands, showsBandsByDefault, visibleBandWarning } from '../pay'
 import FilesPanel from '../components/FilesPanel.vue'
 import JevPanel from '../components/JevPanel.vue'
@@ -190,6 +192,62 @@ async function readBandsFromText() {
 }
 
 const warningFor = (c: string) => visibleBandWarning(c, form[c] ?? null, bands.value, bandsShown.value)
+
+// ---- Compensation card: Visual (number line of the saved pay) or Edit (the fields) ----
+type CompView = 'visual' | 'edit'
+const COMP_VIEW_KEY = 'htp.compensationView'  // one choice for every application
+const compView = ref<CompView>(localStorage.getItem(COMP_VIEW_KEY) === 'edit' ? 'edit' : 'visual')
+watch(compView, (v) => localStorage.setItem(COMP_VIEW_KEY, v))
+const LINE_COLUMNS = ['Comp_Min', 'Comp_Max', 'Comp_Currency', 'Comp_Period']
+const text = (v: unknown) => (v === null || v === undefined || v === '' ? null : String(v))
+const toPay = (min: unknown, max: unknown, currency: unknown, period: unknown, label: string | null = null): Pay =>
+  ({ min: amount(min), max: amount(max), currency: text(currency), period: text(period), label })
+// Saved values only: the line changes when the application is saved.
+const savedPay = computed(() => toPay(original.Comp_Min, original.Comp_Max, original.Comp_Currency, original.Comp_Period))
+const savedBandPays = computed(() => savedBands.value.map((b) => toPay(b.min, b.max, b.currency, b.period, b.label)))
+const payStale = computed(() => bandsDirty.value || dirty.value.some((c) => LINE_COLUMNS.includes(c)))
+const payLineEnds = computed<PayLineEnds>(() => detail.value?.session.pay_line ?? { min: null, max: null })
+const savingLine = ref(false)
+// The line's currency (one choice for every application) and the exchange rates, fetched once.
+const PAY_CURRENCY_KEY = 'htp.payLineCurrency'
+const MAIN_CURRENCIES = ['CAD', 'USD', 'EUR', 'GBP']
+const payCurrency = ref(localStorage.getItem(PAY_CURRENCY_KEY) || 'CAD')
+watch(payCurrency, (v) => localStorage.setItem(PAY_CURRENCY_KEY, v))
+const fxRates = ref<FxRates | null>(null)
+const fxLoading = ref(false)
+let fxRequested = false
+const currencyChoices = computed(() => {
+  const rest = Object.keys(fxRates.value?.rates ?? {}).filter((c) => !MAIN_CURRENCIES.includes(c)).sort()
+  const all = [...MAIN_CURRENCIES, ...rest]
+  return all.includes(payCurrency.value) ? all : [...all, payCurrency.value]
+})
+
+async function loadRates() {
+  if (fxRequested) return
+  fxRequested = true
+  fxLoading.value = true
+  try {
+    fxRates.value = await api.fxRates()
+  } catch {
+    // No rates: the line draws what is already in its currency and lists the rest.
+  } finally {
+    fxLoading.value = false
+  }
+}
+watch(compView, (v) => v === 'visual' && void loadRates(), { immediate: true })
+
+async function setPayLine(ends: PayLineEnds) {
+  const folder = props.folder
+  savingLine.value = true
+  try {
+    const saved = await api.setPayLine(folder, ends)
+    if (detail.value?.session.folder === folder) detail.value.session.pay_line = saved
+  } catch (e) {
+    app.toast(errorText(e), 'error')
+  } finally {
+    savingLine.value = false
+  }
+}
 
 const deleting = ref(false)
 
@@ -516,7 +574,38 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
           <button class="btn-primary" :disabled="saving || postingSaving || !saveCount || (app.trackerLocked && dirty.length > 0)" :title="app.trackerLocked && dirty.length ? 'Close Excel first' : undefined" @click="save">{{ saving ? 'Saving…' : `Save ${saveCount ? `(${saveCount})` : ''}` }}</button>
           <h3 class="font-semibold">Tracker row <span class="text-xs font-normal text-slate-500">(values read from Excel; your edits overwrite)</span></h3>
         </div>
-        <FieldCards :columns="columns">
+        <FieldCards :columns="columns" :replaced="compView === 'visual' ? ['Compensation'] : []">
+          <template #actions="{ card }">
+            <div v-if="card === 'Compensation'" class="flex items-center gap-2">
+              <select v-if="compView === 'visual'" v-model="payCurrency" class="input h-7 w-auto py-0 text-xs" aria-label="Currency on the line" title="Currency the line is drawn in; other currencies are converted">
+                <option v-for="c in currencyChoices" :key="c" :value="c">{{ c }}</option>
+              </select>
+              <div class="inline-flex overflow-hidden rounded-md border border-slate-300 text-xs font-medium" role="group" aria-label="Show pay as">
+                <button
+                  v-for="v in (['visual', 'edit'] as const)"
+                  :key="v"
+                  type="button"
+                  class="px-2.5 py-1"
+                  :class="compView === v ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100'"
+                  :aria-pressed="compView === v"
+                  @click="compView = v"
+                >{{ v === 'visual' ? 'Visual' : 'Edit' }}</button>
+              </div>
+            </div>
+          </template>
+          <template #body>
+            <PayLine
+              :comp="savedPay"
+              :bands="savedBandPays"
+              :ends="payLineEnds"
+              :saving="savingLine"
+              :stale="payStale"
+              :currency="payCurrency"
+              :rates="fxRates"
+              :rates-loading="fxLoading"
+              @set-ends="setPayLine"
+            />
+          </template>
           <template #field="{ column: c }">
             <FieldInput
               :column="c"

@@ -9,7 +9,7 @@ from datetime import date, datetime, time, timedelta
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from .api.routers import extract, files, qa, questions, sessions, settings
+from .api.routers import extract, files, fx, qa, questions, sessions, settings
 from .config import settings as get_settings
 from .duplicates import DuplicateError
 from .excel.dropdown_sync import compare_dropdowns, dropdown_cache
@@ -86,6 +86,7 @@ app.include_router(files.router, prefix=API)
 app.include_router(qa.router, prefix=API)
 app.include_router(questions.router, prefix=API)
 app.include_router(settings.router, prefix=API)
+app.include_router(fx.router, prefix=API)
 
 
 @app.get(f"{API}/health")
