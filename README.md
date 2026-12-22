@@ -71,7 +71,11 @@ npm run check
 npm --prefix frontend run test:e2e
 ```
 
-`npm run check` runs pytest, the TypeScript check, the color tests, the convention tests and the pay number-line tests; CI runs the same on every push (`.github/workflows/check.yml`). `test:e2e` drives Edge through the main screens against its own sandbox (needs LibreOffice). `npm --prefix frontend run build` rebuilds the committed `frontend/dist/` bundle.
+`npm run check` runs pytest, the TypeScript check, the color tests, the convention tests and the pay number-line tests; CI runs the same on every push (`.github/workflows/check.yml`). `test:e2e` drives the installed Edge and Firefox through the main screens (needs LibreOffice; Firefox is skipped if missing). Both run their parts side by side and print one line per part, with the full output only for a failure; `HTP_JOBS=<n>` limits how many run at once.
+
+Every browser test run has its own ports, throwaway data and results folder (`frontend/test-results/run-<id>/`, with the servers' output in `server.log`), so several can run at once; the next run clears finished ones. Arguments go to Playwright as one plain run, e.g. `npm --prefix frontend run test:e2e -- -g calendar --project=firefox`.
+
+In a new `git worktree`, run `npm run setup:worktree` once: it copies `.python-path` and `CLAUDE.local.md` from the main checkout and installs `frontend/node_modules`. Keys, `htp.config.json` and `JobHunting/` are never copied. `npm --prefix frontend run build` rebuilds the committed `frontend/dist/` bundle.
 
 Try the app on throwaway data with fake providers (no API cost, `JobHunting/` untouched, own ports 5280 / 8110): `npm run sandbox`. The fake providers' failure markers are listed in `scripts/dev/fake_providers.py`.
 
@@ -154,6 +158,15 @@ Bulk changes to real applications run from `scripts/maint/`. Each script preview
 
 `purge_inputs` deletes the uploaded files (inputs) of every application with that tracker Outcome. It keeps final files, the combined PDF and untracked files. `npm run py` puts the repo on `PYTHONPATH`, so a one-off script saved anywhere can `import backend`. A one-off script that writes `session.json` should go through `SessionStore.update`, which holds the lock. The tests and the sandbox set `HTP_NO_RECYCLE=1`, so their deletes are permanent and never fill the Recycle Bin.
 
+Run a script that changes many applications through `bulk_edit`, which rehearses it on a copy first:
+
+> npm run py -- -m scripts.maint.bulk_edit --allow Posted_Date -- <scratch>/fill_dates.py --apply
+> npm run py -- -m scripts.maint.bulk_edit --allow Posted_Date --real -- <scratch>/fill_dates.py --apply
+
+It compares everything before and after (cell values, links, styles, dropdowns, the table itself, `session.json`, files), opens the changed copy in Excel, and fails on any change not named with `--allow`, `--allow-session` or `--allow-file`. The first command never writes the real data. With `--real` (Excel and the app closed) a clean rehearsal is followed by one backup in `.htp_backup/pre-<script>_<time>/`, the real run, and a check that it did exactly what the rehearsal did.
+
+`npm run py -- -m scripts.maint.check_excel [file]` answers one question: does real Excel open the tracker without offering to repair it? openpyxl, and so the tests, accept files Excel rejects. It opens a temporary copy in a hidden Excel of its own. Its test starts Excel, so it only runs with `HTP_TEST_EXCEL=1`.
+
 ### Adding or standardizing a tracker column
 
 `scripts/one_time/` holds migrations that change the tracker's layout or rewrite a column once; `scripts/maint/` holds tasks you may run again. Both preview by default and write only with `--apply` (the oldest one-time scripts predate this and use `--dry-run`). `migrate_compensation.py` is the worked example of the whole path:
@@ -161,7 +174,8 @@ Bulk changes to real applications run from `scripts/maint/`. Each script preview
 1. Survey: `export_rows` with `--posting` for the column and the posting text.
 2. Code: the column goes in `backend/columns.py` and `HEADERS` in `scripts/dev/fixtures.py` together (`tests/test_rules.py` fails until both match); dropdown values go in `DEFAULT_OPTIONS` and `LIST_SYNC_COLUMNS`; number columns in `NUMBER_COLUMNS` (`backend/compensation.py`) get the number format and validation; map the column to its migration command in `MIGRATIONS` (`backend/excel/tracker.py`) so a write to an unmigrated tracker names it.
 3. Migration: `Tracker.add_columns([ColumnSpec(...)])` appends the columns (style copied from a `like` column, refuses if the cells to the right are in use). Fill rows with `Tracker.write_row(..., session_update=store.update_with_workbook(...))`, so Excel and `session.json` change in one save under the session lock. Every write keeps a rolling backup (`backups_keep`), so a bulk script also copies the tracker once to `.htp_backup/pre-<script>_<time>.xlsx` first. Corrections that name real applications go in a JSON file passed to the script (`--fixes`), not in the repo; keep the file next to that backup.
-4. Verify: `export_rows --diff`, then re-run the script and check it plans no writes.
+4. Run it through `bulk_edit` (above), allowing only the columns it is meant to change.
+5. Verify: `export_rows --diff`, then re-run the script and check it plans no writes.
 
 ### Location columns
 

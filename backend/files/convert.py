@@ -17,6 +17,7 @@ from threading import RLock
 import pymupdf
 
 from ..config import FileSettings
+from ..filelock import FileLockTimeout, process_lock
 
 OFFICE_EXTS = {"doc", "docx", "odt", "rtf", "txt", "md", "xls", "xlsx", "ods", "ppt", "pptx", "odp"}
 IMAGE_EXTS = {"png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff", "gif"}
@@ -38,7 +39,8 @@ class ConversionError(RuntimeError):
 
 # LibreOffice runs share one profile, so two at once make one of them fail. The
 # same lock keeps a second request from reading a cached PDF that is still being
-# written (previews and Combine convert the same files).
+# written (previews and Combine convert the same files). Other processes (a test run
+# beside the app) are kept out by a lock file next to the profile.
 _CONVERT_LOCK = RLock()
 
 
@@ -106,8 +108,10 @@ def office_to_pdf(src: Path, out_dir: Path, cfg: FileSettings | None = None, tim
         str(src),
     ]
     try:
-        with _CONVERT_LOCK:
+        with _CONVERT_LOCK, process_lock(profile.with_name("htp_lo_profile.lock"), timeout_s):
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s)
+    except FileLockTimeout as exc:
+        raise ConversionError(f"LibreOffice was busy in another HTP process; {src.name} was not converted.") from exc
     except subprocess.TimeoutExpired as exc:
         raise ConversionError(f"LibreOffice timed out converting {src.name}") from exc
     out = out_dir / (src.stem + ".pdf")

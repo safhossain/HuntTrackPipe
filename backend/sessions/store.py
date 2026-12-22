@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 import os
-import sys
-import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Lock
 
+from ..filelock import FileLockTimeout, process_lock
 from .models import Posting, Session, utc_now
 
 SESSION_FILE = "session.json"
@@ -18,8 +17,7 @@ LOCK_TIMEOUT_S = 30.0
 _WRITE_LOCK = Lock()
 
 
-class SessionLockTimeout(TimeoutError):
-    pass
+SessionLockTimeout = FileLockTimeout
 
 
 @contextmanager
@@ -29,48 +27,8 @@ def write_lock(root: Path, timeout: float | None = None) -> Iterator[None]:
     ``<applications_dir>/.htp_sessions.lock`` and is released if a process dies."""
     with _WRITE_LOCK:
         root.mkdir(parents=True, exist_ok=True)
-        with open(root / LOCK_FILE, "a+b") as fh:
-            _lock(fh, LOCK_TIMEOUT_S if timeout is None else timeout)
-            try:
-                yield
-            finally:
-                _unlock(fh)
-
-
-if sys.platform == "win32":
-    import msvcrt
-
-    def _lock(fh, timeout: float) -> None:
-        deadline = time.monotonic() + timeout
-        while True:
-            fh.seek(0)
-            try:
-                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
-                return
-            except OSError:
-                if time.monotonic() >= deadline:
-                    raise SessionLockTimeout(f"Another HTP process held {LOCK_FILE} for {timeout:.0f}s.")
-                time.sleep(0.05)
-
-    def _unlock(fh) -> None:
-        fh.seek(0)
-        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
-else:
-    import fcntl
-
-    def _lock(fh, timeout: float) -> None:
-        deadline = time.monotonic() + timeout
-        while True:
-            try:
-                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                return
-            except OSError:
-                if time.monotonic() >= deadline:
-                    raise SessionLockTimeout(f"Another HTP process held {LOCK_FILE} for {timeout:.0f}s.")
-                time.sleep(0.05)
-
-    def _unlock(fh) -> None:
-        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        with process_lock(root / LOCK_FILE, LOCK_TIMEOUT_S if timeout is None else timeout):
+            yield
 
 
 def _replace_file(path: Path, data: bytes) -> None:

@@ -109,6 +109,22 @@ test('an edited field is written to the tracker', async ({ page, newApplication 
   await expect(page.getByLabel(/^position level/i)).toHaveValue('Intermediate')
 })
 
+test('fields are filled in when the column list arrives after the application', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  let release = () => {}
+  const held = new Promise<void>((ok) => (release = ok))
+  await page.route('**/api/meta', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto(application.url)
+  await expect(page.getByRole('heading', { name: 'Tracker row' })).toBeVisible() // the application is here, its columns are not
+  release()
+  await expect(page.getByLabel(/^organization/i)).toHaveValue(application.organization)
+  await expect(page.getByLabel(/^application status/i)).toHaveValue('Not Applied')
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+})
+
 test('pay bands: read from the text, apply one, warn on mismatches, save only on Save', async ({ page, newApplication }) => {
   const application = await newApplication()
   await page.goto(application.url)
@@ -175,7 +191,9 @@ test('compensation visual mode: saved pay on a number line, ends saved per appli
   // Double-click an end to change it; it is saved at once, for this application.
   await expect(comp.getByRole('button', { name: /^Line start: \$30k \(automatic\)/ })).toBeVisible()
   await comp.getByRole('button', { name: /^Line end: \$200k \(automatic\)/ }).dblclick()
-  await comp.getByLabel(/^new end/i).fill('150000')
+  // The old value is selected, so typing replaces it. Real keys: fill() appends to a number field in Firefox.
+  await expect(comp.getByLabel(/^new end/i)).toBeFocused()
+  await page.keyboard.type('150000')
   await comp.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(comp.getByText('$150k', { exact: true })).toBeVisible()
   await page.reload()

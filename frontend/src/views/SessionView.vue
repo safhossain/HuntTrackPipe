@@ -76,6 +76,10 @@ function hydrate(d: SessionDetail) {
   savedBands.value = d.session.pay_bands ?? []
   bands.value = savedBands.value.map((b) => ({ ...b }))
   bandsOpened.value = false
+  fillForm(d)
+}
+
+function fillForm(d: SessionDetail) {
   const src: Row = d.row ?? d.session.review.values
   for (const c of columns.value) {
     const v = src[c] ?? null
@@ -83,6 +87,11 @@ function hydrate(d: SessionDetail) {
     form[c] = original[c]
   }
 }
+
+// On a refresh or a direct link the column list can arrive after the application: fill the fields then.
+watch(() => app.meta !== null, (ready) => {
+  if (ready && detail.value) fillForm(detail.value)
+})
 
 function onNotesInput(ev: Event) {
   notesDraft.value = (ev.target as HTMLTextAreaElement).value

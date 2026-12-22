@@ -261,6 +261,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--api-port", type=int, default=8110)
     p.add_argument("--ui-port", type=int, default=5280)
     p.add_argument("--fake-port", type=int, default=8111)
+    p.add_argument("--log-file", type=Path, help="write the servers' output here instead of the console")
     a = p.parse_args(argv)
     if a.stop:
         return stop(a.fake_port)
@@ -296,12 +297,17 @@ def main(argv: list[str] | None = None) -> int:
 
     kill_children_with_parent()
     children: list[subprocess.Popen] = []
+    log = None
+    if a.log_file:
+        a.log_file.parent.mkdir(parents=True, exist_ok=True)
+        log = open(a.log_file, "ab")
+    output = {"stdout": log, "stderr": log}  # None: the console
     try:
         children.append(subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "backend.main:app", "--port", str(a.api_port),
-             "--log-level", "warning"], cwd=REPO, env=env))
+             "--log-level", "warning"], cwd=REPO, env=env, **output))
         wait_ready(f"http://127.0.0.1:{a.api_port}", children)  # before Vite, so it logs no proxy errors
-        children.append(subprocess.Popen([node, str(vite)], cwd=REPO / "frontend", env=env))
+        children.append(subprocess.Popen([node, str(vite)], cwd=REPO / "frontend", env=env, **output))
         url = f"http://localhost:{a.ui_port}"
         wait_ready(url, children)
         if a.smoke:
@@ -322,6 +328,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except KeyboardInterrupt:
         return 0
+    except SystemExit:
+        if log:  # a failed start: show why, the caller may not know about the log
+            print(a.log_file.read_text(encoding="utf-8", errors="replace")[-3000:], file=sys.stderr)
+        raise
     finally:
         for child in children:
             child.terminate()
@@ -331,6 +341,8 @@ def main(argv: list[str] | None = None) -> int:
             except subprocess.TimeoutExpired:
                 child.kill()
         fake.shutdown()
+        if log:
+            log.close()
 
 
 if __name__ == "__main__":

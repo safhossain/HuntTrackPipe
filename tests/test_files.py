@@ -1,7 +1,9 @@
 """File manager + PDF/image conversions (PyMuPDF only; LibreOffice is not required)."""
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from subprocess import PIPE, Popen
 from types import SimpleNamespace
 
 import pymupdf
@@ -10,6 +12,8 @@ import pytest
 from backend.files import convert as cv
 from backend.files.manager import FileError, FileManager, guess_doc_type, safe_name, x_for
 from backend.sessions.store import SessionStore
+
+REPO = Path(__file__).resolve().parent.parent
 
 
 def pdf_bytes(pages: int, label: str) -> bytes:
@@ -188,3 +192,24 @@ def test_office_conversions_run_one_at_a_time(tmp_path: Path, monkeypatch):
         list(pool.map(lambda src: cv.to_pdf(src, tmp_path / "out"), [a, b, a]))
     assert overlaps == [False, False]
     assert sorted(calls) == ["a.txt", "b.txt"]  # the second request for a.txt used the cache
+
+
+def test_office_conversion_waits_for_other_processes(tmp_path: Path, monkeypatch):
+    """A test run and the app share LibreOffice's profile too."""
+    monkeypatch.setattr(cv.tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr(cv, "find_soffice", lambda cfg=None: "soffice")
+    monkeypatch.setattr(cv.subprocess, "run", lambda *_, **__: pytest.fail("ran while another process held the profile"))
+    hold = (
+        "import sys; from pathlib import Path; from backend.filelock import process_lock\n"
+        "with process_lock(Path(sys.argv[1]), 5): print('locked', flush=True); sys.stdin.read()"
+    )
+    child = Popen([sys.executable, "-c", hold, str(tmp_path / "htp_lo_profile.lock")],
+                  cwd=REPO, stdin=PIPE, stdout=PIPE, text=True)
+    try:
+        assert child.stdout.readline().strip() == "locked"
+        (tmp_path / "a.txt").write_text("x", encoding="utf-8")
+        with pytest.raises(cv.ConversionError, match="busy in another HTP process"):
+            cv.office_to_pdf(tmp_path / "a.txt", tmp_path / "out", timeout_s=0.3)
+    finally:
+        child.stdin.close()
+        child.wait(timeout=10)
