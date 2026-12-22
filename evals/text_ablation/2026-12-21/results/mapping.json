@@ -1,0 +1,92 @@
+{
+  "6f7886f882": {
+    "condition": "C",
+    "task": "t2_applied_through",
+    "replicate": 1
+  },
+  "e3a14f3fa0": {
+    "condition": "A",
+    "task": "t2_applied_through",
+    "replicate": 1
+  },
+  "2feddb5a46": {
+    "condition": "A",
+    "task": "t2_applied_through",
+    "replicate": 2
+  },
+  "2d6da85e12": {
+    "condition": "B",
+    "task": "t2_applied_through",
+    "replicate": 2
+  },
+  "949eed8cab": {
+    "condition": "C",
+    "task": "t1_interview_date",
+    "replicate": 2
+  },
+  "ab7880d186": {
+    "condition": "C",
+    "task": "t1_interview_date",
+    "replicate": 1
+  },
+  "3a415eccb1": {
+    "condition": "B",
+    "task": "t1_interview_date",
+    "replicate": 3
+  },
+  "3b9c6979bb": {
+    "condition": "B",
+    "task": "t1_interview_date",
+    "replicate": 2
+  },
+  "091d90a0fe": {
+    "condition": "A",
+    "task": "t2_applied_through",
+    "replicate": 3
+  },
+  "2a767c4cb7": {
+    "condition": "A",
+    "task": "t1_interview_date",
+    "replicate": 1
+  },
+  "cd192de738": {
+    "condition": "C",
+    "task": "t2_applied_through",
+    "replicate": 2
+  },
+  "b90d4324cc": {
+    "condition": "B",
+    "task": "t2_applied_through",
+    "replicate": 1
+  },
+  "a8b5a1ec99": {
+    "condition": "B",
+    "task": "t1_interview_date",
+    "replicate": 1
+  },
+  "24f872a94b": {
+    "condition": "C",
+    "task": "t2_applied_through",
+    "replicate": 3
+  },
+  "fcf2a371e5": {
+    "condition": "C",
+    "task": "t1_interview_date",
+    "replicate": 3
+  },
+  "d714d70270": {
+    "condition": "B",
+    "task": "t2_applied_through",
+    "replicate": 3
+  },
+  "5fe673c4cf": {
+    "condition": "A",
+    "task": "t1_interview_date",
+    "replicate": 3
+  },
+  "d12d3591a2": {
+    "condition": "A",
+    "task": "t1_interview_date",
+    "replicate": 2
+  }
+}

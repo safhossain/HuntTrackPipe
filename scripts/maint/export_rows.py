@@ -22,9 +22,17 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from backend.config import Settings, settings
+from backend.config import REPO_ROOT, Settings, settings
 from backend.excel.tracker import Tracker
 from backend.sessions.store import SessionStore
+
+
+def outside_repo(value: str) -> Path:
+    """argparse type for an output file that holds personal data."""
+    path = Path(value).resolve()
+    if path.is_relative_to(REPO_ROOT):
+        raise argparse.ArgumentTypeError(f"{path} is inside the repo; this output holds personal data, so use a scratch directory")
+    return path
 
 
 def _plain(v: Any) -> Any:
@@ -75,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--column", action="append", help="only this tracker column (repeatable); default all")
     ap.add_argument("--posting", action="store_true", help="include the posting text")
     ap.add_argument("--diff", action="store_true", help="print only where Excel and session.json disagree")
-    ap.add_argument("--out", type=Path, help="write JSON here instead of stdout")
+    ap.add_argument("--out", type=outside_repo, help="write JSON here (outside the repo) instead of stdout")
     args = ap.parse_args(argv)
 
     items = export(settings(), args.column, args.posting)

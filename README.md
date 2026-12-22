@@ -35,6 +35,8 @@ Start the API and the UI together:
 
 > npm run dev
 
+`dev`, `api` and `ui` refuse to start from a coding agent's shell unless `HTP_REAL_APP=1` is set: agents use the sandbox.
+
 UI:  http://localhost:5180
 API: http://127.0.0.1:8010
 
@@ -75,7 +77,7 @@ npm --prefix frontend run test:e2e
 
 Every browser test run has its own ports, throwaway data and results folder (`frontend/test-results/run-<id>/`, with the servers' output in `server.log`), so several can run at once; the next run clears finished ones. Arguments go to Playwright as one plain run, e.g. `npm --prefix frontend run test:e2e -- -g calendar --project=firefox`.
 
-In a new `git worktree`, run `npm run setup:worktree` once: it copies `.python-path` and `CLAUDE.local.md` from the main checkout and installs `frontend/node_modules`. Keys, `htp.config.json` and `JobHunting/` are never copied. `npm --prefix frontend run build` rebuilds the committed `frontend/dist/` bundle.
+In a new `git worktree`, run `npm run setup:worktree` once: it copies `.python-path` and `CLAUDE.local.md` from the main checkout and installs `frontend/node_modules`. Keys, `htp.config.json` and `JobHunting/` are never copied. `npm --prefix frontend run build` is a trial build in a cache folder; `npm --prefix frontend run build:dist` rebuilds the committed `frontend/dist/` bundle.
 
 Try the app on throwaway data with fake providers (no API cost, `JobHunting/` untouched, own ports 5280 / 8110): `npm run sandbox`. The fake providers' failure markers are listed in `scripts/dev/fake_providers.py`.
 
@@ -96,7 +98,7 @@ Outcome ships with **Pending, Early interest, Ghosted, Withdrawn, Rejected, Offe
 For the Questions tab, write `JobHunting/candidate_context.txt` (git-ignored): a plain-text dump of your background, education, jobs and projects with concrete results, skills and tools, and what you are looking for. Answers are written only from facts in this file plus the posting, so the more specific it is the better. It is read fresh on every call; edit it any time.
 
 The tracker must contain a table named `Applications` with these headers (order does not matter):
-`Requisition_ID, Organization, Position_Title, Compensation, Work_Mode, Employment_Type, Deadline, Posted_Date, Applied_Date, Posting_URL, Application_Status, Recruiter_Name, Recruiter_Contact, Outcome, Role_Category, Subrole_Categories, Position_Level, Days_Since_Applied, Applied_Through, Folder, Found_From, Location_Country, Location_City, Comp_Min, Comp_Max, Comp_Currency, Comp_Period, Comp_Source`, plus the optional `Reapplied_Date` (needed only to mark re-applies; add it once with `npm run py -- -m scripts.one_time.migrate_reapplied_date`, Excel closed). An older tracker gets the five `Comp_` columns with `npm run py -- -m scripts.one_time.migrate_compensation --apply` (Excel closed; preview without `--apply`); until then, writes that include them are refused with that command in the error. `Posted_Date` has no migration script: on an older tracker, type the header `Posted_Date` in the first cell right of the table (Excel extends the table), then save and close Excel before using the app.
+`Requisition_ID, Organization, Position_Title, Compensation, Work_Mode, Employment_Type, Deadline, Posted_Date, Applied_Date, Posting_URL, Application_Status, Recruiter_Name, Recruiter_Contact, Outcome, Role_Category, Subrole_Categories, Position_Level, Days_Since_Applied, Applied_Through, Folder, Found_From, Location_Country, Location_Region, Location_City, Location_Raw, Comp_Min, Comp_Max, Comp_Currency, Comp_Period, Comp_Source`, plus the optional `Reapplied_Date` (needed only to mark re-applies; add it once with `npm run py -- -m scripts.one_time.migrate_reapplied_date`, Excel closed). An older tracker gets the five `Comp_` columns with `npm run py -- -m scripts.one_time.migrate_compensation --apply` (Excel closed; preview without `--apply`); until then, writes that include them are refused with that command in the error. `Location_Region` and `Location_Raw` come the same way from `npm run py -- -m scripts.one_time.standardize_locations --apply`. `Posted_Date` has no migration script: on an older tracker, type the header `Posted_Date` in the first cell right of the table (Excel extends the table), then save and close Excel before using the app.
 
 **Close the workbook in Excel before running.** The engine refuses to write while Excel holds the file.
 
@@ -115,7 +117,7 @@ The tracker must contain a table named `Applications` with these headers (order 
   - `Comp_Period` (Year, Hour): the text's own wording; otherwise a top figure under 500 is Hour and 10,000 or more is Year; otherwise blank.
   - `Comp_Source` (Posted, Estimated): Posted when the figure comes from the posting, Estimated for your own guess (this replaced the old session-only "Estimated" toggle).
 
-  Extraction picks the band: the model is told where you are based (**Your location** in Settings, `candidate_location` in `htp.config.json`) and returns the one band that applies: your location's band if the role can be done from there, else the role's own location's; bands by grade, level or year of study are spanned from the lowest minimum to the highest maximum. Its figures are kept only if they are written in the posting (no arithmetic, no invented numbers); otherwise the band is read from the text as below and a warning says why. With your location blank, the model uses the first band. `npm run py -- -m evals.compensation.run_eval` measures this against the tracker with real calls (on 20 hand-checked postings, Dec 2026: 20/20 right with the model, 11/20 with the text alone; the chosen band matched an extracted band 20/20). The parser is `backend/compensation.py`; its cases are the formats found in the real tracker (`tests/test_compensation.py`).
+  Extraction picks the band: the model is told where you are based (**Your location** in Settings, `candidate_location` in `htp.config.json`) and returns the one band that applies: your location's band if the role can be done from there, else the role's own location's; bands by grade, level or year of study are spanned from the lowest minimum to the highest maximum. Its figures are kept only if they are written in the posting (no arithmetic, no invented numbers); otherwise the band is read from the text as below and a warning says why. With your location blank, the model uses the first band. `npm run py -- -m evals.compensation.run_eval` measures this against the tracker with real calls, once you add `--call` (on 20 hand-checked postings, Dec 2026: 20/20 right with the model, 11/20 with the text alone; the chosen band matched an extracted band 20/20). The parser is `backend/compensation.py`; its cases are the formats found in the real tracker (`tests/test_compensation.py`).
 
 - **Pay bands**: every band the posting lists (by location, grade, level, year of study; a single range is one band) is saved per application in `session.json` (`pay_bands`: label, min, max, currency, period), not in Excel. Extraction fills them (the model's bands, kept only if their figures are written in the posting; otherwise read from the Compensation text, one band per `; ` part). Below Compensation in both review forms they show as editable rows: by themselves when there are several bands; with one band or none, the card stays hidden until **Add pay bands** (on the Compensation label) shows it with whatever is saved:
   - **Apply** on a band copies its min, max, currency and period (currency / period only when the band has them) into the Comp_ fields of the form, from what is on screen, saved or not.
@@ -143,77 +145,6 @@ The tracker must contain a table named `Applications` with these headers (order 
 - **Settings** (`/settings`): edit `htp.config.json` (paths, candidate name, your location, Jev thresholds, models, DPI, backups, optional `options` lists) without restarting; shows whether the API keys, tracker and candidate context are present, and a live tail of the log.
 
 Logs go to `JobHunting/Applications/.htp_logs/htp.log` (rotating, 2 MB x 5): every provider call with token counts and timing, every tracker write with the columns written/skipped, lock and duplicate refusals, file operations. Posting text, candidate context and answers are never logged.
-
-### Maintenance scripts
-
-Bulk changes to real applications run from `scripts/maint/`. Each script previews by default and changes nothing until you pass `--apply`. Each also takes the same session lock as the app, so it is safe to run while `npm run dev` is up. Deletions go to the Recycle Bin.
-
-> npm run py -- -m scripts.maint.purge_inputs --outcome Ghosted
-> npm run py -- -m scripts.maint.purge_inputs --outcome Ghosted --apply
-
-> npm run py -- -m scripts.maint.export_rows --column Compensation --posting --out <scratch>/rows.json
-> npm run py -- -m scripts.maint.export_rows --diff
-
-`export_rows` is read-only (Excel may stay open): every application's tracker row, its `session.json` values and optionally the posting text, as JSON. Start a survey of a column with it; `--diff` lists the cells where Excel and `session.json` disagree, the check to run after a bulk change. Its output holds personal data, so write it outside the repo.
-
-`purge_inputs` deletes the uploaded files (inputs) of every application with that tracker Outcome. It keeps final files, the combined PDF and untracked files. `npm run py` puts the repo on `PYTHONPATH`, so a one-off script saved anywhere can `import backend`. A one-off script that writes `session.json` should go through `SessionStore.update`, which holds the lock. The tests and the sandbox set `HTP_NO_RECYCLE=1`, so their deletes are permanent and never fill the Recycle Bin.
-
-Run a script that changes many applications through `bulk_edit`, which rehearses it on a copy first:
-
-> npm run py -- -m scripts.maint.bulk_edit --allow Posted_Date -- <scratch>/fill_dates.py --apply
-> npm run py -- -m scripts.maint.bulk_edit --allow Posted_Date --real -- <scratch>/fill_dates.py --apply
-
-It compares everything before and after (cell values, links, styles, dropdowns, the table itself, `session.json`, files), opens the changed copy in Excel, and fails on any change not named with `--allow`, `--allow-session` or `--allow-file`. The first command never writes the real data. With `--real` (Excel and the app closed) a clean rehearsal is followed by one backup in `.htp_backup/pre-<script>_<time>/`, the real run, and a check that it did exactly what the rehearsal did.
-
-`npm run py -- -m scripts.maint.check_excel [file]` answers one question: does real Excel open the tracker without offering to repair it? openpyxl, and so the tests, accept files Excel rejects. It opens a temporary copy in a hidden Excel of its own. Its test starts Excel, so it only runs with `HTP_TEST_EXCEL=1`.
-
-### Adding or standardizing a tracker column
-
-`scripts/one_time/` holds migrations that change the tracker's layout or rewrite a column once; `scripts/maint/` holds tasks you may run again. Both preview by default and write only with `--apply` (the oldest one-time scripts predate this and use `--dry-run`). `migrate_compensation.py` is the worked example of the whole path:
-
-1. Survey: `export_rows` with `--posting` for the column and the posting text.
-2. Code: the column goes in `backend/columns.py` and `HEADERS` in `scripts/dev/fixtures.py` together (`tests/test_rules.py` fails until both match); dropdown values go in `DEFAULT_OPTIONS` and `LIST_SYNC_COLUMNS`; number columns in `NUMBER_COLUMNS` (`backend/compensation.py`) get the number format and validation; map the column to its migration command in `MIGRATIONS` (`backend/excel/tracker.py`) so a write to an unmigrated tracker names it.
-3. Migration: `Tracker.add_columns([ColumnSpec(...)])` appends the columns (style copied from a `like` column, refuses if the cells to the right are in use). Fill rows with `Tracker.write_row(..., session_update=store.update_with_workbook(...))`, so Excel and `session.json` change in one save under the session lock. Every write keeps a rolling backup (`backups_keep`), so a bulk script also copies the tracker once to `.htp_backup/pre-<script>_<time>.xlsx` first. Corrections that name real applications go in a JSON file passed to the script (`--fixes`), not in the repo; keep the file next to that backup.
-4. Run it through `bulk_edit` (above), allowing only the columns it is meant to change.
-5. Verify: `export_rows --diff`, then re-run the script and check it plans no writes.
-
-### Location columns
-
-`Location_Country`, `Location_Region`, `Location_City` and `Location_Raw` say where a role can be done from; [`backend/locations.py`](backend/locations.py) defines them. Countries are English names (`Worldwide` for remote-from-anywhere), regions are two-letter province / state codes (blank: no restriction within the country), cities are every city you could be based in (blank for remote roles unless you must live near one). Several values are joined with `; `, primary first, e.g. `Toronto; Montreal; Ottawa`. `Location_Raw` is the posting's location line, word for word, where exclusions such as "except Saskatchewan" live.
-
-Typing in Excel is lenient: the app reads `USA / Canada`, `Ontario` or `Montréal, Québec` and writes them back in the canonical form the next time it saves that cell; a value it does not know is kept as typed. `scripts/one_time/standardize_locations.py` added Location_Region / Location_Raw and rewrote the old cells.
-
-### Dashboard colors and Outcome chart
-
-[`frontend/src/applicationColors.ts`](frontend/src/applicationColors.ts) is the shared source for row colors and priority rules. Withdrawn, Role Closed (same dark slate as Withdrawn; a user-added outcome), Ghosted (stone grey), Rejected, Offer, and Accepted override status. AI Interview or Video Upload Request with Pending, blank, or Early interest is yellow; Early interest + Applied (or blank status) is blue-grey. Not Applied never sets the row color. Badge warnings (independent of row color): Not Applied on the Status chip; Not Applied with an Outcome other than Pending, Withdrawn, Role Closed, or blank gets two yellow warnings on the Outcome chip; blank Status with a set Outcome gets one yellow warning on each chip. Otherwise Pending/blank/Early interest outcomes follow status. Unrecognized outcomes retain the default white background.
-
-The Outcome pie groups applications by **outcome and resolved row background**. If one outcome has several colors, its slices include status labels, such as `Early interest — Applied` and `Early interest — Technical Interview`. Rejected always gets one slice per status: `Rejected` for Applied, `Rejected — <status>` for others, and `Rejected — No status` when Status is blank. Every application is counted once; Offer and Accepted remain separate categories even though they share a color. Updating the shared resolver updates the table, pie, and legend together. Badges and other metrics keep their independent palettes.
-
-The resolver and its tests (`frontend/tests/applicationColors.test.mjs`) are the complete priority table; change both together and run `npm run check`.
-
-### Dashboard metrics cards
-
-The compact navbar starts pinned and stays fixed across pages. Use its top-right pin to toggle it. Unpinning while scrolled slides it upward until you return to the top. Reloading restores the pinned default. A top-right arrow (below the pinned navbar) appears when scrolled and smoothly returns to the top (hover: “Scroll to top”); a bottom-right arrow appears when there is more page below and scrolls to the bottom (hover: “Scroll to bottom”). Reduced-motion preferences disable these animations.
-
-The dashboard has 11 cards, computed from managed sessions and their Excel rows. On large screens:
-
-| Row | Cards |
-|---|---|
-| 1 | Total applications · Outcome · Work mode |
-| 2 | Location country · Location city · Role category |
-| 3 | Subrole categories · Applied through · Employment type + Position level (two pies stacked, one card) |
-| 4 | Status (full width) |
-| 5 | Application submission count by … (week / month radios; week default; full width) |
-
-Narrower windows use two columns, then one; Status and Application submission count by … always fill the row.
-
-Outcome, Work mode, both locations, Role category, Subrole categories, Employment type, and Position level use pies. The Location country card switches to provinces / states (Location_Region) and the Location city card to metro areas (Greater Toronto Area and so on, from the city table in `backend/locations.py`). Applied through, Status, and Application submission count by … (month) use horizontal bars; week mode uses vertical bars. Location and role cards also show distinct-label counts, excluding `Not set`.
-
-Location cells hold several values joined with `; ` (see below); subroles split on commas. Duplicate labels within an application count once, so a multi-location/subrole application can contribute to several slices. Excel values are unchanged. Other missing values appear as `Not set`.
-
-Status includes average applications per day, the busiest apply date and count, and the top three organizations. These statistics use rows with an Applied_Date, regardless of status; a Reapplied_Date counts as a second submission on its own date. The average covers the inclusive first-to-last apply-date span, including days with zero applications. Application submission count by … instead uses session creation timestamps (plus one entry per Reapplied_Date), with radio buttons to group by week-within-month (`26-Oct` / `(W1)`, …; default, leftmost) or calendar month (`YYYY-MM`). Refresh reloads the data for all cards.
-
-The counting rules are in `frontend/src/components/DashboardMetrics.vue`.
 
 ## What it creates
 ```

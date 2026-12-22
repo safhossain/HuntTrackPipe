@@ -16,8 +16,4 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: python -m pip install -r requirements.txt
       - run: npm ci --prefix frontend
-      - run: python -m pytest
-      - run: npm --prefix frontend run typecheck
-      - run: npm --prefix frontend run test:colors
-      - run: npm --prefix frontend run test:conventions
-      - run: npm --prefix frontend run test:payline
+      - run: npm run check

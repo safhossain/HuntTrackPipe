@@ -11,7 +11,7 @@ sessions; the detail JSON holds posting excerpts, so write it to a scratch direc
 
 Usage (repo root)::
 
-    npm run py -- -m evals.compensation.run_eval --folders <scratch>/folders.txt --location "Toronto, ON, Canada" --out <scratch>/result.json
+    npm run py -- -m evals.compensation.run_eval --folders <scratch>/folders.txt --location "Toronto, ON, Canada" --out <scratch>/result.json --call
 """
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ from backend.llm.postprocess import pay_bands, row_values
 from backend.pipeline import run_llm
 from backend.sessions.models import JevDerived
 from backend.sessions.store import SessionStore
+from scripts.maint.export_rows import outside_repo
 
 FIELDS = ["location_country", "location_region", "location_city", "compensation"]
 
@@ -82,7 +83,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--folders", type=Path, required=True, help="text file, one application folder per line")
     ap.add_argument("--location", help="candidate_location for this run (default: the configured one)")
-    ap.add_argument("--out", type=Path, help="write the per-folder detail here as JSON")
+    ap.add_argument("--out", type=outside_repo, help="write the per-folder detail here (outside the repo) as JSON")
+    ap.add_argument("--call", action="store_true", help="make the calls; without it, only say how many")
     args = ap.parse_args(argv)
 
     cfg = settings()
@@ -92,6 +94,9 @@ def main(argv: list[str] | None = None) -> int:
     rows = {str(r.get("Folder")): r for r in Tracker(cfg.tracker_abs).read_all() if r.get("Folder")}
     store = SessionStore(cfg.applications_abs)
     print(f"model: {cfg.selected_llm.extract_model} ({cfg.llm.extract_provider}); location: {cfg.candidate_location!r}")
+    if not args.call:
+        print(f"This makes {sum(f in rows for f in folders)} real, paid extraction call(s). Ask the user, then add --call.")
+        return 0
 
     results = []
     for i, folder in enumerate(folders, 1):

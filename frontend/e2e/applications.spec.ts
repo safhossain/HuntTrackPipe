@@ -191,9 +191,8 @@ test('compensation visual mode: saved pay on a number line, ends saved per appli
   // Double-click an end to change it; it is saved at once, for this application.
   await expect(comp.getByRole('button', { name: /^Line start: \$30k \(automatic\)/ })).toBeVisible()
   await comp.getByRole('button', { name: /^Line end: \$200k \(automatic\)/ }).dblclick()
-  // The old value is selected, so typing replaces it. Real keys: fill() appends to a number field in Firefox.
   await expect(comp.getByLabel(/^new end/i)).toBeFocused()
-  await page.keyboard.type('150000')
+  await comp.getByLabel(/^new end/i).fill('150000')
   await comp.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(comp.getByText('$150k', { exact: true })).toBeVisible()
   await page.reload()

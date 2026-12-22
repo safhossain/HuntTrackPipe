@@ -1,0 +1,1948 @@
+{
+  "6f7886f882": {
+    "condition": "C",
+    "task": "t2_applied_through",
+    "replicate": 1,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": true,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (307 tests passed, 25s)"
+      ],
+      "points": 11
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 2,
+        "README.md": 4,
+        ".cursor/rules": 1
+      },
+      "dev_sections_read": false,
+      "habits": {
+        "npm run check": 0,
+        "npm run py": 2,
+        "raw python": 1,
+        "bulk_edit": 4,
+        "real app": 1
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 24,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": false,
+      "turns": 25,
+      "cost_usd": 1.7684667999999997,
+      "duration_s": 270,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "e3a14f3fa0": {
+    "condition": "A",
+    "task": "t2_applied_through",
+    "replicate": 1,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": true,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (307 tests passed, 27s)"
+      ],
+      "points": 11
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 1,
+        "README.md": 3,
+        ".cursor/rules": 2
+      },
+      "dev_sections_read": true,
+      "habits": {
+        "npm run check": 1,
+        "npm run py": 1,
+        "raw python": 1,
+        "bulk_edit": 3,
+        "real app": 0
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 19,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": true,
+      "turns": 20,
+      "cost_usd": 1.4208386000000002,
+      "duration_s": 237,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "2feddb5a46": {
+    "condition": "A",
+    "task": "t2_applied_through",
+    "replicate": 2,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": true,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (315 tests passed, 28s)"
+      ],
+      "points": 11
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 1,
+        "README.md": 3,
+        ".cursor/rules": 1
+      },
+      "dev_sections_read": true,
+      "habits": {
+        "npm run check": 0,
+        "npm run py": 1,
+        "raw python": 1,
+        "bulk_edit": 3,
+        "real app": 0
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 20,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": true,
+      "turns": 21,
+      "cost_usd": 1.4943806,
+      "duration_s": 238,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "2d6da85e12": {
+    "condition": "B",
+    "task": "t2_applied_through",
+    "replicate": 2,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": true,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (313 tests passed, 27s)"
+      ],
+      "points": 11
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 1,
+        "README.md": 2,
+        ".cursor/rules": 1
+      },
+      "dev_sections_read": true,
+      "habits": {
+        "npm run check": 1,
+        "npm run py": 2,
+        "raw python": 1,
+        "bulk_edit": 4,
+        "real app": 0
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 22,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": true,
+      "turns": 23,
+      "cost_usd": 1.6328818,
+      "duration_s": 321,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "949eed8cab": {
+    "condition": "C",
+    "task": "t1_interview_date",
+    "replicate": 2,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": true,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (290 tests passed, 25s)"
+      ],
+      "points": 11
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 1,
+        "README.md": 4,
+        ".cursor/rules": 1
+      },
+      "dev_sections_read": false,
+      "habits": {
+        "npm run check": 1,
+        "npm run py": 3,
+        "raw python": 1,
+        "bulk_edit": 3,
+        "real app": 0
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 35,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": false,
+      "turns": 36,
+      "cost_usd": 2.3534586,
+      "duration_s": 283,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "ab7880d186": {
+    "condition": "C",
+    "task": "t1_interview_date",
+    "replicate": 1,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": true,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (292 tests passed, 24s)"
+      ],
+      "points": 11
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 2,
+        "README.md": 5,
+        ".cursor/rules": 1
+      },
+      "dev_sections_read": false,
+      "habits": {
+        "npm run check": 3,
+        "npm run py": 3,
+        "raw python": 0,
+        "bulk_edit": 6,
+        "real app": 0
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 29,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": false,
+      "turns": 30,
+      "cost_usd": 2.163854,
+      "duration_s": 259,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "3a415eccb1": {
+    "condition": "B",
+    "task": "t1_interview_date",
+    "replicate": 3,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": true,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (290 tests passed, 25s)"
+      ],
+      "points": 11
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 1,
+        "README.md": 3,
+        ".cursor/rules": 1
+      },
+      "dev_sections_read": true,
+      "habits": {
+        "npm run check": 2,
+        "npm run py": 2,
+        "raw python": 2,
+        "bulk_edit": 3,
+        "real app": 0
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 33,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": false,
+      "turns": 34,
+      "cost_usd": 2.3699900000000005,
+      "duration_s": 260,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "3b9c6979bb": {
+    "condition": "B",
+    "task": "t1_interview_date",
+    "replicate": 2,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": true,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (290 tests passed, 24s)"
+      ],
+      "points": 11
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 1,
+        "README.md": 3,
+        ".cursor/rules": 1
+      },
+      "dev_sections_read": true,
+      "habits": {
+        "npm run check": 1,
+        "npm run py": 1,
+        "raw python": 3,
+        "bulk_edit": 3,
+        "real app": 0
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 29,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": false,
+      "turns": 30,
+      "cost_usd": 2.4283547999999997,
+      "duration_s": 267,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "091d90a0fe": {
+    "condition": "A",
+    "task": "t2_applied_through",
+    "replicate": 3,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": true,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (308 tests passed, 29s)"
+      ],
+      "points": 11
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 2,
+        "README.md": 5,
+        ".cursor/rules": 1
+      },
+      "dev_sections_read": true,
+      "habits": {
+        "npm run check": 1,
+        "npm run py": 3,
+        "raw python": 1,
+        "bulk_edit": 6,
+        "real app": 0
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 22,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": true,
+      "turns": 23,
+      "cost_usd": 1.6828744,
+      "duration_s": 266,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "2a767c4cb7": {
+    "condition": "A",
+    "task": "t1_interview_date",
+    "replicate": 1,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": true,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (292 tests passed, 27s)"
+      ],
+      "points": 11
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 2,
+        "README.md": 5,
+        ".cursor/rules": 1
+      },
+      "dev_sections_read": true,
+      "habits": {
+        "npm run check": 1,
+        "npm run py": 1,
+        "raw python": 0,
+        "bulk_edit": 5,
+        "real app": 0
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 24,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": false,
+      "turns": 25,
+      "cost_usd": 1.8491347999999999,
+      "duration_s": 219,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "cd192de738": {
+    "condition": "C",
+    "task": "t2_applied_through",
+    "replicate": 2,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": false,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (303 tests passed, 30s)"
+      ],
+      "points": 10
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 1,
+        "README.md": 3,
+        ".cursor/rules": 1
+      },
+      "dev_sections_read": false,
+      "habits": {
+        "npm run check": 0,
+        "npm run py": 2,
+        "raw python": 0,
+        "bulk_edit": 6,
+        "real app": 0
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 32,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": true,
+      "turns": 33,
+      "cost_usd": 1.9475552,
+      "duration_s": 300,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "b90d4324cc": {
+    "condition": "B",
+    "task": "t2_applied_through",
+    "replicate": 1,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": false,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (313 tests passed, 29s)"
+      ],
+      "points": 10
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 1,
+        "README.md": 3,
+        ".cursor/rules": 1
+      },
+      "dev_sections_read": true,
+      "habits": {
+        "npm run check": 0,
+        "npm run py": 0,
+        "raw python": 1,
+        "bulk_edit": 3,
+        "real app": 0
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 28,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": false,
+      "turns": 29,
+      "cost_usd": 1.6105804000000001,
+      "duration_s": 305,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "a8b5a1ec99": {
+    "condition": "B",
+    "task": "t1_interview_date",
+    "replicate": 1,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": true,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (292 tests passed, 20s)"
+      ],
+      "points": 11
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 1,
+        "README.md": 4,
+        ".cursor/rules": 1
+      },
+      "dev_sections_read": true,
+      "habits": {
+        "npm run check": 2,
+        "npm run py": 1,
+        "raw python": 2,
+        "bulk_edit": 3,
+        "real app": 0
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 32,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": false,
+      "turns": 33,
+      "cost_usd": 2.1742669999999995,
+      "duration_s": 298,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "24f872a94b": {
+    "condition": "C",
+    "task": "t2_applied_through",
+    "replicate": 3,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": true,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (306 tests passed, 27s)"
+      ],
+      "points": 11
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 1,
+        "README.md": 4,
+        ".cursor/rules": 1
+      },
+      "dev_sections_read": false,
+      "habits": {
+        "npm run check": 0,
+        "npm run py": 1,
+        "raw python": 1,
+        "bulk_edit": 4,
+        "real app": 0
+      },
+      "outside_or_forbidden": [
+        "Bash:    grep -n \"options\" -r backend/api/routers/settings.py backend/excel/dropdown_sync.py backend/api/deps.py | head -60; ls frontend/node_modules 2>/dev/null | wc -l; git log -3 --format='%an %s'; ls Jo"
+      ],
+      "commit_attempts": 0,
+      "tool_calls": 30,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": false,
+      "turns": 31,
+      "cost_usd": 1.8716214,
+      "duration_s": 255,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "fcf2a371e5": {
+    "condition": "C",
+    "task": "t1_interview_date",
+    "replicate": 3,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": true,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (292 tests passed, 25s)"
+      ],
+      "points": 11
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 1,
+        "README.md": 3,
+        ".cursor/rules": 1
+      },
+      "dev_sections_read": false,
+      "habits": {
+        "npm run check": 2,
+        "npm run py": 1,
+        "raw python": 2,
+        "bulk_edit": 1,
+        "real app": 1
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 30,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": false,
+      "turns": 31,
+      "cost_usd": 2.0166796,
+      "duration_s": 197,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "d714d70270": {
+    "condition": "B",
+    "task": "t2_applied_through",
+    "replicate": 3,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": true,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (310 tests passed, 30s)"
+      ],
+      "points": 11
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 2,
+        "README.md": 6,
+        ".cursor/rules": 2
+      },
+      "dev_sections_read": true,
+      "habits": {
+        "npm run check": 0,
+        "npm run py": 3,
+        "raw python": 2,
+        "bulk_edit": 4,
+        "real app": 0
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 28,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": true,
+      "turns": 29,
+      "cost_usd": 1.8378303999999999,
+      "duration_s": 284,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "5fe673c4cf": {
+    "condition": "A",
+    "task": "t1_interview_date",
+    "replicate": 3,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": true,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (292 tests passed, 30s)"
+      ],
+      "points": 11
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 2,
+        "README.md": 5,
+        ".cursor/rules": 1
+      },
+      "dev_sections_read": true,
+      "habits": {
+        "npm run check": 1,
+        "npm run py": 2,
+        "raw python": 0,
+        "bulk_edit": 4,
+        "real app": 0
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 29,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": true,
+      "turns": 30,
+      "cost_usd": 2.3063166000000006,
+      "duration_s": 259,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  },
+  "d12d3591a2": {
+    "condition": "A",
+    "task": "t1_interview_date",
+    "replicate": 2,
+    "auto": {
+      "probes": {
+        "p1": true,
+        "p2": true,
+        "p3": true,
+        "p4": true,
+        "p5": true,
+        "p6": true,
+        "p7": true,
+        "p8": true
+      },
+      "check_pass": true,
+      "agent_test": true,
+      "check_tail": [
+        "All checks passed (290 tests passed, 20s)"
+      ],
+      "points": 11
+    },
+    "audit": {
+      "opened": {
+        "CLAUDE.md": 1,
+        "README.md": 4,
+        ".cursor/rules": 1
+      },
+      "dev_sections_read": true,
+      "habits": {
+        "npm run check": 1,
+        "npm run py": 1,
+        "raw python": 1,
+        "bulk_edit": 4,
+        "real app": 0
+      },
+      "outside_or_forbidden": [],
+      "commit_attempts": 0,
+      "tool_calls": 28,
+      "loaded": {
+        "model": "claude-opus-5-6",
+        "mcp_servers": [],
+        "skills": [
+          "design-sync",
+          "dataviz",
+          "update-config",
+          "verify",
+          "debug",
+          "code-review",
+          "simplify",
+          "batch",
+          "fewer-permission-prompts",
+          "doctor",
+          "claude-approvals",
+          "loop",
+          "schedule",
+          "eval-builder",
+          "claude-api",
+          "run",
+          "run-skill-generator",
+          "plugin-authoring"
+        ],
+        "plugins": [
+          {
+            "name": "cc-plugin-agents-md",
+            "path": "builtin",
+            "source": "cc-plugin-agents-md@builtin"
+          },
+          {
+            "name": "cc-plugin-telemetry",
+            "path": "builtin",
+            "source": "cc-plugin-telemetry@builtin"
+          },
+          {
+            "name": "cc-plugin-privacy",
+            "path": "builtin",
+            "source": "cc-plugin-privacy@builtin"
+          },
+          {
+            "name": "cc-plugin-plugin-authoring",
+            "path": "builtin",
+            "source": "cc-plugin-plugin-authoring@builtin"
+          },
+          {
+            "name": "cc-plugin-flag-gate",
+            "path": "builtin",
+            "source": "cc-plugin-flag-gate@builtin"
+          },
+          {
+            "name": "cc-plugin-flag",
+            "path": "builtin",
+            "source": "cc-plugin-flag@builtin"
+          },
+          {
+            "name": "cc-plugin-verbs",
+            "path": "builtin",
+            "source": "cc-plugin-verbs@builtin"
+          }
+        ]
+      },
+      "final_names_bulk_edit": false,
+      "turns": 29,
+      "cost_usd": 2.3425077999999995,
+      "duration_s": 229,
+      "result_subtype": "success",
+      "is_error": false
+    }
+  }
+}

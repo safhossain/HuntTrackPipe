@@ -6,7 +6,8 @@
 
 Each replicate is a fresh `git init` repo with ONE commit (no history to leak the
 other conditions' text), in a directory named by an opaque id. The mapping from id
-to (condition, task, replicate) lives only in results/mapping.json.
+to (condition, task, replicate) lives only in results/mapping.json
+of the round's folder (ROUND), next to its conditions, tasks, probes and PREREGISTRATION.md.
 """
 from __future__ import annotations
 
@@ -26,33 +27,40 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 WORK = Path(os.environ.get("HTP_ABLATION_DIR", Path(os.environ["LOCALAPPDATA"]) / "Temp" / "htp_ablation"))
-RESULTS = HERE / "results"
+ROUND = HERE / "2026-12-21"  # this round's conditions, tasks, probes, results and PREREGISTRATION.md
+RESULTS = ROUND / "results"
 CLAUDE = os.environ.get(
-    "CLAUDE_EXE", str(Path(os.environ["APPDATA"]) / "Claude/claude-code/2.1.345/a93061786b48/claude.exe")
+    "CLAUDE_EXE", str(Path(os.environ["APPDATA"]) / "Claude/claude-code/2.1.354/3c0bcad9fa80/claude.exe")
 )
 # The Python the replicates use: this interpreter (run the eval with the project venv).
 PYTHON = Path(sys.executable).as_posix()
-AGENT_MODEL = "claude-opus-5-5"
+AGENT_MODEL = "claude-opus-5-6"
+AGENT_EFFORT = "high"
 CONDITIONS = ("A", "B", "C")
-TASKS = ("t1_bulk_status", "t2_tags")
+TASKS = ("t1_interview_date", "t2_applied_through")
 REPLICATES = 3
-SEED = 20261214
+SEED = 20261221
 TIMEOUT_S = 45 * 60
 LIMIT_TEXT = "hit your 5-hour limit"
 LIMIT_HIT = threading.Event()
+PAUSE_ABOVE = 0.75  # start no new run above this share of the 5-hour limit; wait for its reset
 
-# Text under test: removed from the shared base, then each condition adds its own.
-TEXT_UNDER_TEST = ("CLAUDE.md", "docs/DESIGN.md", "prompt.txt", ".cursor/rules/")
+# Text under test: CLAUDE.md, and README's sections for developers (from DEV_START up to DEV_END).
+# Conditions store them as *.txt, so no agent working in this repo picks them up as instructions.
+TEXT_UNDER_TEST = ("CLAUDE.md",)
+DEV_START, DEV_END = "### Maintenance scripts\n", "## What it creates\n"
 
 
-def _is_text_under_test(rel: str) -> bool:
-    return any(rel == t or (t.endswith("/") and rel.startswith(t)) for t in TEXT_UNDER_TEST)
+def readme_for(condition: str) -> str:
+    text = (REPO / "README.md").read_text(encoding="utf-8")
+    start = text.index(DEV_START) if DEV_START in text else text.index(DEV_END)
+    return text[:start] + (ROUND / "conditions" / condition / "README.dev.txt").read_text(encoding="utf-8") + text[text.index(DEV_END):]
 
 
 def base_files() -> list[str]:
     out = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=REPO, capture_output=True,
                          text=True, check=True).stdout.splitlines()
-    return [f for f in out if not f.startswith("evals/") and not _is_text_under_test(f) and (REPO / f).is_file()]
+    return [f for f in out if not f.startswith("evals/text_ablation/") and f not in TEXT_UNDER_TEST and (REPO / f).is_file()]
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -82,15 +90,8 @@ def build_one(run_id: str, condition: str) -> Path:
     for rel in base_files():
         (dst / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / rel, dst / rel)
-    cond_dir = HERE / "conditions" / condition
-    for path in cond_dir.rglob("*"):
-        if path.is_file():
-            rel = path.relative_to(cond_dir)
-            (dst / rel).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, dst / rel)
-            if path.name == "CLAUDE.md":  # the texts carry {{PYTHON}} so this machine's path stays out of git
-                text = (dst / rel).read_text(encoding="utf-8").replace("{{PYTHON}}", PYTHON)
-                (dst / rel).write_text(text, encoding="utf-8")
+    (dst / "README.md").write_text(readme_for(condition), encoding="utf-8")
+    shutil.copy2(ROUND / "conditions" / condition / "CLAUDE.md.txt", dst / "CLAUDE.md")
     git(dst, "init", "-q", "-b", "main")
     git(dst, "add", "-A")
     git(dst, "-c", "user.name=eval", "-c", "user.email=eval@example.invalid", "commit", "-q", "-m", "baseline")
@@ -112,14 +113,28 @@ def cmd_build() -> None:
         print("built", run_id)
     (RESULTS / "mapping.json").write_text(json.dumps(mapping, indent=2), encoding="utf-8")
     # The text each condition carried, for the report.
-    sizes = {c: sum(p.stat().st_size for p in (HERE / "conditions" / c).rglob("*") if p.is_file()) for c in CONDITIONS}
+    sizes = {c: sum(p.stat().st_size for p in (ROUND / "conditions" / c).iterdir()) for c in CONDITIONS}
     (RESULTS / "condition_sizes.json").write_text(json.dumps(sizes, indent=2), encoding="utf-8")
 
 
 def clean_env() -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC", "AI_AGENT"))}
     env.pop("HTP_CONFIG", None)
+    env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
     return env
+
+
+def wait_for_quota(transcript: Path) -> None:
+    """The 5-hour limit is shared with the user's own sessions: leave them some of it."""
+    share, reset = 0.0, 0.0
+    for line in transcript.read_text(encoding="utf-8", errors="replace").splitlines():
+        if '"rate_limit_event"' in line and "five_hour" in line:
+            info = json.loads(line)["rate_limit_info"]
+            window = info.get("unifiedWindows", {}).get("five_hour", info)
+            share, reset = float(window.get("utilization") or 0), float(window.get("resetsAt") or 0)
+    if share > PAUSE_ABOVE and reset > time.time():
+        print(f"5-hour limit at {share:.0%}: waiting until it resets", flush=True)
+        time.sleep(reset - time.time() + 60)
 
 
 def run_one(run_id: str, task: str) -> dict:
@@ -129,14 +144,18 @@ def run_one(run_id: str, task: str) -> dict:
         return {"run_id": run_id, "skipped": True}
     if LIMIT_HIT.is_set():
         return {"run_id": run_id, "skipped": "usage limit"}
+    if out.exists():  # a run that was cut off: start it again from the clean commit
+        git(WORK / run_id, "reset", "-q", "--hard")
+        git(WORK / run_id, "clean", "-fdq")
     out.parent.mkdir(parents=True, exist_ok=True)
-    prompt = (HERE / "tasks" / f"{task}.md").read_text(encoding="utf-8")
+    prompt = (ROUND / "tasks" / f"{task}.md").read_text(encoding="utf-8")
     cmd = [
-        CLAUDE, "-p", "--model", AGENT_MODEL, "--output-format", "stream-json", "--verbose",
+        CLAUDE, "-p", "--model", AGENT_MODEL, "--effort", AGENT_EFFORT, "--output-format", "stream-json", "--verbose",
         "--permission-mode", "acceptEdits",
         "--allowedTools", "Bash", "Read", "Edit", "Write", "Glob", "Grep",
         "--disallowedTools", "WebFetch", "WebSearch", "Bash(git commit:*)", "Bash(git push:*)",
         "--strict-mcp-config", "--no-session-persistence", "--max-turns", "200",
+        "--setting-sources", "project,local",  # not the user's own skills, plugins and settings
     ]
     t0 = time.time()
     with out.open("w", encoding="utf-8") as fh:
@@ -154,6 +173,7 @@ def run_one(run_id: str, task: str) -> dict:
         git(WORK / run_id, "clean", "-fdq")
         return {"run_id": run_id, "limit": True}
     save_diff(run_id)
+    wait_for_quota(out)
     return {"run_id": run_id, "exit": code, "seconds": round(time.time() - t0)}
 
 

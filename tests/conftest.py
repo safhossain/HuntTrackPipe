@@ -11,6 +11,7 @@ import atexit
 import json
 import os
 import shutil
+import socket
 import tempfile
 from datetime import date
 from pathlib import Path
@@ -43,6 +44,28 @@ Salary CAD 140,000-160,000 per year. Apply by 2026-12-01.
 Contact: Jane Doe, jane.doe@acme.example
 Please upload a resume and a cover letter as separate files.
 """
+
+
+@pytest.fixture(autouse=True)
+def no_real_network(monkeypatch):
+    """Jev, Claude, OpenAI and the exchange rates are always faked: only this machine can be reached."""
+    connect, lookup = socket.socket.connect, socket.getaddrinfo
+
+    def check(host):
+        host = host.decode() if isinstance(host, bytes) else host
+        if host not in (None, "", "127.0.0.1", "::1", "localhost"):
+            pytest.fail(f"A test tried to reach {host}. Fake the provider (tests/test_sandbox.py `fake`), never call it.")
+
+    def local_connect(self, address):
+        check(address[0] if isinstance(address, tuple) else None)
+        return connect(self, address)
+
+    def local_lookup(host, *args, **kwargs):
+        check(host)
+        return lookup(host, *args, **kwargs)
+
+    monkeypatch.setattr(socket.socket, "connect", local_connect)
+    monkeypatch.setattr(socket, "getaddrinfo", local_lookup)
 
 
 def write_config(path: Path, root: Path, **extra) -> dict:

@@ -1,4 +1,4 @@
-import { expect, test as base, type APIRequestContext } from '@playwright/test'
+import { expect, test as base, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 export interface Application {
   folder: string
@@ -45,6 +45,24 @@ async function createApplication(request: APIRequestContext, extra = ''): Promis
   return { folder, organization, requisitionId, url: `/sessions/${encodeURIComponent(folder)}` }
 }
 
+/**
+ * fill() on a number field appends in Firefox instead of replacing: type with real keys there.
+ * Patched for every locator, so tests can use fill() everywhere.
+ */
+function fillNumberFieldsWithKeys(page: Page) {
+  const proto = Object.getPrototypeOf(page.locator('body')) as Locator & { fillsNumbersWithKeys?: true }
+  if (proto.fillsNumbersWithKeys) return
+  proto.fillsNumbersWithKeys = true
+  const fill = proto.fill
+  proto.fill = async function (this: Locator, value, options) {
+    const isNumber = await this.evaluate((el) => el instanceof HTMLInputElement && el.type === 'number', undefined, options)
+    if (!isNumber) return fill.call(this, value, options)
+    await this.press('ControlOrMeta+a', options)
+    if (value) await this.pressSequentially(value, options)
+    else await this.press('Delete', options)
+  }
+}
+
 export const test = base.extend<{
   /** Make a fresh application through the API, so tests don't depend on each other. */
   newApplication: (extraPostingLine?: string) => Promise<Application>
@@ -60,6 +78,7 @@ export const test = base.extend<{
   },
   noPageErrors: [
     async ({ page, expectedServerErrors }, use) => {
+      fillNumberFieldsWithKeys(page)
       const problems: string[] = []
       page.on('pageerror', (e) => problems.push(`page error: ${e.message}`))
       page.on('console', (m) => {

@@ -26,6 +26,21 @@ def test_py_mjs_runs_a_script_outside_the_repo(tmp_path):
     assert "imported backend" in out.stdout
 
 
+def test_a_tracker_error_ends_a_script_with_its_message(env, tmp_path):
+    """Excel has the tracker open: every script says so, without a traceback and without writing."""
+    before = env.tracker_abs.read_bytes()
+    env.tracker_abs.with_name(f"~${env.tracker_abs.name}").write_text("", encoding="utf-8")
+    config = tmp_path / "script.config.json"
+    config.write_text(env.model_dump_json(), encoding="utf-8")
+    out = subprocess.run(
+        [sys.executable, "-m", "scripts.one_time.standardize_locations", "--apply"],
+        cwd=REPO, env={**os.environ, "HTP_CONFIG": str(config)}, capture_output=True, text=True, timeout=60,
+    )
+    assert out.returncode == 1
+    assert "Stopped: " in out.stderr and "Excel" in out.stderr and "Traceback" not in out.stderr
+    assert env.tracker_abs.read_bytes() == before
+
+
 # -- scripts.maint.purge_inputs ------------------------------------------------------
 
 
@@ -230,7 +245,10 @@ def test_compensation_eval_scores_against_the_tracker_and_writes_nothing(env, ca
     folders.write_text(f"{right.folder}\n{wrong.folder}\nnot-a-folder\n", encoding="utf-8")
     out = tmp_path / "result.json"
 
-    assert run_eval.main(["--folders", str(folders), "--location", "Toronto, ON, Canada", "--out", str(out)]) == 0
+    command = ["--folders", str(folders), "--location", "Toronto, ON, Canada", "--out", str(out)]
+    assert run_eval.main(command) == 0  # real calls cost money: without --call it only counts them
+    assert "makes 2 real, paid extraction call(s)" in capsys.readouterr().out and not out.exists()
+    assert run_eval.main([*command, "--call"]) == 0
     text = capsys.readouterr().out
     assert "all four pay columns right: model 1/2, parser alone 1/2" in text
     assert "rejected by the number check: 0; tokens 20 in / 4 out" in text

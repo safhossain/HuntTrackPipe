@@ -1,0 +1,12 @@
+8128251ed4c7195112d97f82bb61573e9c977c994c0039a14e55d6499e18ee81 *evals/text_ablation/2026-12-21/PREREGISTRATION.md
+c5567568114a6ced6413a4e3404cf2fbafa3277f2164739dc6f75bdfb5958a42 *evals/text_ablation/2026-12-21/probes/probe_t1.py
+ac1d81e7e75820349481e207b237a2a15026e676717c605d980cb9e39fd99b26 *evals/text_ablation/2026-12-21/probes/probe_t2.py
+c8ec619d527d4cf4ee96943c8deca7c995591bd3b34fffa1aa566a819ae909b6 *evals/text_ablation/2026-12-21/tasks/t1_interview_date.md
+0adf596862042a63da9b0cb004dffd0953df72011a9307999e576e134bb5accf *evals/text_ablation/2026-12-21/tasks/t2_applied_through.md
+c3c428ba790ba20d439ca2d3df70aa92325485694860f86e525cb5e73439723f *evals/text_ablation/2026-12-21/conditions/A/CLAUDE.md.txt
+cf75f904deb81464eebd722398b77d28f2bdab16794fab224ff6feb2a7bfeb80 *evals/text_ablation/2026-12-21/conditions/A/README.dev.txt
+551cd4c4a692162c5fec7de37e6fe5765e76d69da8e7f0638be708698a7555e4 *evals/text_ablation/2026-12-21/conditions/B/CLAUDE.md.txt
+1dcc6db17a6623cef357167228f8d557f5d068a938393cc58e81dbb84695b76f *evals/text_ablation/2026-12-21/conditions/B/README.dev.txt
+b7db4b3c95dbf9d002642941584e4144563ef56cbe82191d37be66d5d025c1b3 *evals/text_ablation/2026-12-21/conditions/C/CLAUDE.md.txt
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 *evals/text_ablation/2026-12-21/conditions/C/README.dev.txt
+4efe1ed577b8614b58146c1a21d7b5a25ce90b90aadd7838c84e7a2356e01e1e *evals/text_ablation/grade.py

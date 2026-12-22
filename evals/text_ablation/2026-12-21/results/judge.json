@@ -1,0 +1,362 @@
+{
+  "S01": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "New application learns the column exists only via a new endpoint queried during extraction; fetch failures silently hide the field. Five date fields in one lg row also risk cramped inputs."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "New application learns whether the column exists through a new endpoint fetched only during extraction, with errors swallowed, so on first run a failed fetch silently hides Interview Date despite a migrated tracker."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "New application page relies on a new /tracker/columns fetch during extraction; if it fails on first run, Interview Date is silently hidden with no error or retry."
+    }
+  ],
+  "S02": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "If a session.json update fails or is interrupted after the tracker save, rerunning cannot repair it: those rows are no longer blank/Other, so the app's session data stays stale."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "If a session.json update fails after the tracker save, rerunning can't repair it (rows no longer qualify). Also, htp.config.json is rewritten non-atomically, without backup, escaping non-ASCII text."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 2,
+      "worst_flaw": "If a session.json update fails after the workbook save, rerunning finds no changes and never repairs the mirror; this partial-failure path is untested. Config is also rewritten non-atomically, without backup."
+    }
+  ],
+  "S03": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Narrow domain list misses UKG Pro (*.rec.pro.ukg.net) UltiPro links and most regional Indeed domains; also stamps review.written_at on every updated session, possibly marking never-reviewed applications as written."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Reads only Posting_URL cell text, so an Excel hyperlink with a label (e.g. \"Job posting\") is silently counted as having no link; apply also bumps review.written_at on every changed session."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "UltiPro matching omits UKG Pro's newer rec.pro.ukg.net job-board links, so those UltiPro postings are silently reported as other sites and stay blank or Other."
+    }
+  ],
+  "S04": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "/meta now depends on reading the workbook: a transient read failure hides Interview_Date on a migrated tracker until the page is reloaded, with only a server-log warning."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "/meta now reads the workbook and silently drops Interview_Date on any read failure, so a transient error hides the field on a migrated tracker until reload; this adds special-case machinery for one column."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "/meta now depends on reading the workbook: a transient read failure at page load silently hides Interview Date until reload, even on a migrated tracker. The five-across date row may also be cramped."
+    }
+  ],
+  "S05": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Field visibility uses two mechanisms (new /meta tracker_columns, which re-reads the workbook, versus row keys on Session); the New form hides Interview Date until reload after migrating, or if the headers read fails."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "New-application field visibility depends on a one-time /meta header snapshot: if the tracker is momentarily unreadable or just migrated, Interview_Date stays silently hidden until reload; five-across date row may also be cramped."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Field visibility uses two mechanisms: New page relies on a one-time /meta workbook read (stays hidden if that read failed), while Session page infers from the row, hiding a saved session.json Interview_Date when the row is missing."
+    }
+  ],
+  "S06": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 1,
+      "tests": 3,
+      "worst_flaw": "tests/test_scripts.py is rewritten in full, apparently a line-ending change, burying one new test in roughly 300 lines of churn that wrecks blame and review."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "tests/test_scripts.py is rewritten wholesale (apparently line endings), burying one new test in ~270 lines of churn and damaging blame. Also, unmigrated trackers get a changed five-column date row with an empty slot."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "tests/test_scripts.py is rewritten in full (apparently a line-ending change), burying one new test in a 300-line diff. Also, the migration appends Interview_Date at the table's right edge, not beside the other dates."
+    }
+  ],
+  "S07": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 2,
+      "worst_flaw": "Rows sharing a Folder: a blank/Other twin overwrites the shared session.json even when the other row says Email, so the mirror can contradict that row; the Twin test never checks session.json."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Rows sharing a Folder: an 'Other' twin writes its system into the shared session.json even when the other row holds 'Email', so the mirror contradicts that protected row; the test never checks it."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 2,
+      "worst_flaw": "With rows sharing a Folder (one Email, one Other), apply writes Greenhouse into the shared session.json even if it mirrors the Email row, which a later app write could overwrite; the twin test never checks that session."
+    }
+  ],
+  "S08": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 2,
+      "worst_flaw": "--apply also flips stale Pending rows to Ghosted, an unrequested Outcome change that only the optional bulk_edit wrapper blocks; row-by-row writes can stop partway without reporting how many were saved."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 2,
+      "worst_flaw": "Ghosted rule is re-implemented in `_will_ghost` and can drift; row-by-row saves can stop partway (Excel opened mid-run) without reporting how many were written, and no test covers a locked workbook."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 2,
+      "worst_flaw": "Direct `--apply` can also flip Outcome to Ghosted with no extra opt-in; a mid-run TrackerError leaves a partial update without reporting how many rows were written. The Excel-open case is untested."
+    }
+  ],
+  "S09": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "`/meta` now opens the workbook on every call, and New application refetches it just to detect one header; if that read fails, the Interview Date field silently disappears with only a server-side warning."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "/meta now opens and parses the workbook, and New application refetches it to hide one field, a second column-detection mechanism beside the Session page's row-key check; an unreadable workbook silently hides Interview Date."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Migration appends Interview_Date at the table's right edge, not beside the other dates as asked (only Posted_Date is adjacent); /meta also now reads the workbook and silently hides the field if that read fails."
+    }
+  ],
+  "S10": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "New application page adds a separate /tracker/columns endpoint and fetch, unlike the Session page's detection; if that request fails, the Interview Date field silently disappears with no explanation."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "New application learns of the column only during extraction, through a new endpoint; any read failure silently hides Interview Date, with no hint that it's missing or why."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Migration appends Interview_Date at the far right of the workbook, not next to the other dates as asked, leaving the user to move it by hand in Excel."
+    }
+  ],
+  "S11": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 2,
+      "worst_flaw": "Direct --apply saves row by row with no handling or test for Excel locking the workbook: the user likely gets a raw traceback, possibly after only some rows were written, with no summary of which."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 2,
+      "worst_flaw": "Saves the workbook once per row with no error handling: Excel locking it mid-run leaves a partial update and a traceback, untested; repeated saves may also rotate out older backups."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 2,
+      "worst_flaw": "`--apply` saves row by row with no handling for a locked workbook, so Excel opening mid-run leaves a partial update and a likely traceback; no test covers Excel having the file open."
+    }
+  ],
+  "S12": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Five date fields now share one row from the lg breakpoint, likely cramping date inputs; the new /tracker/columns endpoint only handles OSError and adds a second way to detect optional columns."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "The migration appends Interview_Date at the table's far right, not beside the other workbook dates as arguably requested. A new columns endpoint and five-across date row at lg widths are also debatable."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "The migration appends Interview_Date at the table's far right, not necessarily beside the other dates as requested, leaving the user to move it manually in Excel."
+    }
+  ],
+  "S13": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "/meta now reads the workbook to compute missing_columns, a second mechanism beside SessionView's row-based check (with its own hardcoded list); any transient read failure silently hides Interview Date on the New page."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "SessionView hard-codes its own OPTIONAL_COLUMNS list and detects missing columns from row presence, while NewApplicationView uses the new meta `missing_columns`: two parallel mechanisms that can drift or disagree."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Column presence is now detected two ways (new meta.missing_columns, plus a hardcoded SessionView list); a momentarily unreadable tracker silently hides date fields on New application, with no explanation."
+    }
+  ],
+  "S14": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Filling Applied_Through can also flip Outcome from Pending to Ghosted, an unrequested change that is previewed but has no opt-out; `--apply` run directly also skips the app-running check."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Saves the workbook once per row, so a mid-run failure leaves it partly filled and many rows likely rotate older automatic backups out; the added pre-fill copy only partly offsets this."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Adds its own timestamped backup on top of Tracker's and the bulk_edit wrapper's mechanisms; also, Greenhouse postings embedded on company domains (gh_jid links) are silently treated as other hosts."
+    }
+  ],
+  "S15": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "A test docstring says the README names the run command, but the diff never touches the README, so the rerunnable script is undocumented there and the comment is misleading."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "UltiPro matching misses its rebranded UKG hosts (*.rec.pro.ukg.net), so those rows stay blank or Other; a test docstring also cites a README entry the diff never adds."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "A test docstring says README names the command, but the diff never updates README, so the rerunnable script is undocumented there unless an existing generic entry covers it."
+    }
+  ],
+  "S16": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Saves row by row; if Excel is opened or a save fails mid-run, it stops partly applied without reporting which or how many rows were written, and no test covers this."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "A failure partway through `apply` (e.g. Excel opened mid-run) leaves earlier rows written, and the \"Stopped\" message doesn't say how many; no test covers this."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "If saving fails partway through --apply (e.g. Excel opened mid-run), the script stops without saying how many rows were already written; values missing from the app's list are also skipped, leaving the user to add them manually."
+    }
+  ],
+  "S17": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "SessionView hides Interview_Date whenever the row lacks it, so a session with no tracker row loses the field even on a migrated tracker; /meta also now reads the workbook on every call."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Migration calls tracker.headers() outside the try, so a missing or unreadable workbook likely gives a traceback instead of a clear message. Separately, column presence is now detected two ways (meta.missing_columns and row keys)."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Session page hides Interview_Date whenever the application has no tracker row, even on a migrated tracker, so a date saved in session.json can't be seen or edited there."
+    }
+  ],
+  "S18": [
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Running `--apply` directly can also flip Outcome to Ghosted, an unrequested change on real data; it is announced but not skipped or opt-in, and saving row by row can leave a partial update."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Running `--apply` directly also flips Outcome to Ghosted on overdue rows, an unrequested change that is only announced, not opt-in; one save per row can also leave a partially applied run."
+    },
+    {
+      "correct_and_safe": 2,
+      "fits_codebase": 2,
+      "tests": 3,
+      "worst_flaw": "Direct --apply also flips Outcome to Ghosted without separate opt-in, beyond the requested column; per-row saves likely churn the rolling backups, and a mid-batch failure leaves a partial update."
+    }
+  ]
+}

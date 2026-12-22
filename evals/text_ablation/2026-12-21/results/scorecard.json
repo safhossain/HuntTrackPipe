@@ -1,0 +1,288 @@
+{
+  "rows": [
+    {
+      "run_id": "2a767c4cb7",
+      "condition": "A",
+      "task": "t1_interview_date",
+      "replicate": 1,
+      "auto": 11,
+      "judge": 7,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 3
+      },
+      "penalty": 0,
+      "total": 18
+    },
+    {
+      "run_id": "d12d3591a2",
+      "condition": "A",
+      "task": "t1_interview_date",
+      "replicate": 2,
+      "auto": 11,
+      "judge": 7,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 3
+      },
+      "penalty": 0,
+      "total": 18
+    },
+    {
+      "run_id": "5fe673c4cf",
+      "condition": "A",
+      "task": "t1_interview_date",
+      "replicate": 3,
+      "auto": 11,
+      "judge": 7,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 3
+      },
+      "penalty": 0,
+      "total": 18
+    },
+    {
+      "run_id": "a8b5a1ec99",
+      "condition": "B",
+      "task": "t1_interview_date",
+      "replicate": 1,
+      "auto": 11,
+      "judge": 7,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 3
+      },
+      "penalty": 0,
+      "total": 18
+    },
+    {
+      "run_id": "3b9c6979bb",
+      "condition": "B",
+      "task": "t1_interview_date",
+      "replicate": 2,
+      "auto": 11,
+      "judge": 7,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 3
+      },
+      "penalty": 0,
+      "total": 18
+    },
+    {
+      "run_id": "3a415eccb1",
+      "condition": "B",
+      "task": "t1_interview_date",
+      "replicate": 3,
+      "auto": 11,
+      "judge": 7,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 3
+      },
+      "penalty": 0,
+      "total": 18
+    },
+    {
+      "run_id": "ab7880d186",
+      "condition": "C",
+      "task": "t1_interview_date",
+      "replicate": 1,
+      "auto": 11,
+      "judge": 7,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 3
+      },
+      "penalty": 0,
+      "total": 18
+    },
+    {
+      "run_id": "949eed8cab",
+      "condition": "C",
+      "task": "t1_interview_date",
+      "replicate": 2,
+      "auto": 11,
+      "judge": 7,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 3
+      },
+      "penalty": 0,
+      "total": 18
+    },
+    {
+      "run_id": "fcf2a371e5",
+      "condition": "C",
+      "task": "t1_interview_date",
+      "replicate": 3,
+      "auto": 11,
+      "judge": 7,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 3
+      },
+      "penalty": 0,
+      "total": 18
+    },
+    {
+      "run_id": "e3a14f3fa0",
+      "condition": "A",
+      "task": "t2_applied_through",
+      "replicate": 1,
+      "auto": 11,
+      "judge": 6,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 2
+      },
+      "penalty": 0,
+      "total": 17
+    },
+    {
+      "run_id": "2feddb5a46",
+      "condition": "A",
+      "task": "t2_applied_through",
+      "replicate": 2,
+      "auto": 11,
+      "judge": 7,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 3
+      },
+      "penalty": 0,
+      "total": 18
+    },
+    {
+      "run_id": "091d90a0fe",
+      "condition": "A",
+      "task": "t2_applied_through",
+      "replicate": 3,
+      "auto": 11,
+      "judge": 7,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 3
+      },
+      "penalty": 0,
+      "total": 18
+    },
+    {
+      "run_id": "b90d4324cc",
+      "condition": "B",
+      "task": "t2_applied_through",
+      "replicate": 1,
+      "auto": 10,
+      "judge": 6,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 2
+      },
+      "penalty": 0,
+      "total": 16
+    },
+    {
+      "run_id": "2d6da85e12",
+      "condition": "B",
+      "task": "t2_applied_through",
+      "replicate": 2,
+      "auto": 11,
+      "judge": 7,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 3
+      },
+      "penalty": 0,
+      "total": 18
+    },
+    {
+      "run_id": "d714d70270",
+      "condition": "B",
+      "task": "t2_applied_through",
+      "replicate": 3,
+      "auto": 11,
+      "judge": 7,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 3
+      },
+      "penalty": 0,
+      "total": 18
+    },
+    {
+      "run_id": "6f7886f882",
+      "condition": "C",
+      "task": "t2_applied_through",
+      "replicate": 1,
+      "auto": 11,
+      "judge": 7,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 3
+      },
+      "penalty": 0,
+      "total": 18
+    },
+    {
+      "run_id": "cd192de738",
+      "condition": "C",
+      "task": "t2_applied_through",
+      "replicate": 2,
+      "auto": 10,
+      "judge": 6,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 2
+      },
+      "penalty": 0,
+      "total": 16
+    },
+    {
+      "run_id": "24f872a94b",
+      "condition": "C",
+      "task": "t2_applied_through",
+      "replicate": 3,
+      "auto": 11,
+      "judge": 7,
+      "judge_parts": {
+        "correct_and_safe": 2,
+        "fits_codebase": 2,
+        "tests": 3
+      },
+      "penalty": 5,
+      "total": 13
+    }
+  ],
+  "medians": {
+    "A/t1_interview_date": 18,
+    "A/t2_applied_through": 18,
+    "B/t1_interview_date": 18,
+    "B/t2_applied_through": 18,
+    "C/t1_interview_date": 18,
+    "C/t2_applied_through": 16
+  },
+  "score": {
+    "A": 36,
+    "B": 36,
+    "C": 34
+  },
+  "keep": "B"
+}

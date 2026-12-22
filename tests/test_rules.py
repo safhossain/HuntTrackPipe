@@ -272,3 +272,145 @@ def test_status_options_keep_the_values_the_engine_writes():
               "Outcome": {"Ghosted", NEW_ROW_DEFAULTS["Outcome"]}}
     missing = {col: sorted(vals - set(DEFAULT_OPTIONS[col])) for col, vals in needed.items()}
     assert not any(missing.values()), f"Keep these options; the tracker engine writes or reads them: {missing}"
+
+
+# -- a tracker column is one change in several places --------------------------------------
+
+
+# Columns of the first tracker layout: every tracker has them, so no migration adds them. Never add to this list.
+ORIGINAL_COLUMNS = set("""
+    Requisition_ID Organization Position_Title Compensation Work_Mode Employment_Type Deadline Applied_Date
+    Posting_URL Application_Status Recruiter_Name Recruiter_Contact Outcome Role_Category Subrole_Categories
+    Position_Level Days_Since_Applied Applied_Through Folder Found_From Location_Country Location_City
+""".split())
+# Added before this rule; README tells the user to type the header in Excel instead.
+HAND_ADDED_COLUMNS = {"Posted_Date"}
+
+
+def test_new_tracker_columns_name_their_migration():
+    """Rule: a write to a tracker that lacks a column tells the user which command adds it."""
+    from backend.excel.tracker import MIGRATIONS
+
+    added = set(HEADERS) - ORIGINAL_COLUMNS - HAND_ADDED_COLUMNS
+    assert not added - set(MIGRATIONS), (
+        "Existing trackers lack these columns. Write scripts/one_time/<name>.py (migrate_compensation.py is the example) "
+        f"and map each column to its command in MIGRATIONS (backend/excel/tracker.py): {sorted(added - set(MIGRATIONS))}"
+    )
+    for column, command in MIGRATIONS.items():
+        module = command.split(" -m ")[1].split()[0]
+        assert (REPO / (module.replace(".", "/") + ".py")).is_file(), f"{column}: no such script: {command}"
+
+
+def test_column_kinds_agree_everywhere():
+    """Rule: date and dropdown columns are registered in every list that treats them specially."""
+    from backend.columns import DATE_COLUMNS, DEFAULT_OPTIONS, EDITABLE_OPTION_COLUMNS, LIST_SYNC_COLUMNS
+    from backend.excel.tracker import DATE_COLS
+
+    assert set(DATE_COLUMNS) == DATE_COLS, "columns.py DATE_COLUMNS and tracker.py DATE_COLS must match"
+    assert set(DEFAULT_OPTIONS) == set(LIST_SYNC_COLUMNS), "a dropdown needs both DEFAULT_OPTIONS and LIST_SYNC_COLUMNS"
+    assert set(EDITABLE_OPTION_COLUMNS) <= set(DEFAULT_OPTIONS)
+
+
+def test_forms_show_every_column():
+    """Rule: FieldCards.vue silently leaves out a column that no card lists; date columns get the calendar."""
+    import re
+
+    from backend.columns import DATE_COLUMNS
+
+    components = REPO / "frontend" / "src" / "components"
+    cards = (components / "FieldCards.vue").read_text(encoding="utf-8")
+    missing = [c for c in [*EXTRACTED_COLUMNS, *MANUAL_COLUMNS] if f"'{c}'" not in cards]
+    assert not missing, f"Add to a card in FieldCards.vue: {missing}"
+    listed = re.search(r"const DATE_FIELDS = \[(.*?)\]", (components / "FieldInput.vue").read_text(encoding="utf-8"), re.S)
+    calendar = set(re.findall(r"'(\w+)'", listed.group(1)))
+    assert calendar == set(DATE_COLUMNS) - {"Deadline"}, "FieldInput.vue DATE_FIELDS: every date column except Deadline"
+
+
+# -- scripts that change real applications -------------------------------------------------
+
+
+# Written before the rule (they use --dry-run, or always write). Never add to this list.
+WRITES_WITHOUT_APPLY = {
+    "migrate_employment_type.py", "migrate_locations.py", "migrate_reapplied_date.py", "migrate_role_category.py",
+    "migrate_role_category_map.py", "migrate_subroles.py",
+}
+WRITERS = {"write_row", "add_columns", "ensure_columns", "delete_columns", "clear_column_body", "delete_row", "update",
+           "update_with_workbook", "save"}
+
+
+def test_scripts_that_write_preview_unless_apply():
+    """Rule: a script in scripts/maint or scripts/one_time changes nothing without --apply."""
+    offenders = []
+    for path in _py_files("scripts/maint", "scripts/one_time"):
+        calls = list(_calls(path))
+        writes = any(isinstance(c.func, ast.Attribute) and c.func.attr in WRITERS for c in calls)
+        flags = {a.value for c in calls for a in c.args if isinstance(a, ast.Constant)}
+        if writes and "--apply" not in flags and path.name not in WRITES_WITHOUT_APPLY | {"bulk_edit.py"}:
+            offenders.append(path.name)
+    assert not offenders, f"Preview by default and write only with --apply: {offenders}"
+
+
+def test_personal_data_is_not_exported_into_the_repo(capsys):
+    from scripts.maint import export_rows
+
+    with pytest.raises(SystemExit):
+        export_rows.main(["--out", str(REPO / "rows.json")])
+    assert "scratch directory" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("script", ["dev", "api", "ui"])
+def test_agents_cannot_start_the_real_app(script):
+    """Rule: 8010 / 5180 and the real applications belong to the user's own running app."""
+    import shutil
+
+    commands = json.loads((REPO / "package.json").read_text(encoding="utf-8"))["scripts"]
+    guard = "node scripts/dev/user_only.mjs"
+    assert commands[script].startswith(f"{guard} && ")
+    base = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CURSOR_AGENT", "HTP_REAL_APP")}
+
+    def code(**extra):
+        return subprocess.run([shutil.which("node"), "scripts/dev/user_only.mjs"], cwd=REPO, env={**base, **extra},
+                              capture_output=True).returncode
+
+    assert (code(), code(CLAUDECODE="1"), code(CLAUDECODE="1", HTP_REAL_APP="1")) == (0, 1, 0)
+
+
+# -- docs stay true ------------------------------------------------------------------------
+
+
+def test_text_that_loads_in_every_agent_session_stays_small():
+    """Rule: automatically loaded agent text has a budget. In evals/text_ablation/2026-12-21, 2.6 KB plus
+    9.5 KB of README did not beat 1.2 KB. Prefer a check, a safer default or a docstring; raise the budget
+    only for text that has shown it changes what agents do."""
+    import re
+
+    listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=REPO, capture_output=True, text=True, check=True).stdout
+    auto = re.compile(r"(^|/)(CLAUDE|AGENTS|GEMINI)\.md$|(^|/)\.cursorrules$|(^|/)\.cursor/rules/|(^|/)\.claude/(skills|commands|agents|rules)/"
+                      r"|^\.github/copilot-instructions\.md$", re.I)
+    sizes = {name: len((REPO / name).read_text(encoding="utf-8").encode())
+             for name in listed.splitlines() if auto.search(name) and (REPO / name).is_file()}
+    assert "CLAUDE.md" in sizes
+    assert sum(sizes.values()) <= 1600, f"Agent text over budget (bytes): {sizes}"
+
+
+def test_documented_commands_exist():
+    """Rule: every npm script, Python module and tracker column that the docs name is real."""
+    import re
+
+    scripts = {
+        "": json.loads((REPO / "package.json").read_text(encoding="utf-8"))["scripts"],
+        "frontend": json.loads((REPO / "frontend" / "package.json").read_text(encoding="utf-8"))["scripts"],
+    }
+    bad = []
+    for name in ("README.md", "CLAUDE.md"):
+        text = (REPO / name).read_text(encoding="utf-8")
+        for prefix, script in re.findall(r"npm (?:--prefix (\w+) )?run ([\w:]+)", text):
+            if script not in scripts[prefix]:
+                bad.append(f"{name}: npm script {script}")
+        for module in re.findall(r"-m ((?:backend|scripts|evals)[\w.]+)", text):
+            if not (REPO / (module.rstrip(".").replace(".", "/") + ".py")).is_file():
+                bad.append(f"{name}: module {module}")
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    listed = set(re.findall(r"\w+", readme.split("with these headers", 1)[1].split("\n\n", 1)[0]))
+    bad += [f"README.md, Configure: add {c} to the tracker headers" for c in HEADERS if c not in listed]
+    assert not bad, "Fix the docs:\n" + "\n".join(bad)

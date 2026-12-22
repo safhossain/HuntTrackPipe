@@ -18,7 +18,7 @@ const pytest = readdirSync(join(repo, 'tests'), { recursive: true })
   .map((file) => ({
     name: file.replaceAll('\\', '/'),
     command: node,
-    args: ['scripts/py.mjs', '-m', 'pytest', file, '-p', 'no:cacheprovider'],
+    args: ['scripts/py.mjs', '-m', 'pytest', '-q', file, '-p', 'no:cacheprovider'],
     cwd: repo,
     summary: /^.*\b(passed|failed|error)\b.*in [\d.]+s.*$/m,
   }))

@@ -3,9 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "dev": "concurrently --names \"API,UI\" --prefix-colors \"cyan,magenta\" \"npm run api\" \"npm run ui\"",
-    "api": "node scripts/py.mjs -m uvicorn backend.main:app --reload --reload-dir backend --port 8010",
-    "ui": "npm run dev --prefix frontend",
+    "dev": "node scripts/dev/user_only.mjs && concurrently --names \"API,UI\" --prefix-colors \"cyan,magenta\" \"npm run api\" \"npm run ui\"",
+    "api": "node scripts/dev/user_only.mjs && node scripts/py.mjs -m uvicorn backend.main:app --reload --reload-dir backend --port 8010",
+    "ui": "node scripts/dev/user_only.mjs && npm run dev --prefix frontend",
     "py": "node scripts/py.mjs",
     "sandbox": "node scripts/py.mjs -m scripts.dev.sandbox",
     "check": "node scripts/check.mjs",
