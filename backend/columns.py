@@ -38,6 +38,7 @@ EXTRACTED_COLUMNS: tuple[str, ...] = (
 )
 
 MANUAL_COLUMNS: tuple[str, ...] = (
+    "Posted_Date",  # when the employer posted it; approximate, often blank
     "Applied_Date",
     "Posting_URL",
     "Application_Status",
@@ -53,7 +54,7 @@ REAPPLIED_COLUMN = "Reapplied_Date"
 
 ENGINE_COLUMNS: tuple[str, ...] = ("Days_Since_Applied", "Folder")
 
-DATE_COLUMNS: tuple[str, ...] = ("Applied_Date", "Reapplied_Date", "Deadline")
+DATE_COLUMNS: tuple[str, ...] = ("Posted_Date", "Applied_Date", "Reapplied_Date", "Deadline")
 
 # Columns the UI may grow; Work_Mode / Employment_Type / Role_Category stay code-only.
 EDITABLE_OPTION_COLUMNS: tuple[str, ...] = (

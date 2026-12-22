@@ -8,8 +8,6 @@
 import { computed } from 'vue'
 
 type Icon = 'briefcase' | 'pin' | 'dollar' | 'layers' | 'clipboard' | 'contact'
-/** Not a tracker column yet: shown as a disabled, empty box. */
-const POSTED_DATE = 'Posted_Date'
 const BANDS = 'bands'
 type Row = string[] | typeof BANDS
 
@@ -18,7 +16,7 @@ const CARDS: { title: string; icon: Icon; rows: Row[] }[] = [
   {
     title: 'Application Details',
     icon: 'clipboard',
-    rows: [['Posting_URL', 'Found_From'], [POSTED_DATE, 'Deadline', 'Applied_Date', 'Reapplied_Date'], ['Application_Status', 'Outcome', 'Applied_Through']],
+    rows: [['Posting_URL', 'Found_From'], ['Posted_Date', 'Deadline', 'Applied_Date', 'Reapplied_Date'], ['Application_Status', 'Outcome', 'Applied_Through']],
   },
   { title: 'Role details', icon: 'layers', rows: [['Role_Category', 'Subrole_Categories', 'Position_Level']] },
   { title: 'Location', icon: 'pin', rows: [['Location_Raw'], ['Location_Country', 'Location_Region', 'Location_City']] },
@@ -46,7 +44,7 @@ defineSlots<{
 }>()
 
 const cards = computed(() => {
-  const shown = new Set([...props.columns, POSTED_DATE])
+  const shown = new Set(props.columns)
   return CARDS.map((card) => ({
     ...card,
     rows: card.rows
@@ -107,11 +105,7 @@ const cards = computed(() => {
         <slot v-if="row === BANDS" name="bands" />
         <div v-else :class="GRID[row.length]">
           <template v-for="c in row" :key="c">
-            <label v-if="c === POSTED_DATE" class="block min-w-0" title="Not tracked yet">
-              <span class="label">Posted Date</span>
-              <input type="date" class="input disabled:cursor-not-allowed disabled:bg-slate-50" disabled />
-            </label>
-            <slot v-else name="field" :column="c" />
+            <slot name="field" :column="c" />
           </template>
         </div>
       </template>

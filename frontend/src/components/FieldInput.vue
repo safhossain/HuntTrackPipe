@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One tracker column -> the right input (select for dropdown columns, date for Applied_Date / Reapplied_Date, text otherwise).
+// One tracker column -> the right input (select for dropdown columns, date with a calendar for DATE_FIELDS, text otherwise).
 // Editable option columns (Application_Status, Outcome, Applied_Through, Found_From) can grow via "Add…".
 // Number columns (meta.number_columns) take digits; the API also accepts "85k" or "$85,000".
 // ``warning`` (e.g. Comp_Min matching no pay band) draws a yellow border and a ⚠ with the reason.
@@ -7,6 +7,7 @@ import { computed, ref, useId } from 'vue'
 import { api, ApiError, type RowValue } from '../api/client'
 import { useAppStore } from '../stores/app'
 import { outcomeLabel, postingUrlHref } from '../utils'
+import DateInput from './DateInput.vue'
 
 const props = defineProps<{
   column: string
@@ -23,11 +24,13 @@ const emit = defineEmits<{
 const app = useAppStore()
 
 const ADD = '__htp_add__'
+/** Deadline is not here: it also holds phrases such as "Rolling". */
+const DATE_FIELDS = ['Applied_Date', 'Reapplied_Date', 'Posted_Date']
 // The label names the control by id: its Open / Copy link / Fill pay fields buttons must not become the labelled control.
 const controlId = useId()
 const options = computed(() => app.meta?.options[props.column] ?? null)
 const editable = computed(() => Boolean(app.meta?.editable_option_columns?.includes(props.column)))
-const isDate = computed(() => props.column === 'Applied_Date' || props.column === 'Reapplied_Date')
+const isDate = computed(() => DATE_FIELDS.includes(props.column))
 const isCompensation = computed(() => props.column === 'Compensation')
 const isNumber = computed(() => Boolean(app.meta?.number_columns?.includes(props.column)))
 const str = computed(() => (props.modelValue === null || props.modelValue === undefined ? '' : String(props.modelValue)))
@@ -89,8 +92,8 @@ async function onSelectChange(ev: Event) {
 </script>
 
 <template>
-  <label class="block min-w-0" :for="controlId">
-    <span class="label">
+  <div class="min-w-0">
+    <label class="label" :for="controlId">
       {{ column.replace(/_/g, ' ') }}
       <a
         v-if="postingHref"
@@ -115,7 +118,7 @@ async function onSelectChange(ev: Event) {
       >Add pay bands</button>
       <span v-if="warning" class="ml-1 normal-case text-amber-600" role="img" :aria-label="`Warning: ${warning}`" :title="warning">⚠</span>
       <span v-if="hint" class="ml-1 normal-case text-slate-400">{{ hint }}</span>
-    </span>
+    </label>
     <select
       v-if="options"
       :id="controlId"
@@ -129,9 +132,9 @@ async function onSelectChange(ev: Event) {
       <option v-if="editable" :value="ADD">Add…</option>
       <option v-for="o in options" :key="o" :value="o">{{ column === 'Outcome' ? outcomeLabel(o) : o }}</option>
     </select>
-    <input v-else-if="isDate" :id="controlId" type="date" class="input" :value="str.slice(0, 10)" @input="onInput" />
+    <DateInput v-else-if="isDate" :id="controlId" :label="column.replace(/_/g, ' ')" :model-value="str.slice(0, 10)" @update:model-value="(v) => emit('update:modelValue', v)" />
     <input v-else-if="isCompensation" :id="controlId" type="text" class="input" :value="str" placeholder="e.g. CAD 80,000 / year" @input="onInput" />
     <input v-else-if="isNumber" :id="controlId" type="text" inputmode="decimal" class="input" :class="warning ? 'border-amber-400 bg-amber-50/40 ring-1 ring-amber-300' : ''" :value="str" placeholder="e.g. 85000" :aria-invalid="warning ? 'true' : undefined" :title="warning" @input="onInput" />
     <input v-else :id="controlId" type="text" class="input" :value="str" :placeholder="column === 'Deadline' ? 'YYYY-MM-DD or phrase' : ''" @input="onInput" />
-  </label>
+  </div>
 </template>

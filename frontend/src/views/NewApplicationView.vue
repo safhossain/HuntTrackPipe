@@ -2,6 +2,7 @@
 import { computed, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { ApiError, api, type DuplicateHit, type ExtractResponse, type PayBand, type Row, type RowValue } from '../api/client'
+import AppliedNowButton from '../components/AppliedNowButton.vue'
 import FieldCards from '../components/FieldCards.vue'
 import FieldInput from '../components/FieldInput.vue'
 import PayBands from '../components/PayBands.vue'
@@ -9,7 +10,7 @@ import JevPanel from '../components/JevPanel.vue'
 import PageHeader from '../components/PageHeader.vue'
 import { applyBand, readBands, showsBandsByDefault, visibleBandWarning } from '../pay'
 import { useAppStore } from '../stores/app'
-import { cleanPostingText, errorText, todayIso } from '../utils'
+import { cleanPostingText, errorText } from '../utils'
 
 const app = useAppStore()
 const router = useRouter()
@@ -30,7 +31,7 @@ const readingBands = ref(false)
 const bandsOpened = ref(false)
 const bandsShown = computed(() => bandsOpened.value || showsBandsByDefault(bands.value))
 const manual = reactive<Row>({
-  Applied_Date: todayIso(),
+  Applied_Date: null,
   Application_Status: 'Not Applied',
   Outcome: 'Pending',
 })
@@ -176,6 +177,9 @@ const hintFor = (col: string) => {
           <span v-if="result.llm" class="text-xs text-slate-500">{{ result.llm.model }} · {{ (result.llm.usage as any)?.input_tokens }} in / {{ (result.llm.usage as any)?.output_tokens }} out</span>
         </div>
         <FieldCards :columns="[...extractedCols, ...manualCols]">
+          <template #actions="{ card }">
+            <AppliedNowButton v-if="card === 'Application Details'" save-with="Create application" @set="(c, v) => setRow(manual, c, v)" />
+          </template>
           <template #field="{ column: c }">
             <FieldInput
               v-if="manualCols.includes(c)"

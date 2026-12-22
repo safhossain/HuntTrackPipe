@@ -1,6 +1,15 @@
 import { rm, writeFile } from 'node:fs/promises'
 import { LOCK_FILE } from './env'
+import type { Page } from '@playwright/test'
 import { expect, newIds, postingText, test } from './fixtures'
+
+/** The page's clock stands still at noon today, so "today" can't change mid-test. Returns today as YYYY-MM-DD. */
+async function freezeToday(page: Page) {
+  const noon = new Date()
+  noon.setHours(12, 0, 0, 0)
+  await page.clock.setFixedTime(noon)
+  return [noon.getFullYear(), noon.getMonth() + 1, noon.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
+}
 
 test('new application: extract, review, create, and see it on the dashboard', async ({ page }) => {
   const { organization, requisitionId } = newIds()
@@ -11,7 +20,7 @@ test('new application: extract, review, create, and see it on the dashboard', as
   await expect(page.getByLabel(/^requisition id/i)).toHaveValue(requisitionId)
   // Extracted and manual fields share the Session page's cards (Reapplied Date comes later).
   await expect(page.locator('[data-field-card] h3')).toHaveText(['Position', 'Application Details', 'Role details', 'Location', 'Compensation', 'Contact'])
-  await expect(page.locator('[data-field-card="Application Details"]').getByLabel(/^applied date/i)).toHaveValue(/^\d{4}-\d{2}-\d{2}$/)
+  await expect(page.locator('[data-field-card="Application Details"]').getByLabel(/^applied date/i)).toHaveValue('')
   await expect(page.getByLabel(/^reapplied date/i)).toHaveCount(0)
   // The structured pay columns are read from the extracted Compensation text.
   await expect(page.getByLabel(/^comp min/i)).toHaveValue('90000')
@@ -73,8 +82,7 @@ test('application fields are grouped into cards under one floating Save', async 
   await expect(card('Role details').getByLabel(/^subrole categories/i)).toBeVisible()
   await expect(card('Application Details').getByLabel(/^reapplied date/i)).toBeVisible()
   await expect(card('Contact').getByLabel(/^recruiter contact/i)).toBeVisible()
-  // Posted Date is not a tracker column yet: an empty box nobody can type into.
-  await expect(card('Application Details').getByLabel(/^posted date/i)).toBeDisabled()
+  await expect(card('Application Details').getByLabel(/^posted date/i)).toBeEditable()
 
   // The one Save stays on screen while the cards scroll by.
   await card('Contact').getByLabel(/^recruiter name/i).fill('Robin Example')
@@ -297,6 +305,137 @@ test('re-apply records today and keeps the previous status', async ({ page, newA
   await expect(page.getByLabel(/^application status/i)).toHaveValue('Applied')
 })
 
+test('calendar: pick a day, Today and Clear; Escape and outside clicks change nothing', async ({ page, newApplication }) => {
+  await page.clock.setFixedTime(new Date(2026, 5, 17, 12)) // 17 June 2026: nothing here is saved
+  const application = await newApplication()
+  await page.goto(application.url)
+  const field = page.getByLabel(/^applied date/i)
+  const button = page.getByRole('button', { name: 'Open calendar for Applied Date' })
+  const calendar = page.getByRole('dialog', { name: 'Calendar for Applied Date' })
+
+  // Empty field: opens on the current month, on today.
+  await button.click()
+  await expect(calendar.getByText('June 2026')).toBeVisible()
+  await expect(calendar.locator('[aria-current="date"]')).toHaveAccessibleName('Wednesday, June 17, 2026')
+  await calendar.getByRole('button', { name: 'Today' }).click()
+  await expect(field).toHaveValue('2026-06-17')
+  await expect(calendar).toBeHidden()
+  await expect(button).toBeFocused()
+
+  // Opens on the chosen day's month.
+  await field.fill('2026-03-31')
+  await button.click()
+  await expect(calendar.getByText('March 2026')).toBeVisible()
+  await expect(calendar.getByRole('button', { name: 'Tuesday, March 31, 2026' })).toHaveAttribute('aria-pressed', 'true')
+  await calendar.getByRole('button', { name: 'Previous month' }).click()
+  await expect(calendar.getByText('February 2026')).toBeVisible()
+  await calendar.getByRole('button', { name: 'Thursday, February 5, 2026' }).click()
+  await expect(field).toHaveValue('2026-02-05')
+
+  // Keyboard: a browser shortcut for its own popup opens this one; arrows move, Enter picks.
+  await field.focus()
+  await page.keyboard.press('Alt+ArrowDown')
+  await expect(calendar.getByRole('button', { name: 'Thursday, February 5, 2026' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Enter')
+  await expect(field).toHaveValue('2026-02-13')
+
+  await button.click()
+  await page.keyboard.press('Escape')
+  await expect(calendar).toBeHidden()
+  await expect(button).toBeFocused()
+  await button.click()
+  await page.getByRole('heading', { name: 'Application Details' }).click()
+  await expect(calendar).toBeHidden()
+  await expect(field).toHaveValue('2026-02-13')
+
+  await button.click()
+  await calendar.getByRole('button', { name: 'Clear' }).click()
+  await expect(field).toHaveValue('')
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled() // back to the saved blank
+})
+
+test('the re-apply calendar offers no day before the Applied Date', async ({ page, newApplication }) => {
+  await page.clock.setFixedTime(new Date(2026, 5, 17, 12))
+  const application = await newApplication()
+  await page.goto(application.url)
+  await page.getByLabel(/^applied date/i).fill('2026-06-20') // after "today"
+  await page.getByRole('button', { name: 'Save (1)' }).click()
+  await page.getByRole('button', { name: 'Re-applied…' }).click()
+  await page.getByRole('button', { name: 'Open calendar for the re-apply date' }).click()
+  const calendar = page.getByRole('dialog', { name: 'Calendar for the re-apply date' })
+  await expect(calendar.getByRole('button', { name: 'Friday, June 19, 2026' })).toBeDisabled()
+  await expect(calendar.getByRole('button', { name: 'Today' })).toBeDisabled()
+  await calendar.getByRole('button', { name: 'Previous month' }).click({ force: true })
+  await expect(calendar.getByText('June 2026')).toBeVisible()
+  await calendar.getByRole('button', { name: 'Saturday, June 20, 2026' }).click()
+  await expect(page.locator('#reapply-date')).toHaveValue('2026-06-20')
+})
+
+test('Applied Now fills the date and status, and only Save writes them', async ({ page, newApplication }) => {
+  const today = await freezeToday(page)
+  const application = await newApplication()
+  await page.goto(application.url)
+  const appliedNow = page.locator('[data-field-card="Application Details"]').getByRole('button', { name: 'Applied Now' })
+  const applied = page.getByLabel(/^applied date/i)
+  const status = page.getByLabel(/^application status/i)
+  await expect(appliedNow).toHaveAttribute('title', /Not saved until you press Save/)
+  await appliedNow.click()
+  await expect(applied).toHaveValue(today)
+  await expect(status).toHaveValue('Applied')
+  await expect(page.getByLabel(/^outcome/i)).toHaveValue('Pending')
+  await expect(page.getByRole('button', { name: 'Save (2)' })).toBeEnabled()
+
+  await page.reload()
+  await expect(applied).toHaveValue('')
+  await expect(status).toHaveValue('Not Applied')
+
+  await appliedNow.click()
+  await page.getByRole('button', { name: 'Save (2)' }).click()
+  await expect(page.getByText(/Saved \d+ cell/)).toBeVisible()
+  await page.reload()
+  await expect(applied).toHaveValue(today)
+  await expect(status).toHaveValue('Applied')
+})
+
+test('new application: Applied Now and Posted Date are saved by Create', async ({ page }) => {
+  const today = await freezeToday(page)
+  const { organization, requisitionId } = newIds()
+  await page.goto('/new')
+  await page.getByPlaceholder('Paste the full posting here').fill(postingText(organization, requisitionId))
+  await page.getByRole('button', { name: 'Run extraction' }).click()
+  await page.getByLabel(/^posted date/i).fill('2026-01-12')
+  await page.getByRole('button', { name: 'Applied Now' }).click()
+  await expect(page.getByLabel(/^applied date/i)).toHaveValue(today)
+  await expect(page.getByLabel(/^application status/i)).toHaveValue('Applied')
+  await expect(page).toHaveURL(/\/new$/) // filled in, not created
+  await page.getByRole('button', { name: 'Create application' }).click()
+  await expect(page).toHaveURL(new RegExp(`/sessions/${requisitionId}_`))
+  await expect(page.getByLabel(/^posted date/i)).toHaveValue('2026-01-12')
+  await expect(page.getByLabel(/^applied date/i)).toHaveValue(today)
+  await expect(page.getByLabel(/^application status/i)).toHaveValue('Applied')
+})
+
+test('Posted Date is saved, and can be cleared again', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  await page.goto(application.url)
+  const posted = page.getByLabel(/^posted date/i)
+  await expect(posted).toHaveValue('')
+  await posted.fill('2026-01-12')
+  await page.getByRole('button', { name: 'Save (1)' }).click()
+  await expect(page.getByText(/Saved \d+ cell/)).toBeVisible()
+  await page.reload()
+  await expect(posted).toHaveValue('2026-01-12')
+
+  await page.getByRole('button', { name: 'Open calendar for Posted Date' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Clear' }).click()
+  await page.getByRole('button', { name: 'Save (1)' }).click()
+  await expect(page.getByText(/Saved \d+ cell/)).toBeVisible()
+  await page.reload()
+  await expect(posted).toHaveValue('')
+})
+
 test('delete removes the application', async ({ page, newApplication }) => {
   const application = await newApplication()
   await page.goto(application.url)
@@ -335,6 +474,20 @@ test('a provider failure is shown to the user', async ({ page, expectedServerErr
   await page.getByRole('button', { name: 'Run extraction' }).click()
   await expect(page.getByText(/LLM call failed/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Create application' })).toHaveCount(0)
+})
+
+test('Status and submission-count cards fill the metrics row at every window width', async ({ page }) => {
+  await page.goto('/')
+  const card = (title: string) => page.locator('.card').filter({ has: page.getByRole('heading', { name: title }) })
+  const status = card('Status')
+  const count = card('Application submission count by')
+  const width = async (locator: typeof status) => Math.round((await locator.boundingBox())!.width)
+  for (const window of [1440, 900, 500]) {
+    await page.setViewportSize({ width: window, height: 900 })
+    const grid = await width(status.locator('..'))
+    expect(await width(status), `Status at ${window}px`).toBe(grid)
+    expect(await width(count), `submission count at ${window}px`).toBe(grid)
+  }
 })
 
 test('location cards switch to provinces and metro areas', async ({ page }) => {

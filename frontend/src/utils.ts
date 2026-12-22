@@ -19,10 +19,14 @@ export function daysSince(iso: string | number | null | undefined): number | nul
   return Math.round((today.getTime() - d.getTime()) / 86_400_000)
 }
 
+/** Local calendar day as YYYY-MM-DD (toISOString would give the UTC day). */
+export function isoDay(d: Date): string {
+  const p = (n: number, width = 2) => String(n).padStart(width, '0')
+  return `${p(d.getFullYear(), 4)}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
 export function todayIso(): string {
-  const d = new Date()
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+  return isoDay(new Date())
 }
 
 export function fmtDate(v: string | number | null | undefined): string {

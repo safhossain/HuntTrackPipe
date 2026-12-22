@@ -562,7 +562,7 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
         </div>
       </div>
 
-      <div class="card sm:col-span-2">
+      <div class="card col-span-full">
         <h3 class="mb-2 text-sm font-semibold">Status</h3>
         <div v-if="sentStats" class="mb-3 grid gap-2 sm:grid-cols-3 text-xs">
           <div class="rounded-md bg-slate-50 px-2.5 py-2">
@@ -599,7 +599,7 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
         </ul>
       </div>
 
-      <div class="card lg:col-span-3">
+      <div class="card col-span-full">
         <div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <h3 class="text-sm font-semibold">Application submission count by …</h3>
           <div

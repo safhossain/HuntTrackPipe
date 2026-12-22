@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError, type DiffEntry, type FilesView, type FxRates, type PayBand, type PayLineEnds, type QAView, type ReextractResponse, type Row, type RowValue, type SessionDetail } from '../api/client'
+import AppliedNowButton from '../components/AppliedNowButton.vue'
+import DateInput from '../components/DateInput.vue'
 import FieldCards from '../components/FieldCards.vue'
 import FieldInput from '../components/FieldInput.vue'
 import PayBands from '../components/PayBands.vue'
@@ -541,10 +543,10 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
         the current values ({{ detail.row?.Application_Status || '—' }} / {{ detail.row?.Outcome || '—' }}) are kept as history. Days since applied and the Ghosted rule then count from the re-apply date.
       </p>
       <div class="flex flex-wrap items-end justify-between gap-3">
-        <label class="block">
-          <span class="label">Reapplied date</span>
-          <input v-model="reapplyDate" type="date" class="input" :min="fmtDate(detail.row?.Applied_Date ?? null)" />
-        </label>
+        <div>
+          <label class="label" for="reapply-date">Reapplied date</label>
+          <DateInput id="reapply-date" label="the re-apply date" :model-value="reapplyDate" :min="fmtDate(detail.row?.Applied_Date ?? null)" @update:model-value="(v) => (reapplyDate = v ?? '')" />
+        </div>
         <button class="btn-primary" :disabled="reapplying || !reapplyDate || Boolean(reapplyBlocked)" :title="reapplyBlocked ?? undefined" @click="confirmReapply">{{ reapplying ? 'Saving…' : 'Mark re-applied' }}</button>
       </div>
     </div>
@@ -584,7 +586,8 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
         </div>
         <FieldCards :columns="columns" :replaced="compView === 'visual' ? ['Compensation'] : []">
           <template #actions="{ card }">
-            <div v-if="card === 'Compensation'" class="flex items-center gap-2">
+            <AppliedNowButton v-if="card === 'Application Details'" save-with="Save" @set="setField" />
+            <div v-else-if="card === 'Compensation'" class="flex items-center gap-2">
               <select v-if="compView === 'visual'" v-model="payCurrency" class="input h-7 w-auto py-0 text-xs" aria-label="Currency on the line" title="Currency the line is drawn in; other currencies are converted">
                 <option v-for="c in currencyChoices" :key="c" :value="c">{{ c }}</option>
               </select>

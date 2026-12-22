@@ -2,7 +2,7 @@
 import json
 import subprocess
 import sys
-from datetime import date
+from datetime import date, datetime
 from hashlib import sha256
 from types import SimpleNamespace
 
@@ -889,6 +889,56 @@ def test_reapply_old_date_is_ghosted_immediately(client, env, session):
     _set_row(env, session.folder, Applied_Date=applied, Application_Status="Applied", Outcome="Ghosted")
     r = client.post(f"/api/sessions/{session.folder}/reapply", json={"date": (applied + timedelta(days=10)).isoformat()})
     assert r.status_code == 200 and r.json()["row"]["Outcome"] == "Ghosted"
+
+
+def test_posted_date_is_saved_cleared_and_kept_by_duplicate(client, env, monkeypatch):
+    from openpyxl import load_workbook
+
+    def cell(folder):
+        ws = load_workbook(env.tracker_abs)["Sheet1"]
+        header = [c.value for c in ws[1]]
+        row = next(r for r in ws.iter_rows(min_row=2) if r[header.index("Folder")].value == folder)
+        return row[header.index("Posted_Date")]
+
+    def saved(folder):
+        return client.get(f"/api/sessions/{folder}").json()["session"]["review"]["values"].get("Posted_Date")
+
+    monkeypatch.setattr(extract_router, "extract", fake_extract())
+    assert "Posted_Date" in client.get("/api/meta").json()["date_columns"]
+    created = client.post("/api/sessions", json=_payload(client, Posted_Date="2026-10-05"))
+    assert created.status_code == 200, created.text
+    folder = created.json()["session"]["folder"]
+    assert cell(folder).value == datetime(2026, 10, 5) and cell(folder).number_format == "yyyy-mm-dd"
+    assert saved(folder) == "2026-10-05"
+
+    url = f"/api/sessions/{folder}/row"
+    edited = client.put(url, json={"values": {"Posted_Date": "2026-10-07"}, "force_columns": ["Posted_Date"]})
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["row"]["Posted_Date"] == saved(folder) == "2026-10-07"
+    assert cell(folder).value == datetime(2026, 10, 7)
+
+    copy = client.post(f"/api/sessions/{folder}/duplicate", json={"values": {"Requisition_ID": "JR-2"}})
+    assert copy.status_code == 200, copy.text
+    copy_folder = copy.json()["session"]["folder"]
+    assert cell(copy_folder).value == datetime(2026, 10, 7) and saved(copy_folder) == "2026-10-07"
+
+    cleared = client.put(url, json={"values": {"Posted_Date": None}, "force_columns": ["Posted_Date"]})
+    assert cleared.status_code == 200 and cleared.json()["row"]["Posted_Date"] is None
+    assert cell(folder).value is None and saved(folder) is None
+    assert saved(copy_folder) == "2026-10-07"
+
+
+def test_blank_posted_date_works_on_a_tracker_without_the_column(client, env, monkeypatch):
+    from .conftest import PRE_POSTED_DATE_HEADERS, make_tracker
+
+    make_tracker(env.tracker_abs, PRE_POSTED_DATE_HEADERS)
+    monkeypatch.setattr(extract_router, "extract", fake_extract())
+    created = client.post("/api/sessions", json=_payload(client, Posted_Date=""))
+    assert created.status_code == 200, created.text
+    folder = created.json()["session"]["folder"]
+    copy = client.post(f"/api/sessions/{folder}/duplicate",
+                       json={"values": {"Requisition_ID": "JR-2", "Posted_Date": None}})
+    assert copy.status_code == 200 and copy.json()["report"]["created"]
 
 
 def test_reapply_needs_migrated_tracker_and_unlocked_workbook(client, env, session):

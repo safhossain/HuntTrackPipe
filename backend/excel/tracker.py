@@ -47,7 +47,7 @@ REAPPLIED_FORMULA_COLS: dict[str, str] = {
         f'=IF({_APPLIED_REF}="","",TODAY()-IF({_REAPPLIED_REF}="",{_APPLIED_REF},{_REAPPLIED_REF}))'
     ),
 }
-DATE_COLS = {"Applied_Date", REAPPLIED_COL, "Deadline"}
+DATE_COLS = {"Posted_Date", "Applied_Date", REAPPLIED_COL, "Deadline"}
 # Columns added to an existing tracker by a one-time migration -> the command that adds them.
 MIGRATIONS: dict[str, str] = {
     REAPPLIED_COL: "npm run py -- -m scripts.one_time.migrate_reapplied_date",
