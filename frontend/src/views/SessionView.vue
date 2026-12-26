@@ -6,6 +6,7 @@ import AppliedNowButton from '../components/AppliedNowButton.vue'
 import DateInput from '../components/DateInput.vue'
 import FieldCards from '../components/FieldCards.vue'
 import FieldInput from '../components/FieldInput.vue'
+import InfoTip from '../components/InfoTip.vue'
 import PayBands from '../components/PayBands.vue'
 import PayLine from '../components/PayLine.vue'
 import StageHistoryCard from '../components/StageHistoryCard.vue'
@@ -745,7 +746,7 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
         @sync-status="syncStageStatus"
       />
 
-      <div class="card flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+      <div class="card flex flex-wrap items-center gap-2 py-2.5 text-xs">
         <label class="inline-flex cursor-pointer items-center gap-2 text-slate-700">
           <input
             type="checkbox"
@@ -756,12 +757,15 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
           />
           Exclude from time-period analytics (avg applications/day, busiest apply day, week/month submission chart)
         </label>
-        <span class="text-slate-400">Saved in session.json · still counted in totals and the Outcome funnel</span>
+        <InfoTip text="Saved in session.json · still counted in totals and the Outcome funnel" />
       </div>
 
       <div ref="reextractPanel" class="card space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="font-semibold">Re-extract <span class="text-xs font-normal text-slate-500">(run the selected services on the stored posting, then review differences)</span></h3>
+          <div class="flex items-center gap-1.5">
+            <h3 class="font-semibold">Re-extract</h3>
+            <InfoTip text="Run the selected services on the stored posting, then review differences" />
+          </div>
           <div class="flex items-center gap-3 text-sm">
             <label class="flex items-center gap-1"><input v-model="reUseJev" type="checkbox" /> Jev</label>
             <label class="flex items-center gap-1"><input v-model="reUseLlm" type="checkbox" /> {{ app.modelProviderLabel }}</label>

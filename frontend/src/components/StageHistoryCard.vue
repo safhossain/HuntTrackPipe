@@ -4,6 +4,7 @@ import type { StageEntry } from '../api/client'
 import { stageWarnings } from '../stageChecks'
 import { useAppStore } from '../stores/app'
 import DateInput from './DateInput.vue'
+import InfoTip from './InfoTip.vue'
 
 const props = defineProps<{
   stages: StageEntry[]
@@ -80,11 +81,9 @@ function submit() {
 <template>
   <div class="card space-y-3" data-stage-history>
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h3 class="font-semibold">
-          Stage history
-          <span class="text-xs font-normal text-slate-500">(saved in session.json; traces this application's path in the dashboard funnel)</span>
-        </h3>
+      <div class="flex items-center gap-1.5">
+        <h3 class="font-semibold">Stage history</h3>
+        <InfoTip text="Saved in session.json; traces this application's path in the dashboard funnel" />
       </div>
       <div class="flex items-center gap-2">
         <button type="button" class="btn-secondary text-xs" :disabled="saving" @click="addStage">+ Add stage</button>
@@ -162,7 +161,7 @@ function submit() {
         <div class="ml-auto flex items-center gap-1">
           <button
             type="button"
-            class="btn-secondary h-7 w-7 px-0 text-xs"
+            class="btn-secondary h-7 w-7 justify-center p-0 text-xs"
             :disabled="i === 0"
             :aria-label="`Move stage ${i + 1} up`"
             title="Move up"
@@ -170,7 +169,7 @@ function submit() {
           >▲</button>
           <button
             type="button"
-            class="btn-secondary h-7 w-7 px-0 text-xs"
+            class="btn-secondary h-7 w-7 justify-center p-0 text-xs"
             :disabled="i === draft.length - 1"
             :aria-label="`Move stage ${i + 1} down`"
             title="Move down"
@@ -178,7 +177,7 @@ function submit() {
           >▼</button>
           <button
             type="button"
-            class="btn-secondary h-7 w-7 px-0 text-xs text-red-700"
+            class="btn-secondary h-7 w-7 justify-center p-0 text-xs text-red-700"
             :aria-label="`Remove stage ${i + 1}`"
             title="Remove stage"
             @click="removeStage(i)"
