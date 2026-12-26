@@ -86,7 +86,10 @@ export function resolveRowColors(row: ColorRow): Readonly<RowColors> {
   ) {
     return PALETTE.yellow
   }
-  if (outcome === 'Early interest' && (status === 'Applied' || status === '')) {
+  if (
+    (status === 'Initial Contact' && (outcome === 'Pending' || outcome === '' || outcome === 'Early interest'))
+    || (outcome === 'Early interest' && (status === 'Applied' || status === ''))
+  ) {
     return PALETTE.earlyInterest
   }
   if (outcome === 'Pending' || outcome === '' || outcome === 'Early interest') {

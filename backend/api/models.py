@@ -7,7 +7,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from ..duplicates import DuplicateHit
-from ..sessions.models import QA, Files, JevDerived, JevRecord, LLMRecord, Limit, PayBand, Question, Session, UploadMode
+from ..sessions.models import QA, Files, JevDerived, JevRecord, LLMRecord, Limit, PayBand, Question, Session, StageEntry, UploadMode
 
 
 class ExtractRequest(BaseModel):
@@ -116,11 +116,12 @@ class WriteReportModel(BaseModel):
 
 
 class CreateSessionRequest(BaseModel):
-    posting_text: str
+    posting_text: str = ""
     posting_url: str | None = None
     extraction: ExtractResponse
     manual: dict[str, Any] = Field(default_factory=dict)
     allow_duplicate: bool = False
+    exclude_time_metrics: bool = False
 
 
 class DuplicateSessionRequest(BaseModel):
@@ -160,6 +161,18 @@ class SessionSummary(BaseModel):
     row: dict[str, Any] | None = None
     # Metro areas of the row's cities (backend/locations.py), for the dashboard.
     metros: list[str] = Field(default_factory=list)
+    # Recorded pipeline stages (session.json only), for the dashboard Outcome Sankey.
+    stages: list[StageEntry] = Field(default_factory=list)
+    # When true, excluded from time-period analytics (avg/day, busiest day, submission timeline).
+    exclude_time_metrics: bool = False
+
+
+class StageHistoryRequest(BaseModel):
+    stages: list[StageEntry] = Field(default_factory=list)
+
+
+class SessionFlagsRequest(BaseModel):
+    exclude_time_metrics: bool = False
 
 
 class SessionListResponse(BaseModel):
@@ -184,6 +197,7 @@ class RowWriteResponse(BaseModel):
     folder: str
     report: WriteReportModel
     row: dict[str, Any] | None = None
+    stages: list[StageEntry] | None = None
 
 
 class FilesView(BaseModel):

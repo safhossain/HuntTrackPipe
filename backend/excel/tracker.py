@@ -53,6 +53,7 @@ MIGRATIONS: dict[str, str] = {
     REAPPLIED_COL: "npm run py -- -m scripts.one_time.migrate_reapplied_date",
     **{c: "npm run py -- -m scripts.one_time.migrate_compensation --apply" for c in COMP_COLUMNS},
     **{c: "npm run py -- -m scripts.one_time.standardize_locations --apply" for c in (REGION_COL, RAW_COL)},
+    **{c: "npm run py -- -m scripts.one_time.migrate_referrals --apply" for c in ("Referred", "Referrer_Name")},
 }
 NUMBER_COLS = frozenset(NUMBER_COLUMNS)
 NUMBER_FORMAT = "#,##0"

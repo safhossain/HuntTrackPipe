@@ -16,7 +16,12 @@ const CARDS: { title: string; icon: Icon; rows: Row[] }[] = [
   {
     title: 'Application Details',
     icon: 'clipboard',
-    rows: [['Posting_URL', 'Found_From'], ['Posted_Date', 'Deadline', 'Applied_Date', 'Reapplied_Date'], ['Application_Status', 'Outcome', 'Applied_Through']],
+    rows: [
+      ['Posting_URL', 'Found_From'],
+      ['Posted_Date', 'Deadline', 'Applied_Date', 'Reapplied_Date'],
+      ['Application_Status', 'Outcome', 'Applied_Through'],
+      ['Referred', 'Referrer_Name'],
+    ],
   },
   { title: 'Role details', icon: 'layers', rows: [['Role_Category', 'Subrole_Categories', 'Position_Level']] },
   { title: 'Location', icon: 'pin', rows: [['Location_Raw'], ['Location_Country', 'Location_Region', 'Location_City']] },

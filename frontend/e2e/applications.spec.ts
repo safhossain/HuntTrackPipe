@@ -511,16 +511,16 @@ test('a provider failure is shown to the user', async ({ page, expectedServerErr
   await expect(page.getByRole('button', { name: 'Create application' })).toHaveCount(0)
 })
 
-test('Status and submission-count cards fill the metrics row at every window width', async ({ page }) => {
+test('Outcome and submission-count cards fill the metrics row at every window width', async ({ page }) => {
   await page.goto('/')
   const card = (title: string) => page.locator('.card').filter({ has: page.getByRole('heading', { name: title }) })
-  const status = card('Status')
+  const outcome = card('Outcome')
   const count = card('Application submission count by')
-  const width = async (locator: typeof status) => Math.round((await locator.boundingBox())!.width)
+  const width = async (locator: typeof outcome) => Math.round((await locator.boundingBox())!.width)
   for (const window of [1440, 900, 500]) {
     await page.setViewportSize({ width: window, height: 900 })
-    const grid = await width(status.locator('..'))
-    expect(await width(status), `Status at ${window}px`).toBe(grid)
+    const grid = await width(count.locator('..'))
+    expect(await width(outcome), `Outcome at ${window}px`).toBe(grid)
     expect(await width(count), `submission count at ${window}px`).toBe(grid)
   }
 })
@@ -581,16 +581,12 @@ test('dashboard metrics layout rows and bottom-left scroll-to-metrics button', a
   const topsOf = (row: ReturnType<typeof page.locator>) =>
     row.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))
 
-  // Row 1: Total applications + Outcome (2 cards on the same row; Outcome pie is right of its list).
+  // Row 1: full-width Outcome Sankey card.
   const row1 = page.locator('[data-metrics-row="1"] > .card')
-  await expect(row1).toHaveCount(2)
-  await expect(row1.nth(0)).toContainText('Total applications')
-  await expect(row1.nth(1)).toContainText('Outcome')
-  const r1ys = await topsOf(row1)
-  expect(Math.max(...r1ys) - Math.min(...r1ys)).toBeLessThanOrEqual(2)
-  const outcomeListBox = (await row1.nth(1).locator('ul').boundingBox())!
-  const outcomePieBox = (await row1.nth(1).locator('svg').boundingBox())!
-  expect(outcomePieBox.x).toBeGreaterThan(outcomeListBox.x)
+  await expect(row1).toHaveCount(1)
+  await expect(row1.nth(0)).toContainText('Outcome')
+  await expect(row1.nth(0).locator('svg[aria-label="Application outcome funnel"]')).toBeVisible()
+  expect(await row1.nth(0).locator('[data-sankey-node]').count()).toBeGreaterThanOrEqual(2)
 
   // Row 2: Work mode, Location country, Location city (3 cards on the same row).
   const row2 = page.locator('[data-metrics-row="2"] > .card')
@@ -612,8 +608,75 @@ test('dashboard metrics layout rows and bottom-left scroll-to-metrics button', a
   const r3ys = await topsOf(row3)
   expect(Math.max(...r3ys) - Math.min(...r3ys)).toBeLessThanOrEqual(2)
 
+  // Row 4: Total applications (left) + Status (right) on the same row at wide viewport.
+  const row4 = page.locator('[data-metrics-row="4"] > .card')
+  await expect(row4).toHaveCount(2)
+  await expect(row4.nth(0)).toContainText('Total applications')
+  await expect(row4.nth(1)).toContainText('Status')
+  const r4ys = await topsOf(row4)
+  expect(Math.max(...r4ys) - Math.min(...r4ys)).toBeLessThanOrEqual(2)
+  const totalBox = (await row4.nth(0).boundingBox())!
+  const statusBox = (await row4.nth(1).boundingBox())!
+  expect(statusBox.x).toBeGreaterThan(totalBox.x)
+
   // Narrow viewport wraps cards cleanly instead of squeezing them unreadably.
   await page.setViewportSize({ width: 500, height: 900 })
   const narrowYs = await topsOf(row2)
   expect(narrowYs[1]).toBeGreaterThan(narrowYs[0]!)
+  const narrowR4Ys = await topsOf(row4)
+  expect(narrowR4Ys[1]).toBeGreaterThan(narrowR4Ys[0]!)
+})
+
+test('stage history saves on a session and flows into the dashboard Outcome funnel', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  await page.goto(application.url)
+  const card = page.locator('[data-stage-history]')
+  await expect(card).toBeVisible()
+  await card.getByRole('button', { name: '+ Add stage' }).click()
+  await card.getByLabel('Stage 1', { exact: true }).selectOption('Video Upload Request')
+  await card.getByRole('button', { name: '+ Add stage' }).click()
+  await card.getByLabel('Stage 2', { exact: true }).selectOption('Technical Interview')
+  // Default-on Option A checkbox syncs Application_Status to the latest stage; uncheck first to test warning + one-click sync.
+  const syncCheckbox = card.getByLabel(/Also update Application_Status to Technical Interview/)
+  await expect(syncCheckbox).toBeChecked()
+  await syncCheckbox.uncheck()
+  await card.getByRole('button', { name: 'Save stages' }).click()
+  await expect(page.getByText('Saved stage history')).toBeVisible()
+  await expect(card.locator('[data-stage-warnings]')).toBeVisible()
+
+  // One-click sync button resolves the mismatch and updates Application_Status.
+  await card.getByRole('button', { name: 'Set Application Status to "Technical Interview"' }).click()
+  await expect(page.getByLabel(/^application status/i)).toHaveValue('Technical Interview')
+  await expect(card.locator('[data-stage-warnings]')).toHaveCount(0)
+
+  await page.reload()
+  await expect(card.getByLabel('Stage 1', { exact: true })).toHaveValue('Video Upload Request')
+  await expect(card.getByLabel('Stage 2', { exact: true })).toHaveValue('Technical Interview')
+  await expect(page.getByLabel(/^application status/i)).toHaveValue('Technical Interview')
+
+  await page.getByRole('link', { name: 'Dashboard' }).click()
+  const funnel = page.locator('svg[aria-label="Application outcome funnel"]')
+  await expect(funnel.locator('[data-sankey-id="traction"]')).toBeVisible()
+  await expect(funnel.locator('[data-sankey-id="async_screen"]')).toBeVisible()
+  await expect(funnel.locator('[data-sankey-id="technical"]')).toBeVisible()
+})
+
+test('manual no-posting referral creation shows Referred badge and respects time-metrics exclusion', async ({ page }) => {
+  const { organization } = newIds()
+  await page.goto('/new')
+  await page.getByRole('button', { name: 'Manual entry (no posting)' }).click()
+  await page.getByLabel(/^organization/i).fill(organization)
+  await page.getByLabel(/^position title/i).fill('QA and Automation Engineer')
+  await page.getByLabel(/^referred/i).selectOption('Yes')
+  await page.getByLabel(/^referrer name/i).fill('Alex Referrer')
+  await page.getByLabel(/Exclude from time-period analytics/i).check()
+  await page.getByRole('button', { name: 'Create application' }).click()
+  await expect(page).toHaveURL(new RegExp(`/sessions/null_${organization.replace(/\s+/g, '-')}_`))
+  await expect(page.getByLabel(/Exclude from time-period analytics/i)).toBeChecked()
+
+  await page.getByRole('link', { name: 'Dashboard' }).click()
+  const row = page.getByRole('row', { name: new RegExp(organization) })
+  await expect(row).toBeVisible()
+  await expect(row.getByText('Referred', { exact: true })).toBeVisible()
+  await expect(page.getByText(/\d+ historical excluded/).first()).toBeVisible()
 })

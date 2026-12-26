@@ -9,6 +9,7 @@ import {
   outcomeIllogicalNotApplied,
   rowColorStyle,
 } from '../applicationColors'
+import { stageStatusMismatch } from '../stageChecks'
 import { useAppStore } from '../stores/app'
 import { daysSince, errorText, fmtDate, outcomeLabel, postingUrlHref } from '../utils'
 
@@ -130,6 +131,7 @@ onMounted(load)
 const statusCls: Record<string, string> = {
   'Not Applied': 'bg-slate-100 text-slate-700',
   Applied: 'bg-blue-100 text-blue-800',
+  'Initial Contact': 'bg-[#E8EEF6] text-[#52647A]',
   'AI Interview': 'bg-[#E8EEF6] text-[#52647A]',
   'Video Upload Request': 'bg-[#E8EEF6] text-[#52647A]',
   'Recruiter-Screening': 'bg-indigo-100 text-indigo-800',
@@ -285,6 +287,11 @@ const outcomeCls: Record<string, string> = {
             <td class="px-3 py-2 font-medium">{{ s.row?.Organization ?? '—' }}</td>
             <td class="px-3 py-2">
               {{ s.row?.Position_Title ?? '—' }}
+              <span
+                v-if="String(s.row?.Referred ?? '') === 'Yes' || String(s.row?.Referrer_Name ?? '').trim()"
+                class="chip ml-1.5 bg-indigo-100 text-indigo-800 align-middle"
+                :title="String(s.row?.Referrer_Name ?? '').trim() ? `Referred by ${String(s.row?.Referrer_Name).trim()}` : 'Referred application'"
+              >Referred</span>
               <a
                 v-if="s.postingHref"
                 :href="s.postingHref"
@@ -315,7 +322,9 @@ const outcomeCls: Record<string, string> = {
                 v-if="s.row && (s.row.Application_Status || blankStatusNonblankOutcome(s.row))"
                 class="chip gap-1 justify-center text-center"
                 :class="s.row.Application_Status ? (statusCls[String(s.row.Application_Status)] ?? 'bg-slate-100') : 'bg-slate-100 text-slate-700'"
-                :title="blankStatusNonblankOutcome(s.row) ? 'Application_Status is blank while Outcome is set' : undefined"
+                :title="blankStatusNonblankOutcome(s.row)
+                  ? 'Application_Status is blank while Outcome is set'
+                  : (stageStatusMismatch(s.stages, s.row.Application_Status) ?? undefined)"
               >
                 <svg
                   v-if="String(s.row.Application_Status ?? '') === 'Not Applied'"
@@ -333,7 +342,7 @@ const outcomeCls: Record<string, string> = {
                   <path d="M12 17h.01" />
                 </svg>
                 <svg
-                  v-else-if="blankStatusNonblankOutcome(s.row)"
+                  v-else-if="blankStatusNonblankOutcome(s.row) || stageStatusMismatch(s.stages, s.row.Application_Status)"
                   class="size-3.5 shrink-0 text-yellow-500"
                   viewBox="0 0 24 24"
                   fill="none"

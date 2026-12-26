@@ -11,7 +11,7 @@ import {
 
 const row = (Outcome, Application_Status) => ({ Outcome, Application_Status })
 const statuses = [
-  'Applied', 'Not Applied', 'AI Interview', 'Video Upload Request',
+  'Applied', 'Not Applied', 'Initial Contact', 'AI Interview', 'Video Upload Request',
   'Recruiter-Screening', 'Technical Interview', 'Final Round', '', 'Custom status',
 ]
 
@@ -25,7 +25,13 @@ test('AI Interview or Video Upload Request is yellow for Pending, blank, or Earl
   }
 })
 
-test('Early interest + Applied or blank status stays blue-grey', () => {
+test('Initial Contact (Pending/blank) and legacy Early interest + Applied/blank stay blue-grey', () => {
+  for (const outcome of ['Pending', '']) {
+    const colorsFor = resolveRowColors(row(outcome, 'Initial Contact'))
+    assert.equal(colorsFor.background, '#E8EEF6')
+    assert.equal(colorsFor.hover, '#D8E2EF')
+    assert.equal(colorsFor.foreground, '#52647A')
+  }
   for (const status of ['Applied', '']) {
     const colorsFor = resolveRowColors(row('Early interest', status))
     assert.equal(colorsFor.background, '#E8EEF6')

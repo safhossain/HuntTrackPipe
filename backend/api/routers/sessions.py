@@ -14,7 +14,7 @@ from ...files.trash import discard
 from ...locations import CITY_COL, COUNTRY_COL, REGION_COL, metros
 from ...naming import folder_with_identity, folder_with_requisition, sanitize
 from ...pipeline import Extraction, create_application, duplicate_application, extract
-from ...sessions.models import PayLine, Posting, Reapply, Session
+from ...sessions.models import PayLine, Posting, Reapply, Session, StageEntry
 from ..deps import coerce_row_values, get_settings, get_store, get_tracker, report_model
 from ..models import (
     CreateSessionRequest,
@@ -31,8 +31,10 @@ from ..models import (
     SessionDetail,
     NotesRequest,
     NotesResponse,
+    SessionFlagsRequest,
     SessionListResponse,
     SessionSummary,
+    StageHistoryRequest,
     WriteReportModel,
 )
 
@@ -67,6 +69,8 @@ def list_sessions() -> SessionListResponse:
             pending_write=s.review.pending_write is not None,
             row=rows.get(s.folder),
             metros=_metros(rows.get(s.folder)),
+            stages=s.stages,
+            exclude_time_metrics=s.exclude_time_metrics,
         )
         for s in store.list_sessions()
     ]
@@ -77,13 +81,14 @@ def list_sessions() -> SessionListResponse:
 @tracker_write()
 def create_session(req: CreateSessionRequest) -> CreateSessionResponse:
     text = req.posting_text.strip()
-    if not text:
-        raise HTTPException(400, "Posting text is empty.")
+    coerced = coerce_row_values(req.extraction.values)
+    if not text and not coerced.get("Organization") and not coerced.get("Position_Title"):
+        raise HTTPException(400, "Posting text is empty (enter at least an Organization or Position Title for manual creation).")
     ex = Extraction(
         jev=req.extraction.jev,
         llm=req.extraction.llm,
         derived=req.extraction.derived,
-        values=coerce_row_values(req.extraction.values),
+        values=coerced,
         warnings=req.extraction.warnings,
         pay_bands=[b.model_dump() for b in req.extraction.pay_bands],
     )
@@ -94,6 +99,7 @@ def create_session(req: CreateSessionRequest) -> CreateSessionResponse:
         extraction=ex,
         manual=coerce_row_values(req.manual),
         allow_duplicate=req.allow_duplicate,
+        exclude_time_metrics=req.exclude_time_metrics,
     )
     return CreateSessionResponse(session=session, report=report_model(report))
 
@@ -187,6 +193,22 @@ def put_session_pay_line(folder: str, req: PayLine) -> PayLine:
     return session.pay_line
 
 
+@router.put("/{folder}/stages", response_model=list[StageEntry])
+def put_session_stages(folder: str, req: StageHistoryRequest) -> list[StageEntry]:
+    """Ordered pipeline stages this application reached (session.json only)."""
+    store, _ = _load_or_404(folder)
+    session = store.update(folder, lambda s: setattr(s, "stages", list(req.stages)))
+    return session.stages
+
+
+@router.put("/{folder}/flags", response_model=SessionFlagsRequest)
+def put_session_flags(folder: str, req: SessionFlagsRequest) -> SessionFlagsRequest:
+    """Per-session analytics flags (session.json only)."""
+    store, _ = _load_or_404(folder)
+    session = store.update(folder, lambda s: setattr(s, "exclude_time_metrics", req.exclude_time_metrics))
+    return SessionFlagsRequest(exclude_time_metrics=session.exclude_time_metrics)
+
+
 @router.put("/{folder}/posting", response_model=Posting)
 def put_session_posting(folder: str, req: PostingText) -> Posting:
     if not req.text.strip():
@@ -218,6 +240,9 @@ def _renamed_folder(store, folder: str, session: Session, row: dict[str, Any] | 
     return folder
 
 
+NON_PROGRESSED_STATUSES = {"", "Not Applied", "Applied"}
+
+
 @router.put("/{folder}/row", response_model=RowWriteResponse)
 @tracker_write()
 def write_row(folder: str, req: RowWriteRequest) -> RowWriteResponse:
@@ -234,23 +259,38 @@ def write_row(folder: str, req: RowWriteRequest) -> RowWriteResponse:
             s.pay_bands = list(bands)
 
     if not values and bands is not None:  # bands live in session.json only: Excel may stay open
-        store.update(folder, set_bands)
+        updated = store.update(folder, set_bands)
         row = tracker.read_row(folder)
         report = WriteReportModel(row=tracker.find_row(folder) or 0, created=False)
-        return RowWriteResponse(folder=folder, report=report, row=row)
+        return RowWriteResponse(folder=folder, report=report, row=row, stages=updated.stages)
     lists = list_validation_options(get_settings())
     force = set(req.force_columns)
     target = folder
+    saved_stages: list[StageEntry] | None = None
     try:
         tracker.check_writable()
         if any(col in values for col in FOLDER_COLUMNS):
             target = _renamed_folder(store, folder, session, tracker.read_row(folder), values, force)
             if target != folder and req.confirmed_folder != target:
                 raise HTTPException(409, {"rename_to": target})
+
+        def _after_write(result):
+            def _mutate(s: Session) -> None:
+                nonlocal saved_stages
+                set_bands(s)
+                status = result.written.get("Application_Status")
+                if isinstance(status, str) and status.strip() and status.strip() not in NON_PROGRESSED_STATUSES:
+                    st = status.strip()
+                    if not s.stages or s.stages[-1].stage != st:
+                        s.stages.append(StageEntry(stage=st, date=date.today().isoformat()))
+                saved_stages = list(s.stages)
+
+            return store.update_with_workbook(folder, target, result.written, mutate=_mutate)
+
         report = tracker.write_row(
             folder, values, force_columns=force, list_options=lists,
             new_folder=target if target != folder else None,
-            session_update=lambda result: store.update_with_workbook(folder, target, result.written, mutate=set_bands),
+            session_update=_after_write,
         )
     except PermissionError as exc:
         raise HTTPException(409, "Close Excel and any open application files, then retry.") from exc
@@ -266,7 +306,7 @@ def write_row(folder: str, req: RowWriteRequest) -> RowWriteResponse:
 
         store.update(folder, queue)
         raise
-    return RowWriteResponse(folder=target, report=report_model(report), row=tracker.read_row(target))
+    return RowWriteResponse(folder=target, report=report_model(report), row=tracker.read_row(target), stages=saved_stages)
 
 
 def _text(v: Any) -> str | None:
@@ -306,21 +346,24 @@ def reapply(folder: str, req: ReapplyRequest) -> RowWriteResponse:
     if too_early:
         raise HTTPException(400, f"The re-apply date cannot be before Applied_Date ({applied[:10]}).")
 
-    snapshot = Reapply(
-        date=when.isoformat(),
-        previous_status=_text(row.get("Application_Status")),
-        previous_outcome=_text(row.get("Outcome")),
-    )
-
     def record(s: Session) -> None:
-        s.reapply = snapshot
+        s.reapply = Reapply(
+            date=when.isoformat(),
+            previous_status=_text(row.get("Application_Status")),
+            previous_outcome=_text(row.get("Outcome")),
+            previous_stages=list(s.stages),
+        )
+        s.stages = []
 
     values = {REAPPLIED_COLUMN: when, "Application_Status": "Applied", "Outcome": "Pending"}
     report = tracker.write_row(
         folder, values, force_columns=set(values), list_options=list_validation_options(get_settings()),
         session_update=lambda result: store.update_with_workbook(folder, folder, result.written, mutate=record),
     )
-    log.info("reapply %s on %s (was %s / %s)", folder, snapshot.date, snapshot.previous_status, snapshot.previous_outcome)
+    log.info(
+        "reapply %s on %s (was %s / %s)",
+        folder, when.isoformat(), _text(row.get("Application_Status")), _text(row.get("Outcome")),
+    )
     return RowWriteResponse(folder=folder, report=report_model(report), row=tracker.read_row(folder))
 
 

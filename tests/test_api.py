@@ -756,11 +756,11 @@ def test_add_option_defers_excel_when_locked(client, env):
     owner = env.tracker_abs.with_name(f"~${env.tracker_abs.name}")
     owner.write_text("")
     try:
-        r = client.post("/api/meta/options/Found_From", json={"value": "Referral"})
+        r = client.post("/api/meta/options/Found_From", json={"value": "Campus Fair"})
         assert r.status_code == 200, r.text
         assert r.json()["excel_synced"] is False and r.json()["excel_error"]
-        assert "Referral" in r.json()["options"]["Found_From"]
-        assert "Referral" in json.loads(config_mod.CONFIG_PATH.read_text(encoding="utf-8"))["options"]["Found_From"]
+        assert "Campus Fair" in r.json()["options"]["Found_From"]
+        assert "Campus Fair" in json.loads(config_mod.CONFIG_PATH.read_text(encoding="utf-8"))["options"]["Found_From"]
     finally:
         owner.unlink(missing_ok=True)
 
@@ -1105,3 +1105,77 @@ def test_delete_all_inputs_and_delete_all_files_endpoints(client, session):
     assert r.status_code == 200
     body = r.json()["files"]
     assert body["inputs"] == [] and body["finals"] == [] and body["combined"] is None
+
+
+def test_stage_history_endpoint_and_auto_append(client, session):
+    folder = session.folder
+    # Advancing Application_Status to a progressed stage auto-appends to stages.
+    r = client.put(
+        f"/api/sessions/{folder}/row",
+        json={"values": {"Application_Status": "Recruiter-Screening"}, "force_columns": ["Application_Status"]},
+    )
+    assert r.status_code == 200
+    assert len(r.json()["stages"]) == 1
+    assert r.json()["stages"][0]["stage"] == "Recruiter-Screening"
+
+    # Explicit PUT replaces stage history and shows up in GET /api/sessions for the dashboard Sankey.
+    stages = [
+        {"stage": "Video Upload Request", "date": "2026-11-04"},
+        {"stage": "Recruiter-Screening", "date": "2026-11-10"},
+        {"stage": "Technical Interview", "date": None},
+    ]
+    r = client.put(f"/api/sessions/{folder}/stages", json={"stages": stages})
+    assert r.status_code == 200
+    assert r.json() == stages
+
+    listed = client.get("/api/sessions").json()["sessions"]
+    match = next(s for s in listed if s["folder"] == folder)
+    assert match["stages"] == stages
+
+    # Invalid date is rejected.
+    bad = client.put(f"/api/sessions/{folder}/stages", json={"stages": [{"stage": "Final Round", "date": "not-a-date"}]})
+    assert bad.status_code == 422
+
+    # Re-applying archives stages into session.reapply.previous_stages and clears active stages.
+    client.put(
+        f"/api/sessions/{folder}/row",
+        json={"values": {"Applied_Date": "2026-10-01"}, "force_columns": ["Applied_Date"]},
+    )
+    re = client.post(f"/api/sessions/{folder}/reapply", json={"date": "2026-12-20"})
+    assert re.status_code == 200, re.text
+    detail = client.get(f"/api/sessions/{folder}").json()["session"]
+    assert detail["stages"] == []
+    assert detail["reapply"]["previous_stages"] == stages
+
+
+def test_manual_no_posting_referral_and_time_metrics_flag(client, env):
+    payload = {
+        "posting_text": "",
+        "posting_url": None,
+        "extraction": {"values": {"Organization": "Freedom Mobile", "Position_Title": "QA Engineer"}},
+        "manual": {"Referred": "Yes", "Referrer_Name": "Shadman Ahmed", "Found_From": "Referral"},
+        "exclude_time_metrics": True,
+    }
+    r = client.post("/api/sessions", json=payload)
+    assert r.status_code == 200, r.text
+    folder = r.json()["session"]["folder"]
+    assert r.json()["session"]["exclude_time_metrics"] is True
+    assert r.json()["session"]["posting"]["hash"] is None
+
+    # A second no-posting application is not false-flagged as a duplicate.
+    payload2 = {
+        "posting_text": "",
+        "posting_url": None,
+        "extraction": {"values": {"Organization": "Faire", "Position_Title": "Data Engineer"}},
+        "manual": {"Referred": "Yes", "Referrer_Name": "Uzair Khan"},
+    }
+    r2 = client.post("/api/sessions", json=payload2)
+    assert r2.status_code == 200, r2.text
+
+    # Toggle exclude_time_metrics via PUT /flags and check GET /sessions.
+    toggled = client.put(f"/api/sessions/{folder}/flags", json={"exclude_time_metrics": False})
+    assert toggled.status_code == 200 and toggled.json()["exclude_time_metrics"] is False
+    listed = {s["folder"]: s for s in client.get("/api/sessions").json()["sessions"]}
+    assert listed[folder]["exclude_time_metrics"] is False
+    assert listed[folder]["row"]["Referred"] == "Yes"
+    assert listed[folder]["row"]["Referrer_Name"] == "Shadman Ahmed"

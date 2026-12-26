@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, ApiError, type DiffEntry, type FilesView, type FxRates, type PayBand, type PayLineEnds, type QAView, type ReextractResponse, type Row, type RowValue, type SessionDetail } from '../api/client'
+import { api, ApiError, type DiffEntry, type FilesView, type FxRates, type PayBand, type PayLineEnds, type QAView, type ReextractResponse, type Row, type RowValue, type SessionDetail, type StageEntry } from '../api/client'
 import AppliedNowButton from '../components/AppliedNowButton.vue'
 import DateInput from '../components/DateInput.vue'
 import FieldCards from '../components/FieldCards.vue'
 import FieldInput from '../components/FieldInput.vue'
 import PayBands from '../components/PayBands.vue'
 import PayLine from '../components/PayLine.vue'
+import StageHistoryCard from '../components/StageHistoryCard.vue'
 import type { Pay } from '../payLine'
 import { amount, applyBand, bandsKey, bandsSummary, readBands, showsBandsByDefault, visibleBandWarning } from '../pay'
 import FilesPanel from '../components/FilesPanel.vue'
@@ -160,13 +161,24 @@ async function save() {
     const payBands = bandsDirty.value ? bands.value : undefined
     const result = await saveWithRenameConfirmation(values, payBands)
     if (!result) return
-    const { report, row } = result
+    const { report, row, stages } = result
     const cells = Object.keys(report.written).length
     app.toast(payBands && !dirty.value.length ? 'Saved the pay bands' : `Saved ${cells} cell(s) to row ${report.row}${payBands ? ' and the pay bands' : ''}`, 'success')
     const pay_bands = payBands
       ? payBands.map((b) => ({ ...b, min: amount(b.min), max: amount(b.max) }))
       : savedBands.value
-    if (detail.value?.session.folder === result.folder) hydrate({ ...detail.value, row, session: { ...detail.value.session, pay_bands, review: { ...detail.value.session.review, pending_write: null } } })
+    if (detail.value?.session.folder === result.folder) {
+      hydrate({
+        ...detail.value,
+        row,
+        session: {
+          ...detail.value.session,
+          pay_bands,
+          stages: stages ?? detail.value.session.stages,
+          review: { ...detail.value.session.review, pending_write: null },
+        },
+      })
+    }
   } catch (e) {
     app.toast(errorText(e), 'error', 10000)
     await load()
@@ -517,6 +529,78 @@ const tabLabel = (t: string) => {
   return t
 }
 
+const savingStages = ref(false)
+const syncingStageStatus = ref(false)
+
+async function syncStageStatus(stage: string, silent = false) {
+  if (!detail.value || app.trackerLocked) return
+  syncingStageStatus.value = true
+  try {
+    const result = await api.writeRow(props.folder, { Application_Status: stage }, ['Application_Status'])
+    if (detail.value?.session.folder === result.folder) {
+      hydrate({
+        ...detail.value,
+        row: result.row,
+        session: {
+          ...detail.value.session,
+          stages: result.stages ?? detail.value.session.stages,
+          review: { ...detail.value.session.review, pending_write: null },
+        },
+      })
+    }
+    if (!silent) app.toast(`Updated Application_Status to "${stage}"`, 'success')
+  } catch (e) {
+    app.toast(errorText(e), 'error', 10000)
+  } finally {
+    syncingStageStatus.value = false
+  }
+}
+
+async function saveStages(next: StageEntry[], syncToStatus: string | null) {
+  savingStages.value = true
+  try {
+    const saved = await api.setSessionStages(props.folder, next)
+    if (detail.value?.session.folder === props.folder) {
+      detail.value = { ...detail.value, session: { ...detail.value.session, stages: saved } }
+    }
+    if (syncToStatus && !app.trackerLocked) {
+      await syncStageStatus(syncToStatus, true)
+      app.toast(`Saved stage history and updated Application_Status to "${syncToStatus}"`, 'success')
+    } else {
+      app.toast('Saved stage history', 'success')
+    }
+  } catch (e) {
+    app.toast(errorText(e), 'error')
+  } finally {
+    savingStages.value = false
+  }
+}
+
+const savingFlags = ref(false)
+async function toggleExcludeTimeMetrics(ev: Event) {
+  if (!detail.value) return
+  const next = (ev.target as HTMLInputElement).checked
+  savingFlags.value = true
+  try {
+    const saved = await api.setSessionFlags(props.folder, { exclude_time_metrics: next })
+    if (detail.value?.session.folder === props.folder) {
+      detail.value = {
+        ...detail.value,
+        session: { ...detail.value.session, exclude_time_metrics: saved.exclude_time_metrics },
+      }
+    }
+    app.toast(
+      saved.exclude_time_metrics ? 'Excluded from time-period analytics' : 'Included in time-period analytics',
+      'success',
+      3000,
+    )
+  } catch (e) {
+    app.toast(errorText(e), 'error')
+  } finally {
+    savingFlags.value = false
+  }
+}
+
 const pretty = (o: unknown) => JSON.stringify(o, null, 2)
 </script>
 
@@ -531,7 +615,7 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
         </p>
         <p v-if="reappliedOn" class="text-xs text-slate-600">
           ↻ Re-applied {{ reappliedOn }}<template v-if="detail.row?.Applied_Date"> (first applied {{ fmtDate(detail.row.Applied_Date) }})</template>
-          <template v-if="reapplyHistory"> · before: {{ reapplyHistory.previous_status ?? '—' }} / {{ reapplyHistory.previous_outcome ?? '—' }}</template>
+          <template v-if="reapplyHistory"> · before: {{ reapplyHistory.previous_status ?? '—' }} / {{ reapplyHistory.previous_outcome ?? '—' }}<template v-if="reapplyHistory.previous_stages?.length"> · prior stages: {{ reapplyHistory.previous_stages.map((s) => s.stage).join(' → ') }}</template></template>
         </p>
       </template>
       <template #actions>
@@ -649,6 +733,30 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
             />
           </template>
         </FieldCards>
+      </div>
+
+      <StageHistoryCard
+        :stages="detail.session.stages ?? []"
+        :status="text(original.Application_Status)"
+        :applied-date="text(original.Applied_Date)"
+        :saving="savingStages"
+        :syncing-status="syncingStageStatus"
+        @save="saveStages"
+        @sync-status="syncStageStatus"
+      />
+
+      <div class="card flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+        <label class="inline-flex cursor-pointer items-center gap-2 text-slate-700">
+          <input
+            type="checkbox"
+            class="accent-indigo-600"
+            :checked="Boolean(detail.session.exclude_time_metrics)"
+            :disabled="savingFlags"
+            @change="toggleExcludeTimeMetrics"
+          />
+          Exclude from time-period analytics (avg applications/day, busiest apply day, week/month submission chart)
+        </label>
+        <span class="text-slate-400">Saved in session.json · still counted in totals and the Outcome funnel</span>
       </div>
 
       <div ref="reextractPanel" class="card space-y-3">

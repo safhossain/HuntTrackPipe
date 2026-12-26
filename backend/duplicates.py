@@ -45,13 +45,14 @@ def _s(v: Any) -> str | None:
 def find_duplicates(cfg: Settings, posting_text: str, values: dict[str, Any] | None = None) -> list[DuplicateHit]:
     """Compare against every managed session (posting.txt hash + review values)."""
     store = SessionStore(cfg.applications_abs)
-    h = posting_hash(posting_text)
+    h = posting_hash(posting_text) if posting_text.strip() else None
     req = _s((values or {}).get("Requisition_ID"))
     org = _s((values or {}).get("Organization"))
     hits: list[DuplicateHit] = []
     for s in store.list_sessions():
         reasons: list[str] = []
-        if (s.posting.hash or posting_hash(s.posting.text)) == h:
+        s_hash = s.posting.hash or (posting_hash(s.posting.text) if s.posting.text.strip() else None)
+        if h and s_hash == h:
             reasons.append("same posting text")
         if req:
             s_req = _s(s.review.values.get("Requisition_ID"))

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { SessionSummary } from '../api/client'
-import { outcomeColorBuckets } from '../applicationColors'
+import OutcomeSankey from './OutcomeSankey.vue'
 import ScrollHintPane from './ScrollHintPane.vue'
 
 interface WeekTip {
@@ -20,6 +20,7 @@ const PALETTE = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6
 const STATUS_COLOR: Record<string, string> = {
   'Not Applied': '#94a3b8',
   Applied: '#3b82f6',
+  'Initial Contact': '#38bdf8',
   'AI Interview': '#E8EEF6',
   'Video Upload Request': '#E8EEF6',
   'Recruiter-Screening': '#6366f1',
@@ -211,8 +212,9 @@ function barHeight(items: Bucket[], n: number): string {
 }
 
 const total = computed(() => props.sessions.length)
+const timeSessions = computed(() => props.sessions.filter((s) => !s.exclude_time_metrics))
+const excludedTimeCount = computed(() => props.sessions.length - timeSessions.value.length)
 const reappliedTotal = computed(() => props.sessions.filter((s) => reappliedIso(s)).length)
-const byOutcome = computed(() => outcomeColorBuckets(props.sessions.map((s) => s.row)))
 const byStatus = computed(() => tally((s) => cell(s, 'Application_Status'), STATUS_COLOR))
 const byWorkMode = computed(() => tally((s) => cell(s, 'Work_Mode')))
 const byCountry = computed(() => tallyMulti((s) => splitLocations(
@@ -230,8 +232,8 @@ const byChannel = computed(() => tally((s) => cell(s, 'Applied_Through')))
 const byCreated = computed(() => {
   const grain = createdGrain.value
   const map = new Map<string, { label: string; n: number; monthLabel?: string; weekLabel?: string }>()
-  // One submission per session (its creation), plus one on the re-apply date.
-  const events = props.sessions.flatMap((s) => [s.created_at || '', ...(reappliedIso(s) ? [reappliedIso(s)!] : [])])
+  // One submission per session (its creation), plus one on the re-apply date (excluding historical backfills).
+  const events = timeSessions.value.flatMap((s) => [s.created_at || '', ...(reappliedIso(s) ? [reappliedIso(s)!] : [])])
   for (const at of events) {
     const bucket = createdPeriodBucket(at, grain)
     const cur = map.get(bucket.key)
@@ -268,7 +270,7 @@ const sentStats = computed(() => {
   const byOrg = new Map<string, number>()
   const dates: string[] = []
   let reapplied = 0
-  for (const s of props.sessions) {
+  for (const s of timeSessions.value) {
     const again = reappliedIso(s)
     if (again) reapplied += 1
     for (const d of [appliedIso(s), again]) {
@@ -307,7 +309,6 @@ const sentStats = computed(() => {
   }
 })
 
-const outcomeSlices = computed(() => slices(byOutcome.value))
 const workSlices = computed(() => slices(byWorkMode.value))
 const countrySlices = computed(() => slices(byCountry.value))
 const citySlices = computed(() => slices(byCity.value))
@@ -325,38 +326,11 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
   <section class="space-y-4">
     <h2 class="text-lg font-semibold">Metrics</h2>
 
-    <!-- Row 1: Total applications + Outcome -->
-    <div class="metrics-row-2 grid gap-4" data-metrics-row="1">
-      <div class="card flex flex-col items-center justify-center text-center">
-        <p class="text-xs font-medium uppercase tracking-wide text-slate-500">Total applications</p>
-        <p class="mt-1 text-4xl font-semibold tabular-nums text-indigo-700">{{ total }}</p>
-        <p class="mt-1 text-xs text-slate-500">Managed sessions<template v-if="reappliedTotal"> · {{ reappliedTotal }} re-applied</template></p>
-      </div>
-
+    <!-- Row 1: Outcome funnel (full-width) -->
+    <div data-metrics-row="1">
       <div class="card">
         <h3 class="mb-2 text-sm font-semibold">Outcome</h3>
-        <p v-if="!byOutcome.length" class="text-sm text-slate-500">No applications yet.</p>
-        <div v-else class="flex items-center gap-4">
-          <ul class="min-w-0 space-y-1 text-xs">
-            <li v-for="s in byOutcome" :key="s.key" class="flex items-start gap-2">
-              <span class="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-inset ring-slate-300" :style="{ background: s.color }" />
-              <span class="min-w-0 break-words" :title="s.label">{{ s.label }}</span>
-              <span class="shrink-0 tabular-nums text-slate-500">{{ s.n }}</span>
-            </li>
-          </ul>
-          <div class="flex flex-1 items-center justify-center px-4">
-            <svg viewBox="0 0 100 100" class="h-44 w-44 shrink-0" role="img" aria-label="Outcomes grouped by dashboard row color">
-              <template v-for="s in outcomeSlices" :key="s.key">
-                <circle v-if="s.full" cx="50" cy="50" r="42" :fill="s.color" stroke="var(--color-slate-300)" stroke-width="0.5">
-                  <title>{{ s.label }}: {{ s.n }}</title>
-                </circle>
-                <path v-else :d="s.d" :fill="s.color" stroke="var(--color-slate-300)" stroke-width="0.5">
-                  <title>{{ s.label }}: {{ s.n }}</title>
-                </path>
-              </template>
-            </svg>
-          </div>
-        </div>
+        <OutcomeSankey :sessions="props.sessions" />
       </div>
     </div>
 
@@ -576,13 +550,21 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
       </div>
     </div>
 
-    <div class="card">
+    <!-- Row 4: Total applications + Status -->
+    <div class="metrics-row-4 grid gap-4" data-metrics-row="4">
+      <div class="card flex flex-col items-center justify-center text-center">
+        <p class="text-xs font-medium uppercase tracking-wide text-slate-500">Total applications</p>
+        <p class="mt-1 text-4xl font-semibold tabular-nums text-indigo-700">{{ total }}</p>
+        <p class="mt-1 text-xs text-slate-500">Managed sessions<template v-if="reappliedTotal"> · {{ reappliedTotal }} re-applied</template></p>
+      </div>
+
+      <div class="card">
         <h3 class="mb-2 text-sm font-semibold">Status</h3>
         <div v-if="sentStats" class="mb-3 grid gap-2 sm:grid-cols-3 text-xs">
           <div class="rounded-md bg-slate-50 px-2.5 py-2">
             <p class="text-[11px] uppercase tracking-wide text-slate-500">Avg applications / day</p>
             <p class="mt-0.5 text-lg font-semibold tabular-nums text-indigo-700">{{ sentStats.avgPerDay.toFixed(2) }}</p>
-            <p class="text-[11px] text-slate-400">{{ sentStats.sent }} sent<template v-if="sentStats.reapplied"> ({{ sentStats.reapplied }} re-applied)</template> · {{ sentStats.spanDays }} day span</p>
+            <p class="text-[11px] text-slate-400">{{ sentStats.sent }} sent<template v-if="sentStats.reapplied"> ({{ sentStats.reapplied }} re-applied)</template> · {{ sentStats.spanDays }} day span<template v-if="excludedTimeCount"> · {{ excludedTimeCount }} historical excluded</template></p>
           </div>
           <div class="rounded-md bg-slate-50 px-2.5 py-2">
             <p class="text-[11px] uppercase tracking-wide text-slate-500">Busiest apply day</p>
@@ -612,10 +594,14 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
           </li>
         </ul>
       </div>
+    </div>
 
       <div class="card">
         <div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <h3 class="text-sm font-semibold">Application submission count by …</h3>
+          <h3 class="text-sm font-semibold">
+            Application submission count by …
+            <span v-if="excludedTimeCount" class="ml-1.5 text-[11px] font-normal text-slate-400">({{ excludedTimeCount }} historical excluded)</span>
+          </h3>
           <div
             class="flex items-center gap-3 text-xs text-slate-600"
             role="radiogroup"
@@ -697,10 +683,15 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
 <style scoped>
 /* Try to keep the intended 2-card / 3-card rows at wide viewports while allowing mild
    squeezing, and wrap automatically before cards become unreadable. */
-.metrics-row-2 {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-}
 .metrics-row-3 {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+.metrics-row-4 {
+  grid-template-columns: 1fr;
+}
+@media (min-width: 768px) {
+  .metrics-row-4 {
+    grid-template-columns: minmax(14rem, 1fr) minmax(0, 3fr);
+  }
 }
 </style>

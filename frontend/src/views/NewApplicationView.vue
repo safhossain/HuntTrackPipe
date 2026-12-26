@@ -26,6 +26,7 @@ const result = ref<ExtractResponse | null>(null)
 const duplicates = ref<DuplicateHit[]>([])
 const values = reactive<Row>({})
 const bands = ref<PayBand[]>([])  // saved with the application on Create
+const excludeTimeMetrics = ref(false)
 const readingBands = ref(false)
 // One band or none: the card waits for "Add pay bands" (the bands are saved the same way).
 const bandsOpened = ref(false)
@@ -90,8 +91,37 @@ async function runExtract() {
   }
 }
 
+function startManual() {
+  result.value = {
+    jev: null,
+    llm: null,
+    derived: {
+      schema_fields: [],
+      direct_values: {},
+      low_confidence_choices: [],
+      upload_mode: 'not_stated',
+      upload_mode_confidence: null,
+      required_docs: [],
+      is_job_posting: null,
+      warnings: [],
+    },
+    values: {},
+    warnings: [],
+    duplicates: [],
+    pay_bands: [],
+  }
+  duplicates.value = []
+  for (const c of extractedCols.value) values[c] = null
+  bands.value = []
+  bandsOpened.value = false
+  if (url.value && !manual.Posting_URL) manual.Posting_URL = url.value
+}
+
 async function create(allowDuplicate = false) {
   if (!result.value) return
+  if (!posting.value.trim() && !String(values.Organization ?? '').trim() && !String(values.Position_Title ?? '').trim()) {
+    return app.toast('Enter at least an Organization or Position Title when creating without a posting.', 'error')
+  }
   if (!allowDuplicate && duplicates.value.length) {
     const list = duplicates.value.map((d) => `${d.folder} (${d.reason})`).join('\n')
     if (!confirm(`This posting looks like an existing application:\n\n${list}\n\nCreate a second application anyway?`)) return
@@ -105,6 +135,7 @@ async function create(allowDuplicate = false) {
       extraction: { ...result.value, values: { ...values }, pay_bands: bands.value },
       manual: { ...manual },
       allow_duplicate: allowDuplicate,
+      exclude_time_metrics: excludeTimeMetrics.value,
     })
     app.toast(`Created ${session.folder} (row ${report.row})`, 'success')
     const skipped = Object.keys(report.skipped)
@@ -150,6 +181,9 @@ const hintFor = (col: string) => {
         </label>
         <label class="flex items-center gap-1 text-sm"><input v-model="useJev" type="checkbox" /> Jev</label>
         <label class="flex items-center gap-1 text-sm"><input v-model="useLlm" type="checkbox" /> {{ app.modelProviderLabel }}</label>
+        <button type="button" class="btn-secondary" :disabled="extracting" @click="startManual">
+          Manual entry (no posting)
+        </button>
         <button class="btn-primary" :disabled="extracting || !posting.trim()" @click="runExtract">
           {{ extracting ? 'Extracting…' : 'Run extraction' }}
         </button>
@@ -210,14 +244,20 @@ const hintFor = (col: string) => {
           </template>
         </FieldCards>
 
-        <div class="flex items-center justify-end gap-3">
-          <span class="text-xs text-slate-500">{{ app.trackerLocked ? 'Tracker is open in Excel — close it to create.' : 'Creates the folder, posting.txt, session.json and the tracker row.' }}</span>
-          <button class="btn-primary" :disabled="creating || app.trackerLocked" :title="app.trackerLocked ? 'Close Excel first' : undefined" @click="create()">{{ creating ? 'Creating…' : 'Create application' }}</button>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+            <input v-model="excludeTimeMetrics" type="checkbox" class="accent-indigo-600" />
+            Exclude from time-period analytics (historical / backfilled)
+          </label>
+          <div class="flex items-center gap-3">
+            <span class="text-xs text-slate-500">{{ app.trackerLocked ? 'Tracker is open in Excel — close it to create.' : 'Creates the folder, posting.txt, session.json and the tracker row.' }}</span>
+            <button class="btn-primary" :disabled="creating || app.trackerLocked" :title="app.trackerLocked ? 'Close Excel first' : undefined" @click="create()">{{ creating ? 'Creating…' : 'Create application' }}</button>
+          </div>
         </div>
       </div>
     </div>
 
-    <div v-if="result" class="card space-y-2">
+    <div v-if="result && posting.trim()" class="card space-y-2">
       <div class="flex items-center justify-between gap-2">
         <h3 class="text-sm font-semibold">Posting text <span class="text-xs font-normal text-slate-500">trimmed; wrapped lines joined, paragraph breaks kept</span></h3>
         <button type="button" class="btn-secondary" @click="copyPosting">Copy all</button>

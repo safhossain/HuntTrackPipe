@@ -27,7 +27,7 @@ from .llm.postprocess import pay_bands, row_values
 from .llm.prompts import EXTRACTION_SYSTEM
 from .llm.schema_builder import build_schema
 from .naming import folder_name
-from .sessions.models import JevDerived, JevRecord, LLMRecord, PayBand, Posting, Review, Session, utc_now
+from .sessions.models import JevDerived, JevRecord, LLMRecord, PayBand, Posting, Review, Session, StageEntry, utc_now
 from .sessions.store import SessionStore
 
 log = logging.getLogger("htp.pipeline")
@@ -241,6 +241,8 @@ def create_application(
     manual: dict[str, Any] | None = None,
     date_created: date | None = None,
     allow_duplicate: bool = False,
+    exclude_time_metrics: bool = False,
+    stages: list[StageEntry] | None = None,
 ) -> tuple[Session, WriteReport]:
     """Create the folder + session.json, then write the Excel row.
 
@@ -281,12 +283,18 @@ def create_application(
         upload_mode = "separate_uploads"
     session = Session(
         folder=name,
-        posting=Posting(text=posting_text, url=posting_url, hash=posting_hash(posting_text)),
+        posting=Posting(
+            text=posting_text,
+            url=posting_url,
+            hash=posting_hash(posting_text) if posting_text.strip() else None,
+        ),
         jev=extraction.jev,
         llm=extraction.llm,
         review=Review(values=row),
         upload_mode=upload_mode,
         pay_bands=[PayBand.model_validate(b) for b in extraction.pay_bands],
+        stages=list(stages or []),
+        exclude_time_metrics=exclude_time_metrics,
     )
     store.create(session)
     log.info("created %s (jev=%s llm=%s)", name, bool(extraction.jev), bool(extraction.llm))

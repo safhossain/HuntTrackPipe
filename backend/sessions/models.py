@@ -1,7 +1,7 @@
 """Pydantic models for ``session.json``."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date as date_type, datetime, timezone
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -101,13 +101,43 @@ class PayBand(BaseModel):
         return v
 
 
+class StageEntry(BaseModel):
+    """One pipeline stage this application reached (session.json only). Used by the dashboard
+    Outcome Sankey to trace the exact path; falls back to (Application_Status, Outcome) when empty."""
+
+    stage: str
+    date: str | None = None  # YYYY-MM-DD (optional)
+
+    @field_validator("stage", mode="before")
+    @classmethod
+    def _stage(cls, v: Any) -> str:
+        text = str(v).strip() if v is not None else ""
+        if not text:
+            raise ValueError("stage is required")
+        return text
+
+    @field_validator("date", mode="before")
+    @classmethod
+    def _date(cls, v: Any) -> str | None:
+        if v is None:
+            return None
+        text = str(v).strip()
+        if not text:
+            return None
+        if len(text) >= 10:
+            text = text[:10]
+        date_type.fromisoformat(text)
+        return text
+
+
 class Reapply(BaseModel):
     """The one re-apply this application allows. ``date`` mirrors Excel's
-    Reapplied_Date; the previous status/outcome are history kept only here."""
+    Reapplied_Date; the previous status, outcome and stages are history kept only here."""
 
     date: str  # YYYY-MM-DD
     previous_status: str | None = None
     previous_outcome: str | None = None
+    previous_stages: list[StageEntry] = Field(default_factory=list)
     at: str = Field(default_factory=utc_now)
 
 
@@ -198,4 +228,7 @@ class Session(BaseModel):
     # Every pay band the posting lists (session.json only; Excel keeps the chosen one in Comp_*).
     pay_bands: list[PayBand] = Field(default_factory=list)
     pay_line: PayLine = Field(default_factory=PayLine)  # session.json only
+    stages: list[StageEntry] = Field(default_factory=list)  # session.json only
+    # When true, excluded from time-period analytics (avg/day, busiest day, week/month timeline).
+    exclude_time_metrics: bool = False
     reapply: Reapply | None = None

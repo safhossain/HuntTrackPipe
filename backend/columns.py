@@ -45,6 +45,8 @@ MANUAL_COLUMNS: tuple[str, ...] = (
     "Outcome",
     "Applied_Through",
     "Found_From",
+    "Referred",
+    "Referrer_Name",
     "Reapplied_Date",
 )
 
@@ -75,6 +77,7 @@ LIST_SYNC_COLUMNS: tuple[str, ...] = (
     "Outcome",
     "Applied_Through",
     "Found_From",
+    "Referred",
     "Role_Category",
 )
 
@@ -84,15 +87,17 @@ DEFAULT_OPTIONS: dict[str, list[str]] = {
     "Application_Status": [
         "Not Applied",
         "Applied",
+        "Initial Contact",
         "AI Interview",
         "Video Upload Request",
         "Recruiter-Screening",
         "Technical Interview",
         "Final Round",
     ],
-    "Outcome": ["Pending", "Early interest", "Ghosted", "Withdrawn", "Rejected", "Offer", "Accepted"],
+    "Outcome": ["Pending", "Ghosted", "Withdrawn", "Rejected", "Offer", "Accepted"],
     "Applied_Through": ["Org-Portal", "Indeed", "LinkedIn", "Email", "Workday", "Greenhouse", "AshbyHQ", "UltiPro", "Other"],
-    "Found_From": ["HiringCafe", "LinkedIn", "Indeed", "GCJobs", "CRA", "Other"],
+    "Found_From": ["HiringCafe", "LinkedIn", "Indeed", "GCJobs", "CRA", "Referral", "Other"],
+    "Referred": ["Yes", "No"],
     "Role_Category": list(ROLE_CATEGORY_VALUES.values()),
     COMP_CURRENCY: list(CURRENCIES),
     COMP_PERIOD: list(PERIODS),

@@ -21,9 +21,12 @@ HEADERS = [
     # Appended by scripts/one_time/standardize_locations.py.
     REGION_COL, RAW_COL,
     "Posted_Date",
+    # Appended by scripts/one_time/migrate_referrals.py.
+    "Referred", "Referrer_Name",
 ]
 # New columns are appended; these are the layouts before each addition, newest first.
-PRE_POSTED_DATE_HEADERS = [h for h in HEADERS if h != "Posted_Date"]
+PRE_REFERRAL_HEADERS = [h for h in HEADERS if h not in ("Referred", "Referrer_Name")]
+PRE_POSTED_DATE_HEADERS = [h for h in PRE_REFERRAL_HEADERS if h != "Posted_Date"]
 PRE_LOCATION_HEADERS = [h for h in PRE_POSTED_DATE_HEADERS if h not in (REGION_COL, RAW_COL)]
 PRE_COMPENSATION_HEADERS = [h for h in PRE_LOCATION_HEADERS if h not in COMP_COLUMNS]
 LEGACY_HEADERS = [h for h in PRE_COMPENSATION_HEADERS if h != "Reapplied_Date"]  # before Reapplied_Date

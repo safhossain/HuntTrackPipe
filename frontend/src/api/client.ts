@@ -117,6 +117,12 @@ export interface PayLineEnds {
   max: number | null
 }
 
+/** One pipeline stage recorded in session.json (for the dashboard Outcome Sankey). */
+export interface StageEntry {
+  stage: string
+  date: string | null
+}
+
 export interface Meta {
   extracted_columns: string[]
   manual_columns: string[]
@@ -359,8 +365,16 @@ export interface Session {
   pay_bands: PayBand[]
   /** The Compensation number line's ends, yearly amounts; null = automatic. */
   pay_line: PayLineEnds
-  /** The one re-apply: date mirrors Reapplied_Date; previous status/outcome are history. */
-  reapply: { date: string; previous_status: string | null; previous_outcome: string | null; at: string } | null
+  stages?: StageEntry[]
+  exclude_time_metrics?: boolean
+  /** The one re-apply: date mirrors Reapplied_Date; previous status/outcome/stages are history. */
+  reapply: {
+    date: string
+    previous_status: string | null
+    previous_outcome: string | null
+    previous_stages?: StageEntry[]
+    at: string
+  } | null
 }
 
 export interface SessionSummary {
@@ -371,6 +385,10 @@ export interface SessionSummary {
   row: Row | null
   /** Metro areas of the row's cities (empty when no city). */
   metros?: string[]
+  /** Recorded pipeline stages (session.json only). */
+  stages?: StageEntry[]
+  /** When true, excluded from time-period analytics on the dashboard. */
+  exclude_time_metrics?: boolean
 }
 
 export interface SessionListResponse {
@@ -416,6 +434,7 @@ export const api = {
     extraction: ExtractResponse
     manual: Row
     allow_duplicate?: boolean
+    exclude_time_metrics?: boolean
   }) => request<{ session: Session; report: WriteReport }>('/sessions', { method: 'POST', body: JSON.stringify(body) }),
   deleteSession: (folder: string) =>
     request<{ warning: string | null }>(`/sessions/${encodeURIComponent(folder)}`, { method: 'DELETE' }),
@@ -434,6 +453,16 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(ends),
     }),
+  setSessionStages: (folder: string, stages: StageEntry[]) =>
+    request<StageEntry[]>(`/sessions/${encodeURIComponent(folder)}/stages`, {
+      method: 'PUT',
+      body: JSON.stringify({ stages }),
+    }),
+  setSessionFlags: (folder: string, flags: { exclude_time_metrics: boolean }) =>
+    request<{ exclude_time_metrics: boolean }>(`/sessions/${encodeURIComponent(folder)}/flags`, {
+      method: 'PUT',
+      body: JSON.stringify(flags),
+    }),
   setSessionPosting: (folder: string, text: string) =>
     request<Session['posting']>(`/sessions/${encodeURIComponent(folder)}/posting`, {
       method: 'PUT',
@@ -446,7 +475,7 @@ export const api = {
     }),
   /** ``pay_bands`` replaces the saved bands in the same save; omit it to leave them as they are. */
   writeRow: (folder: string, values: Row, force_columns: string[], confirmed_folder?: string, pay_bands?: PayBand[]) =>
-    request<{ folder: string; report: WriteReport; row: Row | null }>(`/sessions/${encodeURIComponent(folder)}/row`, {
+    request<{ folder: string; report: WriteReport; row: Row | null; stages?: StageEntry[] | null }>(`/sessions/${encodeURIComponent(folder)}/row`, {
       method: 'PUT',
       body: JSON.stringify({ values, force_columns, confirmed_folder, pay_bands }),
     }),
@@ -456,7 +485,7 @@ export const api = {
       body: JSON.stringify({ date }),
     }),
   retryRow: (folder: string, confirmedFolder?: string) =>
-    request<{ folder: string; report: WriteReport; row: Row | null }>(`/sessions/${encodeURIComponent(folder)}/row/retry${confirmedFolder ? '?confirmed_folder=' + encodeURIComponent(confirmedFolder) : ''}`, { method: 'POST' }),
+    request<{ folder: string; report: WriteReport; row: Row | null; stages?: StageEntry[] | null }>(`/sessions/${encodeURIComponent(folder)}/row/retry${confirmedFolder ? '?confirmed_folder=' + encodeURIComponent(confirmedFolder) : ''}`, { method: 'POST' }),
 
   // ---- files ----
   files: (folder: string) => request<FilesView>(filesPath(folder)),
