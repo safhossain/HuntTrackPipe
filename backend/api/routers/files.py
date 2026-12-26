@@ -138,6 +138,22 @@ def combine_files(folder: str, req: IndicesRequest) -> FilesView:
     return _save_view(session, fm)
 
 
+@router.delete(f"{S}/inputs", response_model=FilesView)
+def delete_all_inputs(folder: str) -> FilesView:
+    """Move all tracked inputs to the Recycle Bin; finals and combined PDF stay."""
+    session, fm = _load(folder), _manager()
+    fm.remove_all_inputs(session)
+    return _save_view(session, fm)
+
+
+@router.delete(f"{S}/all", response_model=FilesView)
+def delete_all_files(folder: str) -> FilesView:
+    """Move all tracked inputs, final files, and combined PDF to the Recycle Bin."""
+    session, fm = _load(folder), _manager()
+    fm.remove_all_files(session)
+    return _save_view(session, fm)
+
+
 @router.delete(f"{S}/output/{{name}}", response_model=FilesView)
 def delete_output(folder: str, name: str) -> FilesView:
     session, fm = _load(folder), _manager()

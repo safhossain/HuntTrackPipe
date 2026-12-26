@@ -120,6 +120,48 @@ def test_combine_and_outputs(env, session, fm):
         fm.delete_output(session, "nope.pdf")
 
 
+def test_remove_all_inputs_keeps_finals_and_combined(env, session, fm):
+    folder = fm.folder(session)
+    fm.add_input_bytes(session, "resume.pdf", pdf_bytes(1, "resume"))
+    fm.add_input_bytes(session, "cover letter.pdf", pdf_bytes(1, "cover"))
+    final = fm.make_final(session, 0, "R-12345")
+    combined = fm.combine(session, None, "R-12345")
+
+    removed = fm.remove_all_inputs(session)
+    assert removed == 2
+    assert session.files.inputs == []
+    assert not (folder / "0_resume.pdf").exists()
+    assert not (folder / "1_cover-letter.pdf").exists()
+    # Finals and combined PDF stay untouched on disk and in the manifest.
+    assert [f.file for f in session.files.finals] == [final.file]
+    assert session.files.finals[0].from_index is None
+    assert (folder / final.file).exists()
+    assert session.files.combined is not None and session.files.combined.file == combined.file
+    assert session.files.combined.from_indices == []
+    assert (folder / combined.file).exists()
+    assert fm.remove_all_inputs(session) == 0
+
+
+def test_remove_all_files_clears_inputs_finals_and_combined(env, session, fm):
+    folder = fm.folder(session)
+    fm.add_input_bytes(session, "resume.pdf", pdf_bytes(1, "resume"))
+    fm.add_input_bytes(session, "cover letter.pdf", pdf_bytes(1, "cover"))
+    final = fm.make_final(session, 0, "R-12345")
+    combined = fm.combine(session, None, "R-12345")
+
+    removed = fm.remove_all_files(session)
+    assert removed == 4
+    assert session.files.inputs == []
+    assert session.files.finals == []
+    assert session.files.combined is None
+    for name in ("0_resume.pdf", "1_cover-letter.pdf", final.file, combined.file):
+        assert not (folder / name).exists()
+    # Reserved metadata files stay intact.
+    assert (folder / "session.json").exists()
+    assert (folder / "posting.txt").exists()
+    assert fm.remove_all_files(session) == 0
+
+
 def test_untracked_adopt_and_thumbnail(env, session, fm):
     folder = fm.folder(session)
     (folder / "dropped.pdf").write_bytes(pdf_bytes(1, "dropped"))

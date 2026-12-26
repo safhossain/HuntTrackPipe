@@ -1080,3 +1080,28 @@ def test_compensation_parse_endpoint_returns_every_band(client, env):
     assert [(b["label"], b["min"], b["currency"]) for b in r.json()["bands"]] == [("US", 1000, "USD"), ("Canada", 3000, "CAD")]
     assert "Found 2 pay bands. Press Apply on the one that applies to you." in r.json()["notes"]
     assert not any(n.startswith("Several pay bands") for n in r.json()["notes"])
+
+
+def test_delete_all_inputs_and_delete_all_files_endpoints(client, session):
+    base = f"/api/sessions/{session.folder}/files"
+    pdf = pdf_bytes(1, "resume")
+
+    r = client.post(base, files=[("files", ("resume.pdf", pdf, "application/pdf")), ("files", ("cover-letter.pdf", pdf, "application/pdf"))])
+    assert r.status_code == 200 and len(r.json()["files"]["inputs"]) == 2
+    assert client.post(f"{base}/final", json={"indices": None}).status_code == 200
+    assert client.post(f"{base}/combine", json={"indices": None}).status_code == 200
+
+    # Remove all inputs keeps finals and combined PDF.
+    r = client.delete(f"{base}/inputs")
+    assert r.status_code == 200
+    body = r.json()["files"]
+    assert body["inputs"] == []
+    assert len(body["finals"]) == 2
+    assert body["combined"] is not None
+
+    # Upload another input, then remove all files clears inputs, finals, and combined.
+    assert client.post(base, files=[("files", ("notes.pdf", pdf, "application/pdf"))]).status_code == 200
+    r = client.delete(f"{base}/all")
+    assert r.status_code == 200
+    body = r.json()["files"]
+    assert body["inputs"] == [] and body["finals"] == [] and body["combined"] is None

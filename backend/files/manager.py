@@ -143,6 +143,39 @@ class FileManager:
         order = [i for i in range(len(session.files.inputs)) if i != index]
         self._apply_order(session, order)
 
+    def remove_all_inputs(self, session: Session) -> int:
+        """Move every tracked input file to the Recycle Bin; keep finals and combined PDF."""
+        count = len(session.files.inputs)
+        if not count:
+            return 0
+        folder = self.folder(session)
+        for item in session.files.inputs:
+            discard(folder / item.file)
+        self._apply_order(session, [])
+        log.info("%s: removed all %d input(s)", session.folder, count)
+        return count
+
+    def remove_all_files(self, session: Session) -> int:
+        """Move every tracked input, final file, and combined PDF to the Recycle Bin."""
+        folder = self.folder(session)
+        count = 0
+        for item in session.files.inputs:
+            discard(folder / item.file)
+            count += 1
+        for final in session.files.finals:
+            discard(folder / final.file)
+            count += 1
+        if session.files.combined:
+            discard(folder / session.files.combined.file)
+            count += 1
+        session.files.inputs = []
+        session.files.finals = []
+        session.files.combined = None
+        self._prune_cache(session)
+        if count:
+            log.info("%s: removed all %d tracked file(s)", session.folder, count)
+        return count
+
     def reorder(self, session: Session, order: list[int]) -> None:
         n = len(session.files.inputs)
         if sorted(order) != list(range(n)):

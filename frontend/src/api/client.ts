@@ -474,6 +474,8 @@ export const api = {
   setDocType: (folder: string, index: number, doc_type: string | null) =>
     request<FilesView>(`${filesPath(folder)}/${index}`, { method: 'PUT', body: JSON.stringify({ doc_type }) }),
   deleteInput: (folder: string, index: number) => request<FilesView>(`${filesPath(folder)}/${index}`, { method: 'DELETE' }),
+  deleteAllInputs: (folder: string) => request<FilesView>(`${filesPath(folder)}/inputs`, { method: 'DELETE' }),
+  deleteAllFiles: (folder: string) => request<FilesView>(`${filesPath(folder)}/all`, { method: 'DELETE' }),
   convertInput: (folder: string, index: number, target: string) =>
     request<FilesView>(`${filesPath(folder)}/${index}/convert`, { method: 'POST', body: JSON.stringify({ target }) }),
   convertAllToPdf: (folder: string) =>

@@ -124,3 +124,32 @@ test('settings saves your location for picking pay bands', async ({ page }) => {
   await page.reload()
   await expect(location).toHaveValue('Toronto, ON, Canada')
 })
+
+test('files: remove all inputs keeps finals, remove all files clears everything', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  await page.goto(`${application.url}?tab=files`)
+  const removeAllInputs = page.getByRole('button', { name: 'Remove all inputs' })
+  const removeAllFiles = page.getByRole('button', { name: 'Remove all files' })
+  await expect(removeAllInputs).toBeDisabled()
+  await expect(removeAllFiles).toBeDisabled()
+
+  await page.locator('input[type=file]').setInputFiles([textFile('resume.txt'), textFile('cover-letter.txt')])
+  await expect(page.getByText('0_resume.txt', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Make finals (2)' }).click()
+  const resumeFinal = `Sandbox-Candidate_Resume_${application.requisitionId}.txt`
+  await expect(page.getByRole('link', { name: resumeFinal })).toBeVisible()
+
+  page.once('dialog', (dialog) => void dialog.accept())
+  await removeAllInputs.click()
+  await expect(page.getByText('0_resume.txt', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('1_cover-letter.txt', { exact: true })).toHaveCount(0)
+  await expect(removeAllInputs).toBeDisabled()
+  // Final files remain intact and Remove all files stays enabled.
+  await expect(page.getByRole('link', { name: resumeFinal })).toBeVisible()
+  await expect(removeAllFiles).toBeEnabled()
+
+  page.once('dialog', (dialog) => void dialog.accept())
+  await removeAllFiles.click()
+  await expect(page.getByRole('link', { name: resumeFinal })).toHaveCount(0)
+  await expect(removeAllFiles).toBeDisabled()
+})

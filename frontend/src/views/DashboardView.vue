@@ -34,16 +34,22 @@ const filterOutcome = ref(queryText('outcome'))
 const filterWorkMode = ref(queryText('mode'))
 const filterRoleCategory = ref(queryText('role'))
 const filterOrganization = ref(queryText('org'))
+const filterPosition = ref(queryText('position'))
+const metricsAnchor = ref<HTMLElement | null>(null)
 
-watch([filterOrganization, filterStatus, filterOutcome, filterWorkMode, filterRoleCategory], ([org, status, outcome, mode, role]) => {
-  const query: Record<string, string> = {}
-  for (const [key, value] of Object.entries({ org, status, outcome, mode, role })) if (value) query[key] = value
-  if (JSON.stringify(query) !== JSON.stringify(route.query)) void router.replace({ query })
-})
+watch(
+  [filterOrganization, filterPosition, filterStatus, filterOutcome, filterWorkMode, filterRoleCategory],
+  ([org, position, status, outcome, mode, role]) => {
+    const query: Record<string, string> = {}
+    for (const [key, value] of Object.entries({ org, position, status, outcome, mode, role })) if (value) query[key] = value
+    if (JSON.stringify(query) !== JSON.stringify(route.query)) void router.replace({ query })
+  },
+)
 
 // The header logo links to a bare "/", which clears the filters.
 watch(() => route.query, () => {
   filterOrganization.value = queryText('org')
+  filterPosition.value = queryText('position')
   filterStatus.value = queryText('status')
   filterOutcome.value = queryText('outcome')
   filterWorkMode.value = queryText('mode')
@@ -60,11 +66,13 @@ const filtersActive = computed(() => Boolean(
   || filterOutcome.value
   || filterWorkMode.value
   || filterRoleCategory.value
-  || filterOrganization.value.trim(),
+  || filterOrganization.value.trim()
+  || filterPosition.value.trim(),
 ))
 
 const filteredSessions = computed(() => {
   const orgQ = filterOrganization.value.trim().toLowerCase()
+  const posQ = filterPosition.value.trim().toLowerCase()
   return sessions.value.filter((s) => {
     const row = s.row
     if (filterStatus.value) {
@@ -83,6 +91,10 @@ const filteredSessions = computed(() => {
       const org = String(row?.Organization ?? '').toLowerCase()
       if (!org.includes(orgQ)) return false
     }
+    if (posQ) {
+      const pos = String(row?.Position_Title ?? '').toLowerCase()
+      if (!pos.includes(posQ)) return false
+    }
     return true
   })
 })
@@ -93,6 +105,14 @@ function clearFilters() {
   filterWorkMode.value = ''
   filterRoleCategory.value = ''
   filterOrganization.value = ''
+  filterPosition.value = ''
+}
+
+function scrollToMetrics() {
+  const el = metricsAnchor.value
+  if (!el) return
+  const instant = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  el.scrollIntoView({ behavior: instant ? 'instant' : 'smooth', block: 'start' })
 }
 
 async function load() {
@@ -163,27 +183,20 @@ const outcomeCls: Record<string, string> = {
     </PageHeader>
 
     <div class="flex flex-wrap items-end gap-2" role="search" aria-label="Filter applications">
-      <span
-        class="toolbar-control inline-flex w-8 items-center justify-center text-slate-500"
-        title="Filter applications"
-        aria-hidden="true"
-      >
-        <svg
-          class="h-4 w-4"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-        </svg>
-      </span>
       <label class="min-w-[9rem] flex-1 sm:flex-none">
         <span class="label">Organization</span>
         <input
           v-model="filterOrganization"
+          type="search"
+          class="input toolbar-control"
+          placeholder="Contains…"
+          autocomplete="off"
+        >
+      </label>
+      <label class="min-w-[9rem] flex-1 sm:flex-none">
+        <span class="label">Position</span>
+        <input
+          v-model="filterPosition"
           type="search"
           class="input toolbar-control"
           placeholder="Contains…"
@@ -219,16 +232,22 @@ const outcomeCls: Record<string, string> = {
         </select>
       </label>
       <button
-        v-if="filtersActive"
         type="button"
-        class="btn-secondary toolbar-control px-2.5"
-        title="Clear filters"
-        aria-label="Clear filters"
+        class="inline-flex items-center justify-center rounded-md border toolbar-control w-9 px-0 transition disabled:cursor-default"
+        :class="filtersActive
+          ? 'border-indigo-300 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+          : 'border-slate-200 bg-slate-50 text-slate-400'"
+        :disabled="!filtersActive"
+        :title="filtersActive ? 'Clear filters' : 'No active filters'"
+        :aria-label="filtersActive ? 'Clear filters' : 'No active filters'"
         @click="clearFilters"
       >
-        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg v-if="filtersActive" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M3 5h14l-5.5 6.5V17l-3 2v-7.5L3 5Z" />
           <path d="m16 14 5 5M21 14l-5 5" />
+        </svg>
+        <svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
         </svg>
       </button>
       <p
@@ -394,7 +413,30 @@ const outcomeCls: Record<string, string> = {
       </table>
     </div>
 
-    <DashboardMetrics v-if="data" :sessions="data.sessions" />
+    <div
+      v-if="data"
+      ref="metricsAnchor"
+      class="scroll-mt-[calc(var(--navbar-offset,0px)+1rem)]"
+    >
+      <DashboardMetrics :sessions="data.sessions" />
+    </div>
+
+    <button
+      v-if="data"
+      type="button"
+      class="fixed bottom-4 left-4 z-30 inline-flex h-10 items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-md transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-indigo-600"
+      title="Scroll to metrics"
+      aria-label="Scroll to metrics"
+      @click="scrollToMetrics"
+    >
+      <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 3v18h18" />
+        <path d="M18 17V9" />
+        <path d="M13 17V5" />
+        <path d="M8 17v-3" />
+      </svg>
+      <span>Metrics</span>
+    </button>
   </div>
 </template>
 

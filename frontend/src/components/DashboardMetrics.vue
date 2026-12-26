@@ -322,9 +322,11 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
 </script>
 
 <template>
-  <section class="space-y-3">
+  <section class="space-y-4">
     <h2 class="text-lg font-semibold">Metrics</h2>
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+
+    <!-- Row 1: Total applications + Outcome -->
+    <div class="metrics-row-2 grid gap-4" data-metrics-row="1">
       <div class="card flex flex-col items-center justify-center text-center">
         <p class="text-xs font-medium uppercase tracking-wide text-slate-500">Total applications</p>
         <p class="mt-1 text-4xl font-semibold tabular-nums text-indigo-700">{{ total }}</p>
@@ -335,26 +337,31 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
         <h3 class="mb-2 text-sm font-semibold">Outcome</h3>
         <p v-if="!byOutcome.length" class="text-sm text-slate-500">No applications yet.</p>
         <div v-else class="flex items-center gap-4">
-          <svg viewBox="0 0 100 100" class="h-28 w-28 shrink-0" role="img" aria-label="Outcomes grouped by dashboard row color">
-            <template v-for="s in outcomeSlices" :key="s.key">
-              <circle v-if="s.full" cx="50" cy="50" r="42" :fill="s.color" stroke="var(--color-slate-300)" stroke-width="0.5">
-                <title>{{ s.label }}: {{ s.n }}</title>
-              </circle>
-              <path v-else :d="s.d" :fill="s.color" stroke="var(--color-slate-300)" stroke-width="0.5">
-                <title>{{ s.label }}: {{ s.n }}</title>
-              </path>
-            </template>
-          </svg>
           <ul class="min-w-0 space-y-1 text-xs">
             <li v-for="s in byOutcome" :key="s.key" class="flex items-start gap-2">
-              <span class="h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-inset ring-slate-300" :style="{ background: s.color }" />
+              <span class="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-sm ring-1 ring-inset ring-slate-300" :style="{ background: s.color }" />
               <span class="min-w-0 break-words" :title="s.label">{{ s.label }}</span>
               <span class="shrink-0 tabular-nums text-slate-500">{{ s.n }}</span>
             </li>
           </ul>
+          <div class="flex flex-1 items-center justify-center px-4">
+            <svg viewBox="0 0 100 100" class="h-44 w-44 shrink-0" role="img" aria-label="Outcomes grouped by dashboard row color">
+              <template v-for="s in outcomeSlices" :key="s.key">
+                <circle v-if="s.full" cx="50" cy="50" r="42" :fill="s.color" stroke="var(--color-slate-300)" stroke-width="0.5">
+                  <title>{{ s.label }}: {{ s.n }}</title>
+                </circle>
+                <path v-else :d="s.d" :fill="s.color" stroke="var(--color-slate-300)" stroke-width="0.5">
+                  <title>{{ s.label }}: {{ s.n }}</title>
+                </path>
+              </template>
+            </svg>
+          </div>
         </div>
       </div>
+    </div>
 
+    <!-- Row 2: Work mode + Location country + Location city -->
+    <div class="metrics-row-3 grid gap-4" data-metrics-row="2">
       <div class="card">
         <h3 class="mb-2 text-sm font-semibold">Work mode</h3>
         <p v-if="!byWorkMode.length" class="text-sm text-slate-500">No applications yet.</p>
@@ -450,69 +457,61 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
           </ScrollHintPane>
         </div>
       </div>
+    </div>
 
+    <!-- Row 3: Role/Subrole category + Employment type/Position level + Applied through -->
+    <div class="metrics-row-3 grid gap-4" data-metrics-row="3">
       <div class="card">
-        <h3 class="mb-2 text-sm font-semibold">Role category</h3>
-        <p class="mb-2 text-[11px] text-slate-400">
-          {{ roleCategoryCount }} categor{{ roleCategoryCount === 1 ? 'y' : 'ies' }} defined
-        </p>
-        <p v-if="!byRoleCategory.length" class="text-sm text-slate-500">No applications yet.</p>
-        <div v-else class="flex items-center gap-4">
-          <svg viewBox="0 0 100 100" class="h-28 w-28 shrink-0" role="img" aria-label="Role category pie chart">
-            <template v-for="s in roleCategorySlices" :key="s.label">
-              <circle v-if="s.full" cx="50" cy="50" r="42" :fill="s.color" />
-              <path v-else :d="s.d" :fill="s.color" />
-            </template>
-          </svg>
-          <ScrollHintPane>
-            <ul class="space-y-1 text-xs">
-              <li v-for="s in byRoleCategory" :key="s.label" class="flex items-center gap-2">
-                <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }" />
-                <span class="min-w-0 flex-1 truncate" :title="s.label">{{ s.label }}</span>
-                <span class="shrink-0 tabular-nums text-slate-500">{{ s.n }}</span>
-              </li>
-            </ul>
-          </ScrollHintPane>
+        <div class="space-y-4">
+          <div>
+            <h3 class="mb-2 text-sm font-semibold">Role category</h3>
+            <p class="mb-2 text-[11px] text-slate-400">
+              {{ roleCategoryCount }} categor{{ roleCategoryCount === 1 ? 'y' : 'ies' }} defined
+            </p>
+            <p v-if="!byRoleCategory.length" class="text-sm text-slate-500">No applications yet.</p>
+            <div v-else class="flex items-center gap-3">
+              <svg viewBox="0 0 100 100" class="h-28 w-28 shrink-0" role="img" aria-label="Role category pie chart">
+                <template v-for="s in roleCategorySlices" :key="s.label">
+                  <circle v-if="s.full" cx="50" cy="50" r="42" :fill="s.color" />
+                  <path v-else :d="s.d" :fill="s.color" />
+                </template>
+              </svg>
+              <ScrollHintPane>
+                <ul class="space-y-1 text-xs">
+                  <li v-for="s in byRoleCategory" :key="s.label" class="flex items-center gap-2">
+                    <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }" />
+                    <span class="min-w-0 flex-1 truncate" :title="s.label">{{ s.label }}</span>
+                    <span class="shrink-0 tabular-nums text-slate-500">{{ s.n }}</span>
+                  </li>
+                </ul>
+              </ScrollHintPane>
+            </div>
+          </div>
+          <div>
+            <h3 class="mb-2 text-sm font-semibold">Subrole categories</h3>
+            <p class="mb-2 text-[11px] text-slate-400">
+              {{ subroleCount }} categor{{ subroleCount === 1 ? 'y' : 'ies' }} defined
+            </p>
+            <p v-if="!bySubrole.length" class="text-sm text-slate-500">No applications yet.</p>
+            <div v-else class="flex items-center gap-3">
+              <svg viewBox="0 0 100 100" class="h-28 w-28 shrink-0" role="img" aria-label="Subrole categories pie chart">
+                <template v-for="s in subroleSlices" :key="s.label">
+                  <circle v-if="s.full" cx="50" cy="50" r="42" :fill="s.color" />
+                  <path v-else :d="s.d" :fill="s.color" />
+                </template>
+              </svg>
+              <ScrollHintPane>
+                <ul class="space-y-1 text-xs">
+                  <li v-for="s in bySubrole" :key="s.label" class="flex items-center gap-2">
+                    <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }" />
+                    <span class="min-w-0 flex-1 truncate" :title="s.label">{{ s.label }}</span>
+                    <span class="shrink-0 tabular-nums text-slate-500">{{ s.n }}</span>
+                  </li>
+                </ul>
+              </ScrollHintPane>
+            </div>
+          </div>
         </div>
-      </div>
-
-      <div class="card">
-        <h3 class="mb-2 text-sm font-semibold">Subrole categories</h3>
-        <p class="mb-2 text-[11px] text-slate-400">
-          {{ subroleCount }} categor{{ subroleCount === 1 ? 'y' : 'ies' }} defined
-        </p>
-        <p v-if="!bySubrole.length" class="text-sm text-slate-500">No applications yet.</p>
-        <div v-else class="flex items-center gap-4">
-          <svg viewBox="0 0 100 100" class="h-28 w-28 shrink-0" role="img" aria-label="Subrole categories pie chart">
-            <template v-for="s in subroleSlices" :key="s.label">
-              <circle v-if="s.full" cx="50" cy="50" r="42" :fill="s.color" />
-              <path v-else :d="s.d" :fill="s.color" />
-            </template>
-          </svg>
-          <ScrollHintPane>
-            <ul class="space-y-1 text-xs">
-              <li v-for="s in bySubrole" :key="s.label" class="flex items-center gap-2">
-                <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: s.color }" />
-                <span class="min-w-0 flex-1 truncate" :title="s.label">{{ s.label }}</span>
-                <span class="shrink-0 tabular-nums text-slate-500">{{ s.n }}</span>
-              </li>
-            </ul>
-          </ScrollHintPane>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3 class="mb-2 text-sm font-semibold">Applied through</h3>
-        <p v-if="!byChannel.length" class="text-sm text-slate-500">No applications yet.</p>
-        <ul v-else class="space-y-1.5">
-          <li v-for="s in byChannel" :key="s.label" class="flex items-center gap-2 text-xs">
-            <span class="w-24 shrink-0 truncate" :title="s.label">{{ s.label }}</span>
-            <span class="h-3 flex-1 overflow-hidden rounded bg-slate-100">
-              <span class="block h-3 rounded" :style="{ width: barWidth(byChannel, s.n), background: s.color }" />
-            </span>
-            <span class="w-6 text-right tabular-nums text-slate-500">{{ s.n }}</span>
-          </li>
-        </ul>
       </div>
 
       <div class="card">
@@ -562,7 +561,22 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
         </div>
       </div>
 
-      <div class="card col-span-full">
+      <div class="card">
+        <h3 class="mb-2 text-sm font-semibold">Applied through</h3>
+        <p v-if="!byChannel.length" class="text-sm text-slate-500">No applications yet.</p>
+        <ul v-else class="space-y-1.5">
+          <li v-for="s in byChannel" :key="s.label" class="flex items-center gap-2 text-xs">
+            <span class="w-24 shrink-0 truncate" :title="s.label">{{ s.label }}</span>
+            <span class="h-3 flex-1 overflow-hidden rounded bg-slate-100">
+              <span class="block h-3 rounded" :style="{ width: barWidth(byChannel, s.n), background: s.color }" />
+            </span>
+            <span class="w-6 text-right tabular-nums text-slate-500">{{ s.n }}</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card">
         <h3 class="mb-2 text-sm font-semibold">Status</h3>
         <div v-if="sentStats" class="mb-3 grid gap-2 sm:grid-cols-3 text-xs">
           <div class="rounded-md bg-slate-50 px-2.5 py-2">
@@ -599,7 +613,7 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
         </ul>
       </div>
 
-      <div class="card col-span-full">
+      <div class="card">
         <div class="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <h3 class="text-sm font-semibold">Application submission count by …</h3>
           <div
@@ -659,7 +673,6 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
           </div>
         </div>
       </div>
-    </div>
 
     <Teleport to="body">
       <div
@@ -680,3 +693,14 @@ const subroleCount = computed(() => bySubrole.value.filter((b) => b.label !== 'N
     </Teleport>
   </section>
 </template>
+
+<style scoped>
+/* Try to keep the intended 2-card / 3-card rows at wide viewports while allowing mild
+   squeezing, and wrap automatically before cards become unreadable. */
+.metrics-row-2 {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+}
+.metrics-row-3 {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+</style>

@@ -58,17 +58,35 @@ test('a repeated posting is flagged and needs confirmation', async ({ page, newA
 
 test('dashboard filters stay in the URL and survive Back', async ({ page }) => {
   await page.goto('/')
+  const filterBtn = page.getByRole('search', { name: 'Filter applications' }).getByRole('button')
+  await expect(filterBtn).toBeVisible()
+  await expect(filterBtn).toBeDisabled()
+  await expect(filterBtn).toHaveAccessibleName('No active filters')
+
   await page.getByLabel(/^organization/i).fill('fabrikam')
   await expect(page).toHaveURL(/org=fabrikam/)
   await expect(page.getByRole('row')).toHaveCount(2) // header + Fabrikam
+  await expect(filterBtn).toBeEnabled()
+  await expect(filterBtn).toHaveAccessibleName('Clear filters')
+
+  const positionInput = page.getByRole('searchbox', { name: 'Position' })
+  await positionInput.fill('analyst')
+  await expect(page).toHaveURL(/position=analyst/)
+  await expect(page.getByRole('row')).toHaveCount(2)
+
   await page.getByRole('link', { name: /FB-202_Fabrikam/ }).click()
   await page.getByRole('button', { name: 'Back' }).click()
   await expect(page.getByLabel(/^organization/i)).toHaveValue('fabrikam')
+  await expect(positionInput).toHaveValue('analyst')
   await expect(page.getByRole('row')).toHaveCount(2)
+
   await page.getByRole('button', { name: 'Clear filters' }).click()
   await expect(page.getByLabel(/^organization/i)).toHaveValue('')
-  await expect(page).not.toHaveURL(/org=/)
-  await expect(page.getByRole('button', { name: 'Clear filters' })).toBeHidden()
+  await expect(positionInput).toHaveValue('')
+  await expect(page).not.toHaveURL(/org=|position=/)
+  await expect(filterBtn).toBeVisible()
+  await expect(filterBtn).toBeDisabled()
+  await expect(filterBtn).toHaveAccessibleName('No active filters')
 })
 
 test('application fields are grouped into cards under one floating Save', async ({ page, newApplication }) => {
@@ -544,4 +562,58 @@ test('re-extract offers changed pay bands as a row to apply', async ({ page, new
   await expect(page.getByText(/and the pay bands/)).toBeVisible()
   await page.getByRole('button', { name: 'Add pay bands' }).click()
   await expect(page.getByLabel('Band 1 min')).toHaveValue('90000')
+})
+
+test('dashboard metrics layout rows and bottom-left scroll-to-metrics button', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+
+  // Bottom-left scroll-to-metrics button is pinned near the bottom-left and scrolls to Metrics.
+  const scrollBtn = page.getByRole('button', { name: 'Scroll to metrics' })
+  await expect(scrollBtn).toBeVisible()
+  const btnBox = (await scrollBtn.boundingBox())!
+  expect(btnBox.x).toBeLessThan(60)
+  expect(btnBox.y).toBeGreaterThan(800)
+  await scrollBtn.click()
+  await expect(page.getByRole('heading', { name: 'Metrics' })).toBeInViewport()
+
+  const topsOf = (row: ReturnType<typeof page.locator>) =>
+    row.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))
+
+  // Row 1: Total applications + Outcome (2 cards on the same row; Outcome pie is right of its list).
+  const row1 = page.locator('[data-metrics-row="1"] > .card')
+  await expect(row1).toHaveCount(2)
+  await expect(row1.nth(0)).toContainText('Total applications')
+  await expect(row1.nth(1)).toContainText('Outcome')
+  const r1ys = await topsOf(row1)
+  expect(Math.max(...r1ys) - Math.min(...r1ys)).toBeLessThanOrEqual(2)
+  const outcomeListBox = (await row1.nth(1).locator('ul').boundingBox())!
+  const outcomePieBox = (await row1.nth(1).locator('svg').boundingBox())!
+  expect(outcomePieBox.x).toBeGreaterThan(outcomeListBox.x)
+
+  // Row 2: Work mode, Location country, Location city (3 cards on the same row).
+  const row2 = page.locator('[data-metrics-row="2"] > .card')
+  await expect(row2).toHaveCount(3)
+  await expect(row2.nth(0)).toContainText('Work mode')
+  await expect(row2.nth(1)).toContainText('Location country')
+  await expect(row2.nth(2)).toContainText('Location city')
+  const r2ys = await topsOf(row2)
+  expect(Math.max(...r2ys) - Math.min(...r2ys)).toBeLessThanOrEqual(2)
+
+  // Row 3: combined Role/Subrole card, Employment type/Position level card, Applied through card.
+  const row3 = page.locator('[data-metrics-row="3"] > .card')
+  await expect(row3).toHaveCount(3)
+  await expect(row3.nth(0)).toContainText('Role category')
+  await expect(row3.nth(0)).toContainText('Subrole categories')
+  await expect(row3.nth(1)).toContainText('Employment type')
+  await expect(row3.nth(1)).toContainText('Position level')
+  await expect(row3.nth(2)).toContainText('Applied through')
+  const r3ys = await topsOf(row3)
+  expect(Math.max(...r3ys) - Math.min(...r3ys)).toBeLessThanOrEqual(2)
+
+  // Narrow viewport wraps cards cleanly instead of squeezing them unreadably.
+  await page.setViewportSize({ width: 500, height: 900 })
+  const narrowYs = await topsOf(row2)
+  expect(narrowYs[1]).toBeGreaterThan(narrowYs[0]!)
 })

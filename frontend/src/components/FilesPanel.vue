@@ -20,6 +20,9 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const brokenThumbs = ref<Set<string>>(new Set())
 
 const inputs = computed(() => view.value?.files.inputs ?? [])
+const totalFileCount = computed(() =>
+  inputs.value.length + (view.value?.files.finals.length ?? 0) + (view.value?.files.combined ? 1 : 0),
+)
 const typedIndices = computed(() => inputs.value.filter((i) => i.doc_type).map((i) => i.index))
 const nonPdfCount = computed(() => inputs.value.filter((i) => extOf(i.file) !== 'pdf').length)
 const combineHighlight = computed(() => view.value?.upload_mode === 'single_combined_file')
@@ -126,6 +129,18 @@ const remove = (i: InputFile) => {
   if (!confirm(`Move ${i.file} to the Recycle Bin?`)) return
   return run('delete', () => api.deleteInput(props.folder, i.index), `Moved ${i.file} to the Recycle Bin`)
 }
+const removeAllInputs = () => {
+  const n = inputs.value.length
+  if (!n) return
+  if (!confirm(`Move all ${n} input file(s) to the Recycle Bin? Final files and the combined PDF will be kept.`)) return
+  return run('delete-all-inputs', () => api.deleteAllInputs(props.folder), `Moved ${n} input file(s) to the Recycle Bin`)
+}
+const removeAllFiles = () => {
+  const n = totalFileCount.value
+  if (!n) return
+  if (!confirm(`Move all ${n} tracked file(s) (inputs, finals, and combined PDF) to the Recycle Bin?`)) return
+  return run('delete-all-files', () => api.deleteAllFiles(props.folder), `Moved ${n} file(s) to the Recycle Bin`)
+}
 const convertOne = (i: InputFile, target: string) => {
   if (!target) return
   const label = target === 'docx' ? 'DOCX (lossy)' : target.toUpperCase()
@@ -171,9 +186,18 @@ const fromLabel = (idx: number | null) => (idx === null ? 'source removed' : (in
         Posting asks for:
         <span v-for="d in view.required_docs" :key="d" class="chip bg-sky-100 text-sky-800">{{ d }}</span>
       </div>
-      <div class="ml-auto text-xs text-slate-500">
+      <div class="ml-auto flex flex-wrap items-center gap-3 text-xs text-slate-500">
         <span v-if="!view.tools.soffice" class="text-amber-700">LibreOffice not found: Office → PDF disabled.</span>
         <span v-else>{{ '{X}' }} = <span class="font-mono">{{ view.x }}</span></span>
+        <button
+          type="button"
+          class="btn-secondary text-red-600 hover:bg-red-50"
+          :disabled="!!busy || !totalFileCount"
+          title="Move all inputs, final files, and the combined PDF to the Recycle Bin"
+          @click="removeAllFiles"
+        >
+          {{ busy === 'delete-all-files' ? 'Removing…' : 'Remove all files' }}
+        </button>
       </div>
     </div>
 
@@ -211,6 +235,15 @@ const fromLabel = (idx: number | null) => (idx === null ? 'source removed' : (in
           </button>
           <button class="btn-primary" :class="combineHighlight && 'ring-2 ring-indigo-300 ring-offset-1'" :disabled="!!busy || !inputs.length" @click="combineAll" :title="`Merge all inputs into ${combinedName}`">
             {{ busy === 'combine' ? 'Combining…' : 'Combine → PDF' }}
+          </button>
+          <button
+            type="button"
+            class="btn-secondary text-red-600 hover:bg-red-50"
+            :disabled="!!busy || !inputs.length"
+            title="Move all input files to the Recycle Bin (keeps final files and combined PDF)"
+            @click="removeAllInputs"
+          >
+            {{ busy === 'delete-all-inputs' ? 'Removing…' : 'Remove all inputs' }}
           </button>
         </div>
       </div>
