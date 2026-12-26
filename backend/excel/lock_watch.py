@@ -8,6 +8,7 @@ HTP can grey out writes without polling the workbook itself. A cheap
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -179,6 +180,9 @@ class TrackerLockWatch:
 
     def _start_observer_unlocked(self) -> None:
         assert self._tracker is not None and self._owner is not None
+        if os.environ.get("HTP_NO_LOCK_WATCH"):
+            self._watching = False
+            return
         parent = self._tracker.parent
         try:
             parent.mkdir(parents=True, exist_ok=True)

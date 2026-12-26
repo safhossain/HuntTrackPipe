@@ -4,7 +4,7 @@ Local, single-user job-application tracker: FastAPI (`backend/`) + Vue 3 (`front
 
 - Python: `npm run py -- <args>`, e.g. `npm run py -- -m pytest tests/test_api.py`.
 - `npm run check`: every check except the browser tests.
-- `npm --prefix frontend run test:e2e -- -g <title> --project=firefox`: browser tests in Edge and Firefox (all of them without the options).
+- `npm --prefix frontend run test:e2e -- -g <title> --project=firefox`: browser tests in Edge and Firefox (all without args; run outside the sandbox on Windows). Set `HTP_E2E_SCREENSHOTS=1` to save passing screenshots too.
 - `npm run sandbox` (in the background), then http://localhost:5280: the app on throwaway data with fake providers. It doesn't reload backend edits. Stop it with `npm run sandbox -- --stop`.
 - Run any script that changes many real applications through `scripts.maint.bulk_edit`: it rehearses on a copy and fails on changes you did not allow.
 

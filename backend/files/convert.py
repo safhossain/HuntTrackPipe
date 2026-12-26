@@ -7,6 +7,7 @@ png/jpg -> pdf       img2pdf (alpha channels flattened with Pillow first)
 """
 from __future__ import annotations
 
+import importlib.util
 import logging
 import shutil
 import subprocess
@@ -73,11 +74,7 @@ def find_soffice(cfg: FileSettings | None = None) -> str | None:
 
 
 def pdf2docx_available() -> bool:
-    try:
-        import pdf2docx  # noqa: F401
-    except Exception:
-        return False
-    return True
+    return importlib.util.find_spec("pdf2docx") is not None
 
 
 def tool_status(cfg: FileSettings | None = None) -> dict[str, bool | str | None]:

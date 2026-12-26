@@ -18,7 +18,7 @@ export default defineConfig({
   use: {
     baseURL: UI_URL,
     trace: 'retain-on-failure',
-    screenshot: 'only-on-failure',
+    screenshot: process.env.HTP_E2E_SCREENSHOTS ? 'on' : 'only-on-failure',
   },
   // Installed browsers: no download. HTP_E2E_CHANNEL=chrome replaces Edge.
   projects: [
