@@ -12,7 +12,7 @@ Local, single-user job-application tracker: FastAPI (`backend/`) + Vue 3 (`front
 
 - Read or print `.env`.
 - Use real Jev / Claude / OpenAI calls by default: tests and the sandbox fake them. When you believe real calls are the best option for the task, confirm with the user first.
-- Use ports 8010 / 5180: that is the user's own running app.
+- Use ports 18421 / 8010 / 5180: those are the user's own running app.
 - Commit or push unless asked. Commits go straight to `main`.
 
 ## Done means

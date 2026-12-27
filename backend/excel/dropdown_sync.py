@@ -104,6 +104,37 @@ class DropdownSyncCache:
 dropdown_cache = DropdownSyncCache()
 
 
+def _build_sync_result(
+    path: Path,
+    options: dict[str, list[str]],
+    excel_lists: dict[str, list[str] | None],
+) -> DropdownSyncResult:
+    cols: list[ColumnDiff] = []
+    mismatched = False
+    for name in EDITABLE_OPTION_COLUMNS:
+        htp = list(options[name])
+        excel = excel_lists.get(name)
+        changed = excel != htp
+        if changed:
+            mismatched = True
+        cols.append(ColumnDiff(column=name, htp=htp, excel=excel, changed=changed))
+
+    result = DropdownSyncResult(
+        status="mismatched" if mismatched else "in_sync",
+        columns=cols,
+        checked_at=_utc_now(),
+        tracker_mtime=_stat_mtime(path),
+    )
+    dropdown_cache.store(path, options, result)
+    log.info("dropdown compare status=%s mismatched_cols=%s", result.status, [c.column for c in cols if c.changed])
+    return result
+
+
+def record_dropdowns(cfg: Settings, excel_lists: dict[str, list[str] | None]) -> DropdownSyncResult:
+    """Compare and cache already-read Excel dropdown lists (avoids reopening the workbook)."""
+    return _build_sync_result(cfg.tracker_abs, editable_list_options(cfg), excel_lists)
+
+
 def compare_dropdowns(cfg: Settings, *, locked: bool, force: bool = False) -> DropdownSyncResult:
     """Compare editable HTP options to Excel list DVs.
 
@@ -145,25 +176,7 @@ def compare_dropdowns(cfg: Settings, *, locked: bool, force: bool = False) -> Dr
         log.warning("dropdown compare failed: %s", exc)
         return DropdownSyncResult(status="error", checked_at=_utc_now(), detail=str(exc))
 
-    cols: list[ColumnDiff] = []
-    mismatched = False
-    for name in EDITABLE_OPTION_COLUMNS:
-        htp = list(options[name])
-        excel = excel_lists.get(name)
-        changed = excel != htp
-        if changed:
-            mismatched = True
-        cols.append(ColumnDiff(column=name, htp=htp, excel=excel, changed=changed))
-
-    result = DropdownSyncResult(
-        status="mismatched" if mismatched else "in_sync",
-        columns=cols,
-        checked_at=_utc_now(),
-        tracker_mtime=_stat_mtime(path),
-    )
-    dropdown_cache.store(path, options, result)
-    log.info("dropdown compare status=%s mismatched_cols=%s", result.status, [c.column for c in cols if c.changed])
-    return result
+    return _build_sync_result(path, options, excel_lists)
 
 
 def sync_dropdowns_to_excel(cfg: Settings) -> DropdownSyncResult:

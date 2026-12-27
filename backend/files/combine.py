@@ -3,14 +3,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pypdf import PdfReader, PdfWriter
-
 from .convert import ConversionError
 
 
 def merge_pdfs(sources: list[Path], dst: Path) -> Path:
     if not sources:
         raise ConversionError("Nothing to combine.")
+    from pypdf import PdfReader, PdfWriter
+
     writer = PdfWriter()
     for src in sources:
         try:

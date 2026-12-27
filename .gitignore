@@ -8,6 +8,7 @@ JobHunting/Applications/*
 JobHunting/candidate_context.txt
 htp.config.json
 frontend/test-results/
+frontend/dist/
 prompt.txt
 JobHunting/misc/*
 # Machine-specific: the local Python path and personal agent notes

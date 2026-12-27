@@ -17,7 +17,7 @@ Complementary to [Resumate](https://github.com/safhossain/Resumate) but delibera
 
 ## How to Run
 
-From the repo root. The npm scripts (`dev`, `api`, `sandbox`, `check`, `py`) run Python through `scripts/py.mjs`, which uses `HTP_PYTHON` if set, else the path on the first line of `.python-path` (gitignored), else `python` on PATH. Point it at the venv once (replace `<venv-directory>` with the path to your `resumate_env` directory), so the web app needs no activated venv:
+From the repo root. The npm scripts (`start`, `dev`, `api`, `sandbox`, `check`, `py`) run Python through `scripts/py.mjs`, which uses `HTP_PYTHON` if set, else the path on the first line of `.python-path` (gitignored), else `.venv/`, else `python` on PATH. Point it at the venv once (replace `<venv-directory>` with the path to your `resumate_env` directory), so the web app needs no activated venv:
 
 > Set-Content .python-path "<venv-directory>\Scripts\python.exe"
 
@@ -31,17 +31,25 @@ Install once:
 > npm install
 > npm --prefix frontend install
 
-Start the API and the UI together:
+Start the app in **serve mode** (recommended for day-to-day use — single FastAPI process serving the pre-built UI and `/api`, auto-rebuilds `frontend/dist/` only when frontend files change):
+
+> python scripts/app.py
+
+(or `npm start`; pass `--open` to open the browser when ready, `--build` to force a frontend rebuild, or `--port <n>` / `HTP_PORT` to override the port.)
+
+App: http://127.0.0.1:18421
+
+Start in **dev mode** (hot-reload API + Vite HMR; waits for `/api/health` before starting Vite):
 
 > npm run dev
 
-`dev`, `api` and `ui` refuse to start from a coding agent's shell unless `HTP_REAL_APP=1` is set: agents use the sandbox.
+`start`, `dev`, `api` and `ui` refuse to start from a coding agent's shell unless `HTP_REAL_APP=1` is set: agents use the sandbox.
 
-UI:  http://localhost:5180
-API: http://127.0.0.1:8010
+Dev UI:  http://localhost:5180
+Dev API: http://127.0.0.1:8010
 
 Note: this is really only relevant to me, you'd have to change these yourself:
-Open the UI. The page at `:5180` proxies `/api` to `:8010`, so the browser only talks to 5180. If 5180 is already taken, Vite exits (`strictPort`) instead of switching ports. Resumate uses `:8000` and `:5173`, so both apps can run at the same time.
+In serve mode, HuntTrackPipe uses `:18421` and Resumate uses `:18420`. In dev mode, `:5180` proxies `/api` to `:8010` (with `strictPort`), while Resumate uses `:5173` and `:8000`, so both apps can run side by side in either mode.
 
 Start them in two terminals instead:
 
@@ -77,7 +85,7 @@ npm --prefix frontend run test:e2e
 
 Every browser test run has its own ports, throwaway data and results folder (`frontend/test-results/run-<id>/`, with the servers' output in `server.log`), so several can run at once; the next run clears finished ones. Arguments go to Playwright as one plain run, e.g. `npm --prefix frontend run test:e2e -- -g calendar --project=firefox`.
 
-In a new `git worktree`, run `npm run setup:worktree` once: it copies `.python-path` and `CLAUDE.local.md` from the main checkout and installs `frontend/node_modules`. Keys, `htp.config.json` and `JobHunting/` are never copied. `npm --prefix frontend run build` is a trial build in a cache folder; `npm --prefix frontend run build:dist` rebuilds the committed `frontend/dist/` bundle.
+In a new `git worktree`, run `npm run setup:worktree` once: it copies `.python-path` and `CLAUDE.local.md` from the main checkout and installs `frontend/node_modules`. Keys, `htp.config.json` and `JobHunting/` are never copied. `npm --prefix frontend run build` is a trial build in a cache folder; `npm --prefix frontend run build:dist` rebuilds `frontend/dist/` (which `scripts/app.py` also rebuilds automatically when stale).
 
 Try the app on throwaway data with fake providers (no API cost, `JobHunting/` untouched, own ports 5280 / 8110): `npm run sandbox`. The fake providers' failure markers are listed in `scripts/dev/fake_providers.py`.
 

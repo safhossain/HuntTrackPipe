@@ -15,8 +15,6 @@ import tempfile
 from pathlib import Path
 from threading import RLock
 
-import pymupdf
-
 from ..config import FileSettings
 from ..filelock import FileLockTimeout, process_lock
 
@@ -136,6 +134,8 @@ def pdf_to_docx(src: Path, dst: Path) -> Path:
 
 
 def pdf_to_images(src: Path, out_dir: Path, fmt: str = "png", dpi: int = 150) -> list[Path]:
+    import pymupdf
+
     fmt = fmt.lower()
     if fmt not in ("png", "jpg"):
         raise ConversionError(f"Unsupported image format {fmt!r}")
@@ -228,6 +228,8 @@ def convert(src: Path, target: str, out_dir: Path, cfg: FileSettings | None = No
 def page_count(path: Path) -> int | None:
     try:
         if kind_of(path) in ("pdf", "image"):
+            import pymupdf
+
             with pymupdf.open(path) as doc:
                 return doc.page_count
     except Exception:
@@ -244,6 +246,8 @@ def thumbnail(src: Path, dst: Path, width: int = 240, cfg: FileSettings | None =
     elif kind == "other":
         raise ConversionError(f"No preview for .{ext_of(src)} files")
     dst.parent.mkdir(parents=True, exist_ok=True)
+    import pymupdf
+
     with pymupdf.open(target) as doc:
         page = doc[0]
         zoom = width / max(page.rect.width, 1)

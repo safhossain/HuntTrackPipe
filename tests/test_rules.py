@@ -358,9 +358,9 @@ def test_personal_data_is_not_exported_into_the_repo(capsys):
     assert "scratch directory" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("script", ["dev", "api", "ui"])
+@pytest.mark.parametrize("script", ["start", "dev", "api", "ui"])
 def test_agents_cannot_start_the_real_app(script):
-    """Rule: 8010 / 5180 and the real applications belong to the user's own running app."""
+    """Rule: 18421 / 8010 / 5180 and the real applications belong to the user's own running app."""
     import shutil
 
     commands = json.loads((REPO / "package.json").read_text(encoding="utf-8"))["scripts"]

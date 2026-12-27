@@ -202,7 +202,7 @@ const openaiStatus = computed(() => {
     </div>
 
     <main class="page-shell min-w-0 py-6">
-        <div v-if="!app.apiReady && !app.apiError" class="text-sm text-slate-500">Waiting for the API on :8010…</div>
+        <div v-if="!app.apiReady && !app.apiError" class="text-sm text-slate-500">Waiting for the API…</div>
         <RouterView v-else />
     </main>
 

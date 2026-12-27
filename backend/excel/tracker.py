@@ -19,15 +19,53 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from threading import RLock
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from openpyxl import load_workbook
-from openpyxl.utils import get_column_letter, quote_sheetname, range_boundaries
-from openpyxl.workbook import Workbook
-from openpyxl.workbook.defined_name import DefinedName
-from openpyxl.worksheet.datavalidation import DataValidation
-from openpyxl.worksheet.table import Table, TableColumn, TableFormula
-from openpyxl.worksheet.worksheet import Worksheet
+if TYPE_CHECKING:
+    from openpyxl.workbook import Workbook
+    from openpyxl.worksheet.datavalidation import DataValidation
+    from openpyxl.worksheet.table import Table
+    from openpyxl.worksheet.worksheet import Worksheet
+
+_OPENPYXL_LOADED = False
+load_workbook: Any = None
+get_column_letter: Any = None
+quote_sheetname: Any = None
+range_boundaries: Any = None
+DefinedName: Any = None
+DataValidation: Any = None
+TableColumn: Any = None
+TableFormula: Any = None
+
+
+def _ensure_openpyxl() -> None:
+    """Lazy-import openpyxl (and its transitive numpy check) on first workbook access."""
+    global _OPENPYXL_LOADED, load_workbook, get_column_letter, quote_sheetname
+    global range_boundaries, DefinedName, DataValidation, TableColumn, TableFormula
+    if _OPENPYXL_LOADED:
+        return
+    with _WRITE_LOCK:
+        if _OPENPYXL_LOADED:
+            return
+        from openpyxl import load_workbook as _load_workbook
+        from openpyxl.utils import (
+            get_column_letter as _get_column_letter,
+            quote_sheetname as _quote_sheetname,
+            range_boundaries as _range_boundaries,
+        )
+        from openpyxl.workbook.defined_name import DefinedName as _DefinedName
+        from openpyxl.worksheet.datavalidation import DataValidation as _DataValidation
+        from openpyxl.worksheet.table import TableColumn as _TableColumn, TableFormula as _TableFormula
+
+        load_workbook = _load_workbook
+        get_column_letter = _get_column_letter
+        quote_sheetname = _quote_sheetname
+        range_boundaries = _range_boundaries
+        DefinedName = _DefinedName
+        DataValidation = _DataValidation
+        TableColumn = _TableColumn
+        TableFormula = _TableFormula
+        _OPENPYXL_LOADED = True
 
 from ..compensation import COMP_COLUMNS, NUMBER_COLUMNS
 from ..locations import RAW_COL, REGION_COL
@@ -83,6 +121,7 @@ def tracker_write():
 
 def _dv_covers_column(dv: DataValidation, col_idx: int) -> bool:
     """True if any sqref part includes ``col_idx`` (single-col or multi-col span)."""
+    _ensure_openpyxl()
     for part in str(dv.sqref or "").replace(",", " ").split():
         try:
             min_c, _min_r, max_c, _max_r = range_boundaries(part)
@@ -95,6 +134,7 @@ def _dv_covers_column(dv: DataValidation, col_idx: int) -> bool:
 
 def _managed_role_list(wb: Workbook) -> tuple[Worksheet, int] | None:
     """Identify our workbook-scoped range before reading or updating it."""
+    _ensure_openpyxl()
     definition = wb.defined_names.get(_ROLE_LIST_NAME)
     if definition is None or _ROLE_LIST_SHEET not in wb.sheetnames:
         return None
@@ -170,6 +210,7 @@ def _apply_list_validations(
     """
     if body_last_row < body_first_row:
         return []
+    _ensure_openpyxl()
     touched: list[str] = []
     dvs = ws.data_validations.dataValidation
     for name, values in options_by_header.items():
@@ -194,6 +235,7 @@ def _apply_number_validations(
     "85k" is refused in Excel instead of being saved as text."""
     if body_last_row < body_first_row:
         return []
+    _ensure_openpyxl()
     touched: list[str] = []
     dvs = ws.data_validations.dataValidation
     for name in sorted(NUMBER_COLS):
@@ -276,6 +318,7 @@ def _append_table_columns(table: Table, names: list[str]) -> None:
     carries its own column list; leaving it short makes Excel repair the file."""
     if not table.tableColumns:
         return  # openpyxl builds the list from the header row on save
+    _ensure_openpyxl()
     next_id = max(c.id for c in table.tableColumns) + 1
     for offset, name in enumerate(names):
         table.tableColumns.append(TableColumn(id=next_id + offset, name=name))
@@ -368,9 +411,9 @@ class Tracker:
             log.warning("tracker locked: PermissionError on r+b")
             raise TrackerLocked(f"{self.path.name} is locked by another program. Close it and retry.") from exc
 
-    def read_list_options(self, columns: list[str] | tuple[str, ...]) -> dict[str, list[str] | None]:
-        """Return inline or HTP-managed list choices per header, if readable."""
-        wb, ws, table = self._open()
+    def _read_list_options_from_wb(
+        self, wb: Workbook, ws: Worksheet, table: Table, columns: list[str] | tuple[str, ...],
+    ) -> dict[str, list[str] | None]:
         headers = self._headers(ws, table)
         out: dict[str, list[str] | None] = {}
         for name in columns:
@@ -395,7 +438,35 @@ class Tracker:
             out[name] = found
         return out
 
+    def read_list_options(self, columns: list[str] | tuple[str, ...]) -> dict[str, list[str] | None]:
+        """Return inline or HTP-managed list choices per header, if readable."""
+        wb, ws, table = self._open()
+        try:
+            return self._read_list_options_from_wb(wb, ws, table, columns)
+        finally:
+            wb.close()
+
+    @tracker_write()
+    def startup_check(
+        self, today: date, columns: list[str] | tuple[str, ...],
+    ) -> tuple[int, dict[str, list[str] | None]]:
+        """Mark stale Applied+Pending rows Ghosted and read list DVs in a single workbook open."""
+        self.check_writable()
+        wb, ws, table = self._open()
+        try:
+            headers = self._headers(ws, table)
+            _, header, _, bottom = self._bounds(table)
+            changed = sum(_mark_ghosted(ws, headers, row, today) for row in range(header + 1, bottom + 1))
+            if changed:
+                self.check_writable()
+                self._save(wb)
+            lists = self._read_list_options_from_wb(wb, ws, table, columns)
+            return changed, lists
+        finally:
+            wb.close()
+
     def _open(self):
+        _ensure_openpyxl()
         wb = load_workbook(self.path)
         for ws in wb.worksheets:
             if TABLE_NAME in ws.tables:
@@ -404,6 +475,7 @@ class Tracker:
 
     @staticmethod
     def _bounds(table: Table) -> tuple[int, int, int, int]:
+        _ensure_openpyxl()
         min_col, min_row, max_col, max_row = range_boundaries(table.ref)
         return min_col, min_row, max_col, max_row
 
