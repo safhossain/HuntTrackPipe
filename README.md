@@ -8,10 +8,10 @@ Logging every job application by hand (copying fields into a spreadsheet, making
 ## Proposed solution
 A local pipeline that takes a pasted job posting and:
 1. Asks **Jev** (TypeSafe) typed pre-LLM questions: which fields exist, work mode, employment type, how documents must be uploaded.
-2. Builds a JSON schema from Jev's answers and sends it to the selected extraction provider, **Anthropic Claude** or **OpenAI**.
+2. Builds a JSON schema from Jev's answers and sends it to the selected extraction provider: **Anthropic Claude**, **OpenAI**, or local **Ollama**.
 3. Creates a per-application folder and writes one row to `job_application_tracker.xlsx` (source of truth for tracker fields; other application state lives in `session.json`; no database).
 4. Renames, converts and combines application files into one PDF.
-5. Answers application text-field questions from your own candidate context file.
+5. Answers application text-field questions from your candidate context file plus a curated, PII-redacted Q&A bank (with verified voice anchors), and offers privacy-isolated market salary research.
 
 Complementary to [Resumate](https://github.com/safhossain/Resumate) but deliberately decoupled: the two share files, not code.
 
@@ -94,16 +94,17 @@ Try the app on throwaway data with fake providers (no API cost, `JobHunting/` un
 - Node 22.18+ (the color tests use Node's built-in TypeScript support)
 - LibreOffice (for Office → PDF; auto-detected in the standard Windows installation directory, or set `files.soffice_path` in `htp.config.json`)
 - API keys in `.env` at the repo root: `TYPESAFE_API_KEY` for Jev, `ANTHROPIC_API_KEY` for Claude, and `OPENAI_API_KEY` for OpenAI. Get the Jev key from `console.typesafe.ai` only; third-party "Jev" resellers exist.
+- Optional: local [Ollama](https://ollama.com) (`http://127.0.0.1:11434`) for local extraction, Q&A, or Plan C Q&A bank review. Plan B semantic similarity uses `fastembed` (ONNX, CPU-only, installed via `requirements.txt`; caches `BAAI/bge-small-en-v1.5` locally on first use and visibly falls back to TF-IDF if offline).
 
 ### Configure
 Edit `htp.config.json` (non-secret settings: paths, candidate name, your location (`candidate_location`, used to pick the pay band that applies to you), Jev thresholds, model IDs, optional `options` for Application_Status / Outcome / Applied_Through / Found_From).
 Set `HTP_CONFIG=<path>` to use a different config file, e.g. to point at a scratch copy of the tracker. Dropdown **Add…** in the UI also seeds/updates `options` and can sync Excel data validation (close the workbook first, or use the Sync dock after closing).
 
-Choose **Claude** or **OpenAI** under **Model provider** in Settings. The selection applies to extraction, re-extraction, and application questions. Each provider has separate extraction and Q&A model fields. OpenAI defaults both models to `gpt-6-luna` with reasoning effort `none`.
+Choose **Claude**, **OpenAI**, or local **Ollama** as the default under **Model provider & per-task routing** in Settings, and optionally override the provider and/or model per task (`extraction`, `reextraction`, `qa`, `qa_review`, `salary_research`). OpenAI defaults to `gpt-6-luna` with reasoning effort `none`; Ollama defaults to `qwen3.5:9b` with `think: false` (for fast structured responses) and optional `num_ctx` override.
 
 Outcome ships with **Pending, Ghosted, Withdrawn, Rejected, Offer, Accepted** (resolution at the current stage) while **Application_Status** tracks pipeline stage (**Not Applied, Applied, Initial Contact, AI Interview, Video Upload Request, Recruiter-Screening, Technical Interview, Final Round**); both can be grown with **Add…** (saved under `options`). Keep `Pending` and `Ghosted`: new rows default to Pending and the Ghosted rule below uses both. New outcomes get the default badge and a white row until colors are added in `applicationColors.ts` / `DashboardView.vue`. HTP mirrors them into Excel data validation on tracker writes and dropdown sync. An `Applied` row with Outcome `Pending` becomes `Ghosted` once 21 calendar days have passed since its latest application date (Reapplied_Date when set, otherwise Applied_Date). HTP checks this on every row write, at API startup, at local midnight, and when Excel closes the workbook; because the write itself runs the check, setting Pending again on such a row is turned back into Ghosted on the same save. Older trackers with `Early interest` can migrate it out of Outcome with `npm run py -- -m scripts.one_time.migrate_early_interest --apply` (preview without `--apply`).
 
-For the Questions tab, write `JobHunting/candidate_context.txt` (git-ignored): a plain-text dump of your background, education, jobs and projects with concrete results, skills and tools, and what you are looking for. Answers are written only from facts in this file plus the posting, so the more specific it is the better. It is read fresh on every call; edit it any time.
+For the Questions tab, write `JobHunting/candidate_context.txt` (git-ignored): a plain-text dump of your background, education, jobs and projects with concrete results, skills and tools, and what you are looking for. Answers are written only from facts in this file, your curated Q&A bank (`JobHunting/qa_bank.json`, git-ignored), and the posting, so the more specific they are the better. Both files are read fresh on every call. Configure Q&A Bank review mode (**Plan B** default: local `fastembed` similarity + deterministic/blocklist PII redaction using `JobHunting/pii_terms.json`; **Plan C** opt-in: adds local Ollama contextual PII, contradiction, and job-coupling review) and toggleable PII redaction categories (including separate LinkedIn, Drive, GitHub, Portfolio, and Other URL flags) in Settings.
 
 The tracker must contain a table named `Applications` with these headers (order does not matter):
 `Requisition_ID, Organization, Position_Title, Compensation, Work_Mode, Employment_Type, Deadline, Posted_Date, Applied_Date, Posting_URL, Application_Status, Recruiter_Name, Recruiter_Contact, Outcome, Role_Category, Subrole_Categories, Position_Level, Days_Since_Applied, Applied_Through, Folder, Found_From, Referred, Referrer_Name, Location_Country, Location_Region, Location_City, Location_Raw, Comp_Min, Comp_Max, Comp_Currency, Comp_Period, Comp_Source`, plus the optional `Reapplied_Date` (needed only to mark re-applies; add it once with `npm run py -- -m scripts.one_time.migrate_reapplied_date`, Excel closed). An older tracker gets the five `Comp_` columns with `npm run py -- -m scripts.one_time.migrate_compensation --apply` (Excel closed; preview without `--apply`); until then, writes that include them are refused with that command in the error. `Location_Region` and `Location_Raw` come the same way from `npm run py -- -m scripts.one_time.standardize_locations --apply`, and `Referred` / `Referrer_Name` from `npm run py -- -m scripts.one_time.migrate_referrals --apply`. `Posted_Date` has no migration script: on an older tracker, type the header `Posted_Date` in the first cell right of the table (Excel extends the table), then save and close Excel before using the app.
@@ -111,7 +112,7 @@ The tracker must contain a table named `Applications` with these headers (order 
 **Close the workbook in Excel before running.** The engine refuses to write while Excel holds the file.
 
 ### Screens
-- **Header (all pages):** The HuntTrackPipe logo links to the dashboard, and an amber banner appears while the tracker is open in Excel. For Claude and OpenAI, black means the key is missing, grey means the configured provider is inactive, and red means the active provider reported exhausted credits. A successful call clears the saved warning and restores Claude orange or OpenAI green. Credit warnings survive restarts.
+- **Header (all pages):** The HuntTrackPipe logo links to the dashboard, and an amber banner appears while the tracker is open in Excel. For Claude and OpenAI, black means the key is missing, grey means the configured provider is inactive, and red means the active provider reported exhausted credits. A successful call clears the saved warning and restores Claude orange or OpenAI green. Credit warnings survive restarts. The **OL** badge shows local Ollama reachability (green = active & reachable, grey = inactive/offline, red = configured for a task or Plan C but unreachable).
 - **Sync (all pages):** The sync dock sits at the far right of every page's heading/action row (beside New application on the Dashboard, after Copy path in a session, and opposite the title on New application, Convert, and Settings). It expands left/down, shifting actions left and content down without narrowing the page; it floats at the top right on scroll only when differences exist. It starts minimized and expands when differences are detected. Scrolling back returns the yellow panel to its page header; blue panels scroll away normally. Floating panels sit below the pinned navbar. It shows differences for the four editable lists (`Application_Status`, `Outcome`, `Applied_Through`, `Found_From`); sync also refreshes code-owned lists such as Work_Mode and Role_Category. Blue = in sync, yellow = differs, grey = locked.
 - **Back (all pages except Dashboard):** a **Back** button left of the page title returns to the previous page in the app, the same as the browser's back. Opened from a pasted link or fresh tab, it goes to the Dashboard.
 - **Dashboard** (`/`): every managed session with its row read back from Excel (status, outcome, applied date, days since; referred roles carry a **Referred** badge), metrics. The top Outcome card renders a horizontal Sankey funnel tracing cold exits vs. progressed stages (from recorded stage history in `session.json` when present, falling back to `Application_Status` + `Outcome`). Applications flagged to exclude from time-period analytics are omitted from avg/day, busiest apply day, and the submission timeline while still counting in totals and the funnel. Icon-only **Refresh** reloads the session list only (not dropdown sync). Filters are kept in the URL (`/?org=priceline&status=Applied`), so going back from an application returns to the same filtered list, scrolled to where you left it. The header logo opens a bare `/` and clears the filters.
@@ -146,30 +147,35 @@ The tracker must contain a table named `Applications` with these headers (order 
   ✕ on an input or an output moves that file to the Recycle Bin. Deleting an input keeps the finals made from it.
 
   Drop files in (saved as `{count}_<name>.<ext>`), thumbnails, drag or ▲/▼ to reorder (renumbers on disk), pick a document type per file (guessed from the name), then click a **→ format-logo** button to convert to any supported target. Conversion results are appended as new inputs. **Make final** → `{Candidate_Name}_{DocType}_{X}.<ext>` (a **ParseeResume** final is named like the Resume one with a `Parsee_` prefix, `Parsee_{Candidate_Name}_Resume_{X}.<ext>`, so the two never collide); **Combine → PDF** → `{Candidate_Name}_{X}.pdf` (non-PDF inputs are converted first, merged in display order). Files put into the folder outside the app show up as *untracked* and can be adopted. Jev's upload-mode hint highlights the relevant button; you can override it.
-- **Questions tab**: paste application questions (one or several, each with an optional character/word limit). **Answer pending** uses the selected provider's Q&A model to write first-person answers from your candidate context and the posting. The app checks each limit and asks once for a shorter answer when needed. Edit answers by hand, **Regenerate…** one with feedback, Copy, reorder. Saving, answering, or regenerating one question preserves unsaved drafts in other boxes. Drafts are local to the mounted Questions panel until saved; `answers.md` contains saved answers.
+- **Questions tab**: paste application questions (one or several, each with an optional character/word limit). Typing a question scans your Q&A Bank locally and surfaces similar entries; each card also has a **Similar** button to inspect or reuse past bank answers. **Answer pending** uses the `qa`-routed provider/model to write first-person answers from your candidate context, top-K relevant Q&A bank entries + verified voice anchors (within the configured token budget, preserving `[PLACEHOLDER]` rules), and the posting. The app checks each limit and asks once for a shorter answer when needed. Edit answers by hand, **Regenerate…** one with feedback, Copy, reorder. Clicking **Add to Bank…** / **Update Bank…** opens an opt-in sanitize & review drawer (Plan B deterministic/blocklist PII + similarity, or Plan C local Ollama contextual PII, contradiction & job-coupling check, switchable inline) where you can edit `[PLACEHOLDERS]` and optionally pin the entry as a verified voice anchor. Clicking **Salary range…** / **Salary…** uses the posting's own pay band first (0 remote API calls) and shows an inline **Research market range independently** option that runs a privacy-isolated remote `web_search` call (zero candidate details sent), with one-click **Use in draft** and **Save as Estimated compensation** (updates `Comp_*` / `Comp_Source = Estimated` and `session.pay_bands`). Any fallback (TF-IDF, Plan B when Ollama is offline, or model-knowledge when web search is unavailable) is visibly displayed in an amber notice banner. Saving, answering, or regenerating one question preserves unsaved drafts in other boxes. Drafts are local to the mounted Questions panel until saved; `answers.md` contains saved answers.
 - **Notes tab**: a plain textbox that auto-saves to `session.notes` after a 500 ms typing pause and on blur.
-- **Questions page** (`/questions`): every application's questions in one read-only list, newest application first. Each card shows the question, its limit and status, the answer with its length and a **Copy** button, and links to that application's Questions tab (`?tab=questions`). Search covers question, answer, organization and title; filter by organization or Answered/Pending. Filters live in the URL, so Back returns to the same view. Edit, answer and regenerate inside the application; reload (or the refresh icon) to see changes.
+- **Questions page** (`/questions`): two tabs. **Application Questions** shows every application's questions in one read-only list, newest application first, with search, organization/status filters (kept in the URL), Copy, and links to each application's Questions tab (`?tab=questions`). **Q&A Bank** manages `JobHunting/qa_bank.json` (filter All / Voice / Factual, search, add/edit/delete entries, pin/unpin verified voice anchors) and custom sensitive terms in `JobHunting/pii_terms.json`.
 - **Convert** (`/convert`): standalone converter, nothing is stored. PDF → PNG/JPG gives one image per page (zipped).
-- **Settings** (`/settings`): edit `htp.config.json` (paths, candidate name, your location, Jev thresholds, models, DPI, backups, optional `options` lists) without restarting; shows whether the API keys, tracker and candidate context are present, and a live tail of the log.
+- **Settings** (`/settings`): edit `htp.config.json` (paths, candidate name, your location, Jev thresholds, default provider & per-task routing, Claude/OpenAI/Ollama settings, Q&A Bank review mode / similarity backend / PII redaction toggles, DPI, backups, optional `options` lists) without restarting; shows whether the API keys, Ollama, tracker, candidate context, and Q&A bank are present, and a live tail of the log.
 
 Logs go to `JobHunting/Applications/.htp_logs/htp.log` (rotating, 2 MB x 5): every provider call with token counts and timing, every tracker write with the columns written/skipped, lock and duplicate refusals, file operations. Posting text, candidate context and answers are never logged.
 
 ## What it creates
 ```
-JobHunting/Applications/
-  job_application_tracker.xlsx
-  .htp_backup/                                     # last 10 tracker copies, one per write
-  .htp_logs/htp.log                                # rotating log
-  .htp_cache/fx_rates.json                         # exchange rates for the pay number line
-  .htp_sessions.lock                               # serializes session.json writes across processes
-  R-204817_Shopify_Junior-Software-Engineer_2026-10-11/
-    session.json                                   # engine state, file manifest, Q&A, notes, pay bands, stage history
-    posting.txt
-    0_resume.pdf  1_cover-letter.docx              # inputs, in display order
-    Safwan-Hossain_Resume_R-204817.pdf             # final (renamed copy)
-    Safwan-Hossain_R-204817.pdf                    # combined PDF
-    answers.md                                     # application questions + answers
-    .converted/  .thumbs/                          # caches (safe to delete)
+JobHunting/
+  candidate_context.txt                            # your background for Q&A (gitignored)
+  qa_bank.json                                     # curated, PII-redacted Q&A bank & voice anchors (gitignored)
+  pii_terms.json                                   # custom sensitive terms blocklist (gitignored)
+  Applications/
+    job_application_tracker.xlsx
+    .htp_backup/                                   # last 10 tracker copies, one per write
+    .htp_logs/htp.log                              # rotating log
+    .htp_cache/fx_rates.json                       # exchange rates for the pay number line
+    .htp_cache/qa_embeddings.json                  # cached fastembed vectors for qa_bank.json
+    .htp_sessions.lock                             # serializes session.json writes across processes
+    R-204817_Shopify_Junior-Software-Engineer_2026-10-11/
+      session.json                                 # engine state, file manifest, Q&A, notes, pay bands, stage history
+      posting.txt
+      0_resume.pdf  1_cover-letter.docx            # inputs, in display order
+      Safwan-Hossain_Resume_R-204817.pdf           # final (renamed copy)
+      Safwan-Hossain_R-204817.pdf                  # combined PDF
+      answers.md                                   # application questions + answers
+      .converted/  .thumbs/                        # caches (safe to delete)
 ```
 Folder name: `{Requisition_ID}_{Organization}_{Position_Title}_{Date_Created}`. Missing parts become `null`; collisions get `_2`, `_3`, ... Editing Requisition_ID later renames only the ID prefix, after confirmation.
 
