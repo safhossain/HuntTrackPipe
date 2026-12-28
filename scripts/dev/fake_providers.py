@@ -135,7 +135,7 @@ def _answer(question: str, limit: tuple[int, str] | None, long: bool) -> str:
 
 
 def llm_output(user: str, schema: dict[str, Any], long: bool = False) -> dict[str, Any]:
-    """JSON matching ``schema`` for either the extraction or the Q&A call."""
+    """JSON matching ``schema`` for extraction, Q&A, Q&A bank review, or salary research."""
     props = schema["properties"]
     if list(props) == ["answers"]:
         ids = props["answers"]["items"]["properties"]["id"]["enum"]
@@ -147,6 +147,28 @@ def llm_output(user: str, schema: dict[str, Any], long: bool = False) -> dict[st
             limit = (int(m.group(1)), "words" if m.group(2) == "word" else "chars") if m else None
             answers.append({"id": qid, "answer": _answer(question, limit, long)})
         return {"answers": answers}
+
+    if "redacted_answer" in props and "job_coupled" in props:
+        ans_m = re.search(r"ANSWER:\n([\s\S]*?)(?:\n\nSIMILAR|$)", user)
+        ans = (ans_m.group(1).strip() if ans_m else user.strip())
+        redacted = re.sub(r"[\w.+-]+@[\w-]+\.[A-Za-z]{2,}", "[EMAIL]", ans)
+        return {
+            "redacted_answer": redacted,
+            "pii_notes": ["Replaced email with [EMAIL]"] if redacted != ans else [],
+            "contradictions": [],
+            "job_coupled": "salary" in user.lower(),
+            "job_coupled_reason": "Looks like a role-specific salary expectation." if "salary" in user.lower() else "",
+        }
+
+    if "suggested_answer" in props and "rationale" in props and "min" in props:
+        return {
+            "min": 95000,
+            "max": 115000,
+            "currency": "CAD",
+            "period": "Year",
+            "rationale": "Sandbox market benchmark for this role, level, and location.",
+            "suggested_answer": "Based on the scope and location of this role, my expected base salary range is CAD $95,000 to $115,000 per year, depending on total compensation.",
+        }
 
     found = parse_posting(user.removeprefix("<job_posting>\n").removesuffix("\n</job_posting>"))
     out: dict[str, Any] = {}
@@ -190,8 +212,11 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self) -> None:
-        if self.path.split("?")[0] == "/v1/latest":
+        path = self.path.split("?")[0]
+        if path == "/v1/latest":
             return self._send(200, fx_latest())
+        if path == "/api/tags":
+            return self._send(200, {"models": [{"name": "qwen3.5:9b"}]})
         return self._send(404, {"error": f"unknown path {self.path}"})
 
     def do_POST(self) -> None:
@@ -206,6 +231,20 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "forced Jev failure"})
             answers = jev_answers(body["state"]["posting"], body["questions"])
             return self._send(200, {"model": "jev-sandbox", "answers": answers, "usage": {}})
+        if path == "/api/chat":
+            if "[[fail:ollama]]" in raw or "[[fail:llm]]" in raw:
+                return self._send(500, {"error": "forced Ollama failure"})
+            msgs = body.get("messages") or []
+            user = next((m.get("content", "") for m in reversed(msgs) if m.get("role") == "user"), "")
+            schema = body.get("format") or {"properties": {}}
+            text = json.dumps(llm_output(user, schema, long="[[long]]" in raw))
+            return self._send(200, {
+                "model": body.get("model", "qwen3.5:9b"),
+                "message": {"role": "assistant", "content": text},
+                "done": True,
+                "prompt_eval_count": len(raw) // 4,
+                "eval_count": len(text) // 4,
+            })
         if path not in ("/v1/messages", "/v1/responses"):
             return self._send(404, {"error": f"unknown path {path}"})
 
@@ -222,6 +261,9 @@ class _Handler(BaseHTTPRequestHandler):
         if "[[fail:llm]]" in raw:
             return self._send(400, {"type": "error", "error": {
                 "type": "invalid_request_error", "message": "forced LLM failure"}})
+        if "[[fail:websearch]]" in raw and body.get("tools"):
+            return self._send(400, {"type": "error", "error": {
+                "type": "invalid_request_error", "message": "web search disabled in sandbox"}})
 
         if claude:
             user, schema = body["messages"][0]["content"], body["output_config"]["format"]["schema"]
@@ -229,17 +271,22 @@ class _Handler(BaseHTTPRequestHandler):
             user, schema = body["input"], body["text"]["format"]["schema"]
         text = json.dumps(llm_output(user, schema, long="[[long]]" in raw))
         tokens = {"input_tokens": len(raw) // 4, "output_tokens": len(text) // 4}
+        has_search = bool(body.get("tools"))
         if claude:
+            content_blocks: list[dict[str, Any]] = [{"type": "text", "text": text}]
+            if has_search:
+                content_blocks[0]["citations"] = [{"title": "Levels.fyi Sandbox", "url": "https://www.levels.fyi/"}]
             return self._send(200, {
                 "id": "msg_sandbox", "type": "message", "role": "assistant", "model": body["model"],
-                "content": [{"type": "text", "text": text}], "stop_reason": "end_turn", "stop_sequence": None,
+                "content": content_blocks, "stop_reason": "end_turn", "stop_sequence": None,
                 "usage": tokens,
             })
+        annotations = [{"type": "url_citation", "title": "Levels.fyi Sandbox", "url": "https://www.levels.fyi/"}] if has_search else []
         return self._send(200, {
             "id": "resp_sandbox", "object": "response", "created_at": 0, "model": body["model"],
             "status": "completed", "parallel_tool_calls": False, "tool_choice": "auto", "tools": [],
             "output": [{"id": "msg_sandbox", "type": "message", "role": "assistant", "status": "completed",
-                        "content": [{"type": "output_text", "text": text, "annotations": []}]}],
+                        "content": [{"type": "output_text", "text": text, "annotations": annotations}]}],
             "usage": {**tokens, "total_tokens": sum(tokens.values()),
                       "input_tokens_details": {"cached_tokens": 0},
                       "output_tokens_details": {"reasoning_tokens": 0}},

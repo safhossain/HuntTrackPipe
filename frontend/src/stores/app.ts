@@ -27,7 +27,9 @@ export const useAppStore = defineStore('app', () => {
   const trackerLocked = computed(() => Boolean(trackerStatus.value?.locked))
   const suggestSync = computed(() => Boolean(trackerStatus.value?.suggest_sync))
   const modelProvider = computed(() => settings.value?.config.llm?.extract_provider ?? 'anthropic')
-  const modelProviderLabel = computed(() => modelProvider.value === 'openai' ? 'OpenAI' : 'Claude')
+  const modelProviderLabel = computed(() =>
+    modelProvider.value === 'openai' ? 'OpenAI' : modelProvider.value === 'ollama' ? 'Ollama' : 'Claude',
+  )
 
   async function refreshTrackerStatus(force = false): Promise<boolean> {
     try {

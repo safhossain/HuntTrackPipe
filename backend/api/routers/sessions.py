@@ -397,7 +397,7 @@ def reextract(folder: str, req: ReextractRequest) -> ReextractResponse:
     the ones in session.json so the Log tab shows the latest run."""
     store, session = _load_or_404(folder)
     cfg = get_settings()
-    ex = extract(session.posting.text, cfg, use_jev=req.use_jev, use_llm=req.use_llm)
+    ex = extract(session.posting.text, cfg, use_jev=req.use_jev, use_llm=req.use_llm, task="reextraction")
     row = None
     try:
         row = get_tracker().read_row(folder)

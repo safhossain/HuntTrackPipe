@@ -14,9 +14,11 @@ from pathlib import Path
 from typing import Any
 
 from ..config import Settings
-from ..llm.client import ClaudeClient, LLMResult, OpenAIClient
+from ..llm.client import AnyLLMClient, LLMResult
 from ..llm.prompts import QA_SYSTEM
 from ..sessions.models import Limit, Question, Session, utc_now
+from .bank import QABankEntry, QABankStore
+from .similarity import select_bank_context
 
 log = logging.getLogger("htp.qa")
 
@@ -101,11 +103,19 @@ def build_user_prompt(
     pending: list[Question],
     feedback: dict[str, str] | None = None,
     shorten: dict[str, int] | None = None,
+    voice_samples: list[QABankEntry] | None = None,
+    bank_entries: list[QABankEntry] | None = None,
 ) -> str:
     parts: list[str] = []
     role = " / ".join(x for x in (organization, title) if x) or "not stated"
     parts.append(f"ROLE: {role}")
     parts.append("CANDIDATE CONTEXT:\n" + context)
+    if voice_samples:
+        vs = "\n\n".join(f"Q: {e.question}\nA: {e.answer}" for e in voice_samples)
+        parts.append("VOICE SAMPLES (emulate this authentic tone and directness; do not copy verbatim):\n" + vs)
+    if bank_entries:
+        bk = "\n\n".join(f"Q: {e.question}\nA: {e.answer}" for e in bank_entries)
+        parts.append("CURATED PAST Q/A BANK (canonical facts; stay consistent):\n" + bk)
     parts.append("JOB POSTING:\n" + posting.strip())
     if answered:
         prev = "\n\n".join(f"Q: {q.text}\nA: {q.answer}" for q in answered if q.answer)
@@ -133,16 +143,30 @@ class AnswerRun:
     answered: list[Question]
     usage: dict[str, int] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    bank_entries_used: int = 0
+    voice_samples_used: int = 0
+    similarity_backend: str | None = None
+    fallback_reason: str | None = None
 
 
-def _call(client: ClaudeClient | OpenAIClient, cfg: Settings, system: str, user: str, ids: list[str]) -> LLMResult:
-    llm = cfg.selected_llm
+def _call(
+    client: AnyLLMClient,
+    cfg: Settings,
+    system: str,
+    user: str,
+    ids: list[str],
+    *,
+    model: str | None = None,
+) -> LLMResult:
+    _, resolved_model = cfg.resolve_task("qa")
+    use_model = model or resolved_model
+    max_tok = getattr(client, "cfg", cfg.selected_llm).max_tokens
     return client.structured(
-        model=llm.qa_model,
+        model=use_model,
         system=system,
         user=user,
         schema=_schema(ids),
-        max_tokens=max(llm.max_tokens, 1024 + 400 * len(ids)),
+        max_tokens=max(max_tok, 1024 + 400 * len(ids)),
     )
 
 
@@ -156,12 +180,13 @@ def _add_usage(total: dict[str, int], usage: dict[str, Any]) -> None:
 def answer_questions(
     session: Session,
     cfg: Settings,
-    client: ClaudeClient | OpenAIClient,
+    client: AnyLLMClient,
     *,
     ids: list[str] | None = None,
     feedback: dict[str, str] | None = None,
     organization: str | None = None,
     title: str | None = None,
+    model: str | None = None,
 ) -> AnswerRun:
     """Answer the pending questions (or the given ``ids``) in one call, verify limits,
     re-ask offenders once, and update the session in place (caller saves)."""
@@ -173,12 +198,26 @@ def answer_questions(
     target_ids = {q.id for q in targets}
     answered_before = [q for q in questions if q.status == "answered" and q.answer and q.id not in target_ids]
 
+    bank_all = QABankStore(cfg.qa_bank_abs).list_entries()
+    bank_sel = select_bank_context([q.text for q in targets], bank_all, cfg) if bank_all else None
+    voice_samples = bank_sel.voice_entries if bank_sel else []
+    bank_entries = bank_sel.factual_entries if bank_sel else []
+
     user = build_user_prompt(
         context=context, posting=session.posting.text, organization=organization, title=title,
         answered=answered_before, pending=targets, feedback=feedback,
+        voice_samples=voice_samples, bank_entries=bank_entries,
     )
-    run = AnswerRun(answered=[])
-    res = _call(client, cfg, QA_SYSTEM, user, [q.id for q in targets])
+    run = AnswerRun(
+        answered=[],
+        bank_entries_used=len(bank_entries),
+        voice_samples_used=len(voice_samples),
+        similarity_backend=bank_sel.backend_used if bank_sel else None,
+        fallback_reason=bank_sel.fallback_reason if bank_sel else None,
+    )
+    if bank_sel and bank_sel.fallback_reason:
+        run.warnings.append(bank_sel.fallback_reason)
+    res = _call(client, cfg, QA_SYSTEM, user, [q.id for q in targets], model=model)
     run.warnings.extend(res.warnings)
     _add_usage(run.usage, res.usage)
     got = {a.get("id"): clean_answer(str(a.get("answer", ""))) for a in res.output.get("answers", [])}
@@ -198,8 +237,9 @@ def answer_questions(
         user2 = build_user_prompt(
             context=context, posting=session.posting.text, organization=organization, title=title,
             answered=answered_before, pending=retry_qs, shorten=offenders,
+            voice_samples=voice_samples, bank_entries=bank_entries,
         )
-        res2 = _call(client, cfg, QA_SYSTEM, user2, list(offenders))
+        res2 = _call(client, cfg, QA_SYSTEM, user2, list(offenders), model=model)
         _add_usage(run.usage, res2.usage)
         for a in res2.output.get("answers", []):
             q = by_id.get(a.get("id"))

@@ -15,8 +15,9 @@ from ...excel.dropdown_sync import dropdown_cache, sync_dropdowns_to_excel
 from ...excel.lock_watch import lock_watch
 from ...excel.status import tracker_status_dict
 from ...excel.tracker import Tracker, TrackerError, TrackerLocked
-from ...llm.client import claude_credit_low, openai_credit_low
+from ...llm.client import claude_credit_low, ollama_status, openai_credit_low
 from ...logs import log_path, setup_logging, tail
+from ...qa.bank import QABankStore
 from ..deps import get_settings
 from ..models import (
     AddOptionRequest,
@@ -39,24 +40,34 @@ def meta() -> dict:
 
 def _tracker_status(cfg: Settings, *, force_compare: bool = False) -> TrackerStatusResponse:
     status = tracker_status_dict(cfg, force_compare=force_compare)
+    ollama = ollama_status(cfg, force=force_compare)
     return TrackerStatusResponse(
-        **status, claude_credit_low=claude_credit_low(cfg), openai_credit_low=openai_credit_low(cfg),
+        **status,
+        claude_credit_low=claude_credit_low(cfg),
+        openai_credit_low=openai_credit_low(cfg),
+        ollama_reachable=bool(ollama["reachable"]),
+        ollama_models=list(ollama["models"]),
     )
 
 
 def _view(cfg: Settings) -> SettingsResponse:
+    bank_entries = QABankStore(cfg.qa_bank_abs).list_entries() if cfg.qa_bank_abs.exists() else []
     return SettingsResponse(
         config=config_json(cfg),
         paths={
             "applications_dir": str(cfg.applications_abs),
             "tracker_path": str(cfg.tracker_abs),
             "candidate_context_path": str(cfg.candidate_context_abs),
+            "qa_bank_path": str(cfg.qa_bank_abs),
+            "pii_terms_path": str(cfg.pii_terms_abs),
             "config_path": str(CONFIG_PATH),
             "log_path": str(log_path(cfg)),
         },
         keys={k: bool(os.environ.get(k)) for k in KEYS},
         tracker_exists=cfg.tracker_abs.exists(),
         candidate_context_exists=cfg.candidate_context_abs.exists(),
+        qa_bank_exists=cfg.qa_bank_abs.exists(),
+        qa_bank_count=len(bank_entries),
         tracker_status=_tracker_status(cfg),
     )
 
@@ -71,6 +82,10 @@ def config_json(cfg: Settings) -> dict[str, Any]:
     data = cfg.model_dump(mode="json")
     for key in ("applications_dir", "tracker_path", "candidate_context_path"):
         data[key] = Path(data[key]).as_posix()
+    if isinstance(data.get("qa"), dict):
+        for key in ("bank_path", "pii_terms_path"):
+            if data["qa"].get(key):
+                data["qa"][key] = Path(data["qa"][key]).as_posix()
     return data
 
 

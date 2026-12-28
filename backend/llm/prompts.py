@@ -15,7 +15,9 @@ QA_SYSTEM = """You write answers to job-application form questions on behalf of 
 
 Rules:
 - Write in first person as the candidate. Natural, specific and confident; not boastful, no cliches, no filler openings like "I am excited to".
-- Use only facts present in CANDIDATE CONTEXT and the JOB POSTING. Never invent employers, dates, numbers, technologies, achievements or people. If the context lacks something a question asks for, answer with what is available and leave that part out; never use placeholders such as [X] or "insert here".
+- When VOICE SAMPLES are provided, match the candidate's authentic voice, cadence, and directness without copying sentences verbatim.
+- Use only facts present in CANDIDATE CONTEXT, CURATED PAST Q/A BANK, VOICE SAMPLES, and the JOB POSTING. Never invent employers, dates, numbers, technologies, achievements or people. Stay strictly consistent with the facts and numbers in CURATED PAST Q/A BANK and PREVIOUSLY ANSWERED.
+- Bracketed tokens such as [NAME], [EMAIL], [PHONE], [INDUSTRY_EXPERTS], or [SUPERVISOR_NAME] inside bank or voice examples are intentionally redacted personal details. Never invent fake replacements for them. Omit redacted personal details unless the question explicitly asks for them, in which case keep the exact [PLACEHOLDER] token so the candidate can fill it in locally. For any other missing non-sensitive fact, leave that part out instead of writing "insert here".
 - Tailor each answer to this organization and role using the posting.
 - Respect each question's limit exactly. "max N characters" means at most N characters including spaces and punctuation; "max N words" means at most N words. Aim for 70-95 percent of the limit. Without a limit, write 60-150 words.
 - Stay consistent with the previously answered questions provided; do not contradict them or repeat them verbatim.

@@ -170,9 +170,11 @@ export interface TrackerStatus {
   suggest_sync: boolean
   claude_credit_low: boolean
   openai_credit_low: boolean
+  ollama_reachable?: boolean
+  ollama_models?: string[]
 }
 
-export type ModelProvider = 'anthropic' | 'openai'
+export type ModelProvider = 'anthropic' | 'openai' | 'ollama'
 
 export interface SettingsView {
   config: Record<string, unknown> & { llm?: { extract_provider?: ModelProvider } }
@@ -180,6 +182,8 @@ export interface SettingsView {
   keys: Record<string, boolean>
   tracker_exists: boolean
   candidate_context_exists: boolean
+  qa_bank_exists?: boolean
+  qa_bank_count?: number
   tracker_status?: TrackerStatus | null
 }
 
@@ -341,6 +345,85 @@ export interface QAView {
   answers_md: string | null
   organization: string | null
   title: string | null
+  warnings: string[]
+  banked_question_ids?: string[]
+  review_mode?: 'plan_b' | 'plan_c' | string
+  similarity_backend?: string
+  fallback_notes?: string[]
+}
+
+export interface QABankEntry {
+  id: string
+  question: string
+  answer: string
+  voice_sample: boolean
+  tags: string[]
+  source_folder: string | null
+  source_question_id: string | null
+  updated_at: string
+}
+
+export interface QABankResponse {
+  entries: QABankEntry[]
+  pii_terms: string[]
+  bank_path: string
+  pii_terms_path: string
+}
+
+export interface SimilarEntry {
+  entry: QABankEntry
+  score: number
+}
+
+export interface SimilarCheckResponse {
+  matches: SimilarEntry[]
+  backend_used: string
+  fallback_reason: string | null
+  warn_threshold: number
+}
+
+export interface PIIMatch {
+  category: string
+  text: string
+  placeholder: string
+  start: number
+  end: number
+}
+
+export interface BankReviewResponse {
+  mode_used: 'plan_b' | 'plan_c' | string
+  redacted_answer: string
+  pii_matches: PIIMatch[]
+  pii_notes: string[]
+  similar: SimilarEntry[]
+  similarity_backend: string
+  similarity_fallback_reason: string | null
+  contradictions: string[]
+  job_coupled: boolean
+  job_coupled_reason: string
+  review_fallback_reason: string | null
+  model: string | null
+}
+
+export interface SalarySource {
+  title: string
+  url: string
+}
+
+export interface SalaryResearchResponse {
+  source: 'posted' | 'researched' | 'none' | string
+  min: number | null
+  max: number | null
+  currency: string | null
+  period: string | null
+  suggested_answer: string
+  rationale: string
+  sources: SalarySource[]
+  model: string | null
+  usage: Record<string, unknown>
+  web_search_used: boolean
+  fallback_reason: string | null
+  has_posted_band: boolean
   warnings: string[]
 }
 
@@ -538,6 +621,46 @@ export const api = {
     request<QAView>(`${qaPath(folder)}/answer`, { method: 'POST', body: JSON.stringify({ ids }) }),
   regenerate: (folder: string, qid: string, feedback: string | null) =>
     request<QAView>(`${qaPath(folder)}/regenerate/${encodeURIComponent(qid)}`, { method: 'POST', body: JSON.stringify({ feedback }) }),
+  salaryExpectation: (
+    folder: string,
+    body: { question_id?: string | null; question_text?: string | null; limit?: Limit | null; research?: boolean },
+  ) => request<SalaryResearchResponse>(`${qaPath(folder)}/salary`, { method: 'POST', body: JSON.stringify(body) }),
+  applySalaryEstimate: (
+    folder: string,
+    body: { min: number; max: number; currency: string; period: string; label?: string },
+  ) =>
+    request<{ folder: string; report: WriteReport; row: Row | null }>(`${qaPath(folder)}/salary/apply-estimate`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  // ---- Q&A Bank ----
+  qaBank: () => request<QABankResponse>('/qa-bank'),
+  upsertBankEntry: (body: {
+    question: string
+    answer: string
+    voice_sample?: boolean
+    tags?: string[]
+    source_folder?: string | null
+    source_question_id?: string | null
+    entry_id?: string | null
+  }) => request<QABankEntry>('/qa-bank/entries', { method: 'POST', body: JSON.stringify(body) }),
+  updateBankEntry: (
+    entryId: string,
+    body: { question?: string; answer?: string; voice_sample?: boolean; tags?: string[] },
+  ) =>
+    request<QABankEntry>(`/qa-bank/entries/${encodeURIComponent(entryId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  deleteBankEntry: (entryId: string) =>
+    request<QABankResponse>(`/qa-bank/entries/${encodeURIComponent(entryId)}`, { method: 'DELETE' }),
+  setPiiTerms: (terms: string[]) =>
+    request<QABankResponse>('/qa-bank/pii-terms', { method: 'PUT', body: JSON.stringify({ terms }) }),
+  qaBankSimilar: (body: { text: string; top_k?: number; min_score?: number; exclude_entry_id?: string | null }) =>
+    request<SimilarCheckResponse>('/qa-bank/similar', { method: 'POST', body: JSON.stringify(body) }),
+  qaBankReview: (body: { question: string; answer: string; mode?: string | null; exclude_entry_id?: string | null }) =>
+    request<BankReviewResponse>('/qa-bank/review', { method: 'POST', body: JSON.stringify(body) }),
 
   // ---- standalone converter ----
   tools: () => request<{ soffice: string | null; pdf2docx: boolean; targets: string[] }>('/files/tools'),

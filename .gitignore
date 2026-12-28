@@ -6,6 +6,10 @@
 /output/
 JobHunting/Applications/*
 JobHunting/candidate_context.txt
+JobHunting/qa_bank.json
+JobHunting/pii_terms.json
+JobHunting/*.lock
+JobHunting/.*.tmp
 htp.config.json
 frontend/test-results/
 frontend/dist/

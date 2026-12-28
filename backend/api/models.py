@@ -7,6 +7,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from ..duplicates import DuplicateHit
+from ..qa.bank import QABankEntry
 from ..sessions.models import QA, Files, JevDerived, JevRecord, LLMRecord, Limit, PayBand, Question, Session, StageEntry, UploadMode
 
 
@@ -101,6 +102,8 @@ class TrackerStatusResponse(BaseModel):
     suggest_sync: bool = False
     claude_credit_low: bool
     openai_credit_low: bool
+    ollama_reachable: bool = False
+    ollama_models: list[str] = Field(default_factory=list)
 
 
 class LogsResponse(BaseModel):
@@ -244,6 +247,124 @@ class QAView(BaseModel):
     organization: str | None = None
     title: str | None = None
     warnings: list[str] = Field(default_factory=list)
+    banked_question_ids: list[str] = Field(default_factory=list)
+    review_mode: str = "plan_b"
+    similarity_backend: str = "fastembed"
+    fallback_notes: list[str] = Field(default_factory=list)
+
+
+class SimilarEntryModel(BaseModel):
+    entry: QABankEntry
+    score: float
+
+
+class SimilarCheckRequest(BaseModel):
+    text: str
+    top_k: int = 4
+    min_score: float = 0.0
+    exclude_entry_id: str | None = None
+
+
+class SimilarCheckResponse(BaseModel):
+    matches: list[SimilarEntryModel] = Field(default_factory=list)
+    backend_used: str = "fastembed"
+    fallback_reason: str | None = None
+    warn_threshold: float = 0.62
+
+
+class PIIMatchModel(BaseModel):
+    category: str
+    text: str
+    placeholder: str
+    start: int
+    end: int
+
+
+class BankReviewRequest(BaseModel):
+    question: str
+    answer: str
+    mode: str | None = None  # "plan_b" | "plan_c" | None (use Settings)
+    exclude_entry_id: str | None = None
+
+
+class BankReviewResponse(BaseModel):
+    mode_used: str
+    redacted_answer: str
+    pii_matches: list[PIIMatchModel] = Field(default_factory=list)
+    pii_notes: list[str] = Field(default_factory=list)
+    similar: list[SimilarEntryModel] = Field(default_factory=list)
+    similarity_backend: str = "fastembed"
+    similarity_fallback_reason: str | None = None
+    contradictions: list[str] = Field(default_factory=list)
+    job_coupled: bool = False
+    job_coupled_reason: str = ""
+    review_fallback_reason: str | None = None
+    model: str | None = None
+
+
+class QABankResponse(BaseModel):
+    entries: list[QABankEntry] = Field(default_factory=list)
+    pii_terms: list[str] = Field(default_factory=list)
+    bank_path: str
+    pii_terms_path: str
+
+
+class QABankCreateRequest(BaseModel):
+    question: str
+    answer: str
+    voice_sample: bool = False
+    tags: list[str] = Field(default_factory=list)
+    source_folder: str | None = None
+    source_question_id: str | None = None
+    entry_id: str | None = None
+
+
+class QABankUpdateRequest(BaseModel):
+    question: str | None = None
+    answer: str | None = None
+    voice_sample: bool | None = None
+    tags: list[str] | None = None
+
+
+class PIITermsUpdateRequest(BaseModel):
+    terms: list[str] = Field(default_factory=list)
+
+
+class SalarySourceModel(BaseModel):
+    title: str
+    url: str
+
+
+class SalaryResearchRequest(BaseModel):
+    question_id: str | None = None
+    question_text: str | None = None
+    limit: Limit | None = None
+    research: bool = False  # False = posted band first (0 LLM calls); True = independent market research
+
+
+class SalaryResearchResponse(BaseModel):
+    source: str  # posted | researched | none
+    min: float | None = None
+    max: float | None = None
+    currency: str | None = None
+    period: str | None = None
+    suggested_answer: str = ""
+    rationale: str = ""
+    sources: list[SalarySourceModel] = Field(default_factory=list)
+    model: str | None = None
+    usage: dict[str, Any] = Field(default_factory=dict)
+    web_search_used: bool = False
+    fallback_reason: str | None = None
+    has_posted_band: bool = False
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ApplySalaryEstimateRequest(BaseModel):
+    min: float
+    max: float
+    currency: str
+    period: str
+    label: str = "Market research estimate"
 
 
 class QuestionIndexItem(BaseModel):
@@ -293,4 +414,6 @@ class SettingsResponse(BaseModel):
     keys: dict[str, bool]
     tracker_exists: bool
     candidate_context_exists: bool
+    qa_bank_exists: bool = False
+    qa_bank_count: int = 0
     tracker_status: TrackerStatusResponse | None = None

@@ -35,7 +35,7 @@ def client(env):
 
 
 def fake_extract(values_override: dict | None = None):
-    def _extract(text, cfg, *, use_jev=True, use_llm=True):
+    def _extract(text, cfg, *, use_jev=True, use_llm=True, **_kwargs):
         ex = sample_extraction(**(values_override or {}))
         if use_jev:
             ex.jev = JevRecord(model="jev-test", answers={}, derived=ex.derived)

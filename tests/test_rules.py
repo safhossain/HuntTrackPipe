@@ -134,9 +134,47 @@ def _assert_structured_output_safe(schema: dict) -> None:
 
 
 def test_extraction_and_qa_schemas_are_structured_output_safe():
+    from backend.qa.pii import _REVIEW_SCHEMA
+    from backend.qa.salary import _SALARY_SCHEMA
+
     everything = derive({}, JevSettings())  # no Jev answers: every field is asked
     _assert_structured_output_safe(build_schema(everything))
     _assert_structured_output_safe(qa_answer._schema(["q1", "q2"]))
+    _assert_structured_output_safe(_REVIEW_SCHEMA)
+    _assert_structured_output_safe(_SALARY_SCHEMA)
+
+
+def test_salary_research_never_sends_candidate_details(env, session):
+    """Rule: salary research sends only job-side fields, never candidate context, name, or Q&A bank."""
+    from backend.llm.client import LLMResult
+    from backend.qa.bank import QABankStore
+    from backend.qa.salary import answer_salary_expectation
+
+    secret_ctx = "CANDIDATE-SECRET-CTX-991"
+    secret_bank = "CANDIDATE-SECRET-BANK-992"
+    env.candidate_name = "Candidate-Secret-Name-993"
+    env.candidate_context_abs.write_text(f"Private background {secret_ctx}\n", encoding="utf-8")
+    QABankStore(env.qa_bank_abs).add_or_update(question="Why us?", answer=f"Private answer {secret_bank}", voice_sample=True)
+
+    captured: list[str] = []
+
+    class SpyClient:
+        def web_search_structured(self, *, model, system, user, schema, max_tokens=None):
+            captured.append(system + "\n" + user)
+            return LLMResult(
+                model=model,
+                output={
+                    "min": 90000, "max": 110000, "currency": "CAD", "period": "Year",
+                    "rationale": "Market range.", "suggested_answer": "CAD $90,000 - $110,000/year.",
+                },
+                web_search_used=True,
+            )
+
+    answer_salary_expectation(session, session.review.values, env, research=True, client=SpyClient())  # type: ignore[arg-type]
+    assert captured, "web_search_structured was not called"
+    blob = captured[0]
+    for leaked in (secret_ctx, secret_bank, "Candidate-Secret-Name-993"):
+        assert leaked not in blob, f"Candidate detail leaked into salary research prompt: {leaked}"
 
 
 def test_claude_requests_send_no_sampling_parameters(env, monkeypatch):

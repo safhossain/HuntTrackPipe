@@ -16,5 +16,7 @@ pypdf
 img2pdf
 pdf2docx
 pillow
+# Q&A semantic similarity (ONNX, CPU-only, lazy-imported)
+fastembed
 # Tests: python -m pytest
 pytest

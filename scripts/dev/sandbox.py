@@ -79,7 +79,13 @@ def seed(root: Path, provider: str, fake_url: str) -> None:
         "candidate_context_path": (root / "candidate_context.txt").as_posix(),
         "jev": {"base_url": fake_url},
         "fx": {"base_url": f"{fake_url}/v1"},
+        "ollama": {"base_url": fake_url},
         "llm": {"extract_provider": provider},
+        "qa": {
+            "bank_path": (root / "qa_bank.json").as_posix(),
+            "pii_terms_path": (root / "pii_terms.json").as_posix(),
+            "similarity_backend": "tfidf",
+        },
     }
     (root / "htp.config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     (root / "candidate_context.txt").write_text(

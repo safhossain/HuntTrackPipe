@@ -22,7 +22,7 @@ from .jev.questions import (
     QUESTIONS,
     ROLE_CATEGORY_VALUES,
 )
-from .llm.client import selected_client
+from .llm.client import client_for_task
 from .llm.postprocess import pay_bands, row_values
 from .llm.prompts import EXTRACTION_SYSTEM
 from .llm.schema_builder import build_schema
@@ -64,10 +64,11 @@ def run_jev(posting_text: str, cfg: Settings) -> JevRecord:
     return JevRecord(model=resp.model, answers=resp.answers, usage=resp.usage, derived=d)
 
 
-def run_llm(posting_text: str, derived: JevDerived, cfg: Settings) -> LLMRecord:
+def run_llm(posting_text: str, derived: JevDerived, cfg: Settings, *, task: str = "extraction") -> LLMRecord:
     schema = build_schema(derived, cfg.candidate_location)
-    res = selected_client(cfg).structured(
-        model=cfg.selected_llm.extract_model,
+    client, model = client_for_task(cfg, task)  # type: ignore[arg-type]
+    res = client.structured(
+        model=model,
         system=EXTRACTION_SYSTEM,
         user=f"<job_posting>\n{posting_text}\n</job_posting>",
         schema=schema,
@@ -119,7 +120,9 @@ def classify_role_category(
     return fallback, ans, warnings
 
 
-def extract(posting_text: str, cfg: Settings, *, use_jev: bool = True, use_llm: bool = True) -> Extraction:
+def extract(
+    posting_text: str, cfg: Settings, *, use_jev: bool = True, use_llm: bool = True, task: str = "extraction",
+) -> Extraction:
     ex = Extraction()
     if use_jev:
         ex.jev = run_jev(posting_text, cfg)
@@ -130,7 +133,7 @@ def extract(posting_text: str, cfg: Settings, *, use_jev: bool = True, use_llm: 
     llm_output: dict[str, Any] = {}
     needs_llm = bool(ex.derived.schema_fields or ex.derived.low_confidence_choices)
     if use_llm and needs_llm:
-        ex.llm = run_llm(posting_text, ex.derived, cfg)
+        ex.llm = run_llm(posting_text, ex.derived, cfg, task=task)
         llm_output = ex.llm.output
     elif use_llm and not needs_llm:
         ex.derived.warnings.append("Jev gated out every field; LLM call skipped.")

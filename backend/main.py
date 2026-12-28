@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .api.routers import extract, files, fx, qa, questions, sessions, settings
+from .api.routers import extract, files, fx, qa, qa_bank, questions, sessions, settings
 from .columns import EDITABLE_OPTION_COLUMNS
 from .config import Settings, settings as get_settings
 from .duplicates import DuplicateError
@@ -124,6 +124,7 @@ app.include_router(extract.router, prefix=API)
 app.include_router(sessions.router, prefix=API)
 app.include_router(files.router, prefix=API)
 app.include_router(qa.router, prefix=API)
+app.include_router(qa_bank.router, prefix=API)
 app.include_router(questions.router, prefix=API)
 app.include_router(settings.router, prefix=API)
 app.include_router(fx.router, prefix=API)

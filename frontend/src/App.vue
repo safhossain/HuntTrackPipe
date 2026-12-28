@@ -142,6 +142,28 @@ const openaiStatus = computed(() => {
   }
   return { icon: openaiOk, title: 'OpenAI API key set' }
 })
+
+const ollamaStatus = computed(() => {
+  const reachable = Boolean(app.trackerStatus?.ollama_reachable)
+  const models = app.trackerStatus?.ollama_models ?? []
+  const cfg = (app.settings?.config ?? {}) as Record<string, any>
+  const routing = cfg.routing ?? {}
+  const active =
+    app.modelProvider === 'ollama' ||
+    cfg.qa?.review_mode === 'plan_c' ||
+    Object.values(routing).some((r: any) => r?.provider === 'ollama')
+  if (reachable) {
+    const modelText = models.length ? ` (${models.join(', ')})` : ''
+    return {
+      cls: active ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-50 text-slate-500',
+      title: `Ollama reachable${modelText}`,
+    }
+  }
+  return {
+    cls: active ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200 bg-slate-50 text-slate-400',
+    title: active ? 'Ollama unreachable (configured for a task or Plan C)' : 'Ollama offline (inactive)',
+  }
+})
 </script>
 
 <template>
@@ -172,6 +194,12 @@ const openaiStatus = computed(() => {
             <img :src="jevIcon" :alt="jevTitle" :title="jevTitle" class="h-5 w-5 object-contain" />
             <img :src="claudeStatus.icon" :alt="claudeStatus.title" :title="claudeStatus.title" class="h-5 w-5 object-contain" />
             <img :src="openaiStatus.icon" :alt="openaiStatus.title" :title="openaiStatus.title" class="h-5 w-5 object-contain" />
+            <span
+              class="inline-flex h-5 items-center rounded border px-1 font-mono text-[10px] font-semibold"
+              :class="ollamaStatus.cls"
+              :title="ollamaStatus.title"
+              :aria-label="ollamaStatus.title"
+            >OL</span>
           </template>
           <span v-else-if="app.apiError" class="text-xs text-red-600">API unreachable</span>
           <span v-else class="text-xs text-slate-500">Connecting…</span>

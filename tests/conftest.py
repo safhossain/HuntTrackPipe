@@ -76,8 +76,14 @@ def write_config(path: Path, root: Path, **extra) -> dict:
         "candidate_name": "Test Candidate",
         "candidate_context_path": (root / "candidate_context.txt").as_posix(),
         "backups_keep": 3,
-        # Nothing listens on port 9: a test that forgets to fake the rates fails fast, never online.
+        # Nothing listens on port 9: a test that forgets to fake the rates/ollama fails fast, never online.
         "fx": {"base_url": "http://127.0.0.1:9/v1", "timeout_s": 1},
+        "ollama": {"base_url": "http://127.0.0.1:9", "timeout_s": 2},
+        "qa": {
+            "bank_path": (root / "qa_bank.json").as_posix(),
+            "pii_terms_path": (root / "pii_terms.json").as_posix(),
+            "similarity_backend": "tfidf",
+        },
         **extra,
     }
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")

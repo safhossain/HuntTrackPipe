@@ -153,3 +153,63 @@ test('files: remove all inputs keeps finals, remove all files clears everything'
   await expect(page.getByRole('link', { name: resumeFinal })).toHaveCount(0)
   await expect(removeAllFiles).toBeDisabled()
 })
+
+test('questions: sanitize and save to Q&A Bank, then manage on Questions page', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  const qText = `What AI tools do you use at ${application.organization}?`
+  await page.goto(`${application.url}?tab=questions`)
+  await page.getByPlaceholder('Paste the question from the application form').fill(qText)
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+
+  const answerBox = page.getByPlaceholder('No answer yet. Click Answer, or type your own.')
+  await answerBox.fill('I use Cursor daily. Contact me at me@example.com.')
+  await page.getByRole('button', { name: 'Save answer' }).click()
+
+  await page.getByRole('button', { name: 'Add to Bank…' }).click()
+  await expect(page.getByText('Add to Q&A Bank (Sanitize & Review)')).toBeVisible()
+  const sanitized = page.getByLabel('Sanitized answer (edit any [PLACEHOLDERS] before saving)')
+  await expect(sanitized).toHaveValue(/\[EMAIL\]/)
+  await page.getByLabel('Pin as verified voice anchor').check()
+  await page.getByRole('button', { name: 'Save to Q&A Bank' }).click()
+  await expect(page.getByText('In Bank', { exact: true })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Questions', exact: true }).click()
+  await page.getByRole('button', { name: /Q&A Bank/ }).click()
+  await expect(page.getByText(qText)).toBeVisible()
+  await expect(page.locator('article').filter({ hasText: qText }).getByText('Voice anchor', { exact: true })).toBeVisible()
+})
+
+test('questions: salary helper uses posted band first, then independent research and saves estimate', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  await page.goto(`${application.url}?tab=questions`)
+  await page.getByPlaceholder('Paste the question from the application form').fill('What are your salary expectations?')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+
+  await page.getByRole('button', { name: 'Salary range…' }).click()
+  await expect(page.getByText('Posted pay band (0 API calls)')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Research market range independently' }).click()
+  await expect(page.getByText('Market research (web search)')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Levels.fyi Sandbox' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Use in draft' }).click()
+  await expect(page.locator('textarea').last()).toHaveValue(/95,000/)
+  await page.getByRole('button', { name: 'Save as Estimated compensation' }).click()
+  await expect(page.getByText('Saved Estimated compensation to tracker and pay bands.')).toBeVisible()
+})
+
+test('settings saves per-task routing and PII redaction toggles', async ({ page }) => {
+  await page.goto('/settings')
+  const qaProvider = page.getByLabel('Application Q&A provider')
+  const githubToggle = page.getByLabel('GitHub URLs')
+  const nextProvider = (await qaProvider.inputValue()) === 'ollama' ? 'openai' : 'ollama'
+  const nextGithub = !(await githubToggle.isChecked())
+  await qaProvider.selectOption(nextProvider)
+  await githubToggle.setChecked(nextGithub)
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+  await page.reload()
+  await expect(qaProvider).toHaveValue(nextProvider)
+  if (nextGithub) await expect(githubToggle).toBeChecked()
+  else await expect(githubToggle).not.toBeChecked()
+})
