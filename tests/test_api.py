@@ -1099,12 +1099,66 @@ def test_delete_all_inputs_and_delete_all_files_endpoints(client, session):
     assert len(body["finals"]) == 2
     assert body["combined"] is not None
 
-    # Upload another input, then remove all files clears inputs, finals, and combined.
-    assert client.post(base, files=[("files", ("notes.pdf", pdf, "application/pdf"))]).status_code == 200
+    # Upload three inputs, delete a subset via POST /inputs/delete.
+    r = client.post(
+        base,
+        files=[
+            ("files", ("a.pdf", pdf, "application/pdf")),
+            ("files", ("b.pdf", pdf, "application/pdf")),
+            ("files", ("c.pdf", pdf, "application/pdf")),
+        ],
+    )
+    assert r.status_code == 200 and len(r.json()["files"]["inputs"]) == 3
+    assert client.post(f"{base}/inputs/delete", json={"indices": []}).status_code == 400
+    r = client.post(f"{base}/inputs/delete", json={"indices": [0, 2]})
+    assert r.status_code == 200
+    assert [i["file"] for i in r.json()["files"]["inputs"]] == ["0_b.pdf"]
+
+    # Remove all files clears inputs, finals, and combined.
     r = client.delete(f"{base}/all")
     assert r.status_code == 200
     body = r.json()["files"]
     assert body["inputs"] == [] and body["finals"] == [] and body["combined"] is None
+
+
+def test_convert_provenance_and_cycle_prevention_api(client, session):
+    base = f"/api/sessions/{session.folder}/files"
+    r = client.post(
+        base,
+        files=[
+            ("files", ("resume.png", png_bytes(), "image/png")),
+            ("files", ("transcript.pdf", pdf_bytes(1, "t"), "application/pdf")),
+        ],
+    )
+    assert r.status_code == 200
+    src_id = r.json()["files"]["inputs"][0]["id"]
+    assert src_id
+
+    # Convert 0_resume.png -> pdf inserts at index 1 with source_id.
+    r = client.post(f"{base}/0/convert", json={"target": "pdf"})
+    assert r.status_code == 200
+    inputs = r.json()["files"]["inputs"]
+    assert [i["file"] for i in inputs] == ["0_resume.png", "1_resume.pdf", "2_transcript.pdf"]
+    assert inputs[1]["source_id"] == src_id and inputs[1]["converted_format"] == "pdf"
+
+    # Re-converting 0_resume.png -> pdf overwrites 1_resume.pdf in place.
+    pdf_id = inputs[1]["id"]
+    r = client.post(f"{base}/0/convert", json={"target": "pdf"})
+    assert r.status_code == 200
+    inputs = r.json()["files"]["inputs"]
+    assert len(inputs) == 3 and inputs[1]["id"] == pdf_id
+
+    # Converting the derived PDF while its source exists returns 400.
+    r = client.post(f"{base}/1/convert", json={"target": "png"})
+    assert r.status_code == 400 and "convert 0_resume.png instead" in r.json()["detail"]
+
+    # Deleting the source promotes the PDF and unlocks conversion again.
+    r = client.delete(f"{base}/0")
+    assert r.status_code == 200
+    inputs = r.json()["files"]["inputs"]
+    assert [i["file"] for i in inputs] == ["0_resume.pdf", "1_transcript.pdf"]
+    assert inputs[0]["source_id"] is None
+    assert client.post(f"{base}/0/convert", json={"target": "png"}).status_code == 200
 
 
 def test_stage_history_endpoint_and_auto_append(client, session):

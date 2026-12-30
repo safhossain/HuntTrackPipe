@@ -146,6 +146,16 @@ def delete_all_inputs(folder: str) -> FilesView:
     return _save_view(session, fm)
 
 
+@router.post(f"{S}/inputs/delete", response_model=FilesView)
+def delete_selected_inputs(folder: str, req: IndicesRequest) -> FilesView:
+    """Move selected (or all, when indices is None) tracked inputs to the Recycle Bin."""
+    session, fm = _load(folder), _manager()
+    if req.indices is not None and not req.indices:
+        raise HTTPException(400, "No inputs selected to remove.")
+    fm.remove_inputs(session, req.indices)
+    return _save_view(session, fm)
+
+
 @router.delete(f"{S}/all", response_model=FilesView)
 def delete_all_files(folder: str) -> FilesView:
     """Move all tracked inputs, final files, and combined PDF to the Recycle Bin."""

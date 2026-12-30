@@ -212,6 +212,95 @@ def test_convert_input_appends_new_inputs(env, session, fm):
     added = fm.convert_input(session, 0, "png")
     assert [a.file for a in added] == ["1_resume_p1.png", "2_resume_p2.png"]
     assert all(a.doc_type == "Resume" for a in added)
+    src = session.files.inputs[0]
+    assert all(a.source_id == src.id and a.converted_format == "png" for a in added)
+
+
+def test_convert_inserts_after_source_overwrites_per_format_and_blocks_cycles(env, session, fm):
+    folder = fm.folder(session)
+    a = fm.add_input_bytes(session, "resume.png", png_bytes())
+    b = fm.add_input_bytes(session, "transcript.pdf", pdf_bytes(1, "transcript"))
+
+    # Option A: first conversion inserts immediately after its source, shifting later files cleanly.
+    conv_pdf = fm.convert_input(session, 0, "pdf")
+    assert len(conv_pdf) == 1
+    assert [i.file for i in session.files.inputs] == ["0_resume.png", "1_resume.pdf", "2_transcript.pdf"]
+    assert session.files.inputs[1].source_id == a.id
+    assert session.files.inputs[1].converted_format == "pdf"
+    assert session.files.inputs[1].doc_type == "Resume"
+    assert session.files.inputs[2].id == b.id
+
+    # Strictly block converting a derived file while its source still exists.
+    with pytest.raises(FileError, match="was converted from 0_resume.png"):
+        fm.convert_input(session, 1, "png")
+
+    # Drag the converted PDF to the end, then re-convert 0_resume.png -> pdf: overwrites in place!
+    pdf_id = session.files.inputs[1].id
+    fm.reorder(session, [0, 2, 1])
+    assert [i.file for i in session.files.inputs] == ["0_resume.png", "1_transcript.pdf", "2_resume.pdf"]
+    overwritten = fm.convert_input(session, 0, "pdf")
+    assert len(overwritten) == 1 and overwritten[0].id == pdf_id
+    assert [i.file for i in session.files.inputs] == ["0_resume.png", "1_transcript.pdf", "2_resume.pdf"]
+
+    # Deleting the source promotes the derived PDF back to standalone and re-enables conversion.
+    fm.remove_input(session, 0)
+    assert [i.file for i in session.files.inputs] == ["0_transcript.pdf", "1_resume.pdf"]
+    promoted = session.files.inputs[1]
+    assert promoted.source_id is None and promoted.converted_format is None
+    pngs = fm.convert_input(session, 1, "png")
+    assert [p.file for p in pngs] == ["2_resume_p1.png"]
+    assert (folder / "2_resume_p1.png").exists()
+
+
+def test_convert_multipage_png_overwrites_group_in_place(env, session, fm):
+    fm.add_input_bytes(session, "doc.pdf", pdf_bytes(2, "doc"))
+    fm.add_input_bytes(session, "other.pdf", pdf_bytes(1, "other"))
+    first = fm.convert_input(session, 0, "png")
+    assert [i.file for i in session.files.inputs] == ["0_doc.pdf", "1_doc_p1.png", "2_doc_p2.png", "3_other.pdf"]
+    first_ids = [f.id for f in first]
+
+    # Re-converting to PNG overwrites the same two slots rather than appending two more.
+    second = fm.convert_input(session, 0, "png")
+    assert [s.id for s in second] == first_ids
+    assert [i.file for i in session.files.inputs] == ["0_doc.pdf", "1_doc_p1.png", "2_doc_p2.png", "3_other.pdf"]
+
+
+def test_convert_all_to_pdf_inserts_in_order_and_skips_derived_and_already_converted(env, session, fm):
+    fm.add_input_bytes(session, "a.png", png_bytes())
+    fm.add_input_bytes(session, "b.pdf", pdf_bytes(1, "b"))
+    fm.add_input_bytes(session, "c.png", png_bytes())
+    # Derive a PNG from b.pdf; convert_all_to_pdf must NOT loop it back to PDF.
+    fm.convert_input(session, 1, "png")
+    assert [i.file for i in session.files.inputs] == ["0_a.png", "1_b.pdf", "2_b_p1.png", "3_c.png"]
+
+    added = fm.convert_all_to_pdf(session)
+    assert len(added) == 2
+    assert [i.file for i in session.files.inputs] == [
+        "0_a.png",
+        "1_a.pdf",
+        "2_b.pdf",
+        "3_b_p1.png",
+        "4_c.png",
+        "5_c.pdf",
+    ]
+    # Running again finds nothing left to convert.
+    with pytest.raises(FileError, match="No non-PDF"):
+        fm.convert_all_to_pdf(session)
+
+
+def test_remove_inputs_deletes_only_selected_and_promotes_orphans(env, session, fm):
+    folder = fm.folder(session)
+    fm.add_input_bytes(session, "a.png", png_bytes())
+    fm.add_input_bytes(session, "b.pdf", pdf_bytes(1, "b"))
+    fm.add_input_bytes(session, "c.pdf", pdf_bytes(1, "c"))
+    fm.convert_input(session, 0, "pdf")
+    # Inputs: 0_a.png, 1_a.pdf (from 0), 2_b.pdf, 3_c.pdf
+    removed = fm.remove_inputs(session, [0, 2])
+    assert removed == 2
+    assert [i.file for i in session.files.inputs] == ["0_a.pdf", "1_c.pdf"]
+    assert session.files.inputs[0].source_id is None
+    assert (folder / "0_a.pdf").exists() and (folder / "1_c.pdf").exists()
+    assert not (folder / "2_b.pdf").exists() and not (folder / "3_c.pdf").exists()
 
 
 def test_convert_all_to_pdf_skips_existing_pdfs(env, session, fm):

@@ -18,6 +18,7 @@ import subprocess
 import sys
 from datetime import date
 from pathlib import Path
+from uuid import uuid4
 
 from ..config import Settings
 from ..naming import DOC_TYPES, combined_file_name, final_file_name, input_file_name, x_token
@@ -89,6 +90,15 @@ class FileManager:
             raise FileError(f"No input with index {index}")
         return inputs[index]
 
+    @staticmethod
+    def _live_source(session: Session, item: InputFile) -> InputFile | None:
+        if not item.source_id:
+            return None
+        for candidate in session.files.inputs:
+            if candidate.id == item.source_id and candidate.id != item.id:
+                return candidate
+        return None
+
     # -- inputs ---------------------------------------------------------------
     def add_input_bytes(self, session: Session, original_name: str, data: bytes) -> InputFile:
         folder = self.folder(session)
@@ -98,14 +108,33 @@ class FileManager:
         (folder / name).write_bytes(data)
         return self._register(session, idx, name, original)
 
-    def add_input_path(self, session: Session, src: Path, original_name: str | None = None) -> InputFile:
+    def add_input_path(
+        self,
+        session: Session,
+        src: Path,
+        original_name: str | None = None,
+        *,
+        doc_type: str | None = None,
+        use_guessed_doc_type: bool = True,
+        source_id: str | None = None,
+        converted_format: str | None = None,
+    ) -> InputFile:
         """Copy an existing file into the folder as the next input."""
         folder = self.folder(session)
         idx = len(session.files.inputs)
         original = original_name or src.name
         name = self._unique(folder, input_file_name(idx, original))
         shutil.copy2(src, folder / name)
-        return self._register(session, idx, name, original)
+        return self._register(
+            session,
+            idx,
+            name,
+            original,
+            doc_type=doc_type,
+            use_guessed_doc_type=use_guessed_doc_type,
+            source_id=source_id,
+            converted_format=converted_format,
+        )
 
     def adopt(self, session: Session, name: str) -> InputFile:
         """Turn a file the user dropped into the folder into a tracked input (renamed in place)."""
@@ -118,15 +147,30 @@ class FileManager:
         src.rename(folder / target)
         return self._register(session, idx, target, name)
 
-    def _register(self, session: Session, idx: int, name: str, original: str) -> InputFile:
+    def _register(
+        self,
+        session: Session,
+        idx: int,
+        name: str,
+        original: str,
+        *,
+        doc_type: str | None = None,
+        use_guessed_doc_type: bool = True,
+        source_id: str | None = None,
+        converted_format: str | None = None,
+    ) -> InputFile:
         p = self.folder(session) / name
+        resolved_doc_type = guess_doc_type(original) if use_guessed_doc_type and doc_type is None else doc_type
         item = InputFile(
+            id=uuid4().hex[:8],
             index=idx,
             file=name,
             original=original,
-            doc_type=guess_doc_type(original),
+            doc_type=resolved_doc_type,
             size=p.stat().st_size,
             pages=cv.page_count(p),
+            source_id=source_id,
+            converted_format=converted_format,
         )
         session.files.inputs.append(item)
         log.info("%s: input %d %s (%d bytes, %s pages)", session.folder, idx, name, item.size, item.pages)
@@ -142,6 +186,24 @@ class FileManager:
         discard(self.folder(session) / item.file)  # Recycle Bin: the user can undo it
         order = [i for i in range(len(session.files.inputs)) if i != index]
         self._apply_order(session, order)
+
+    def remove_inputs(self, session: Session, indices: list[int] | None) -> int:
+        """Move selected (or all, when indices is None) inputs to the Recycle Bin; keep finals and combined PDF."""
+        if indices is None:
+            return self.remove_all_inputs(session)
+        unique_idx = sorted(set(indices))
+        if not unique_idx:
+            return 0
+        for idx in unique_idx:
+            self._input(session, idx)
+        folder = self.folder(session)
+        to_remove = set(unique_idx)
+        for idx in unique_idx:
+            discard(folder / session.files.inputs[idx].file)
+        order = [i for i in range(len(session.files.inputs)) if i not in to_remove]
+        self._apply_order(session, order)
+        log.info("%s: removed %d input(s): %s", session.folder, len(unique_idx), unique_idx)
+        return len(unique_idx)
 
     def remove_all_inputs(self, session: Session) -> int:
         """Move every tracked input file to the Recycle Bin; keep finals and combined PDF."""
@@ -185,23 +247,37 @@ class FileManager:
     def _apply_order(self, session: Session, order: list[int]) -> None:
         """``order[new_index] = old_index``. Renames files on disk, remaps finals/combined."""
         folder = self.folder(session)
+        cdir = self.converted_dir(session)
         old = session.files.inputs
         remap = {old_i: new_i for new_i, old_i in enumerate(order)}
         # Two-phase rename to avoid clobbering (e.g. swapping 0 and 1).
         tmp_names: dict[int, Path] = {}
+        tmp_cache: dict[int, Path] = {}
         for old_i in order:
             src = folder / old[old_i].file
             tmp = folder / f".__reorder_{old_i}_{old[old_i].file}"
             if src.exists():
                 src.rename(tmp)
                 tmp_names[old_i] = tmp
+            cached = cdir / f"{Path(old[old_i].file).stem}.pdf"
+            if cached.exists():
+                ctmp = cdir / f".__reorder_{old_i}_{cached.name}"
+                cached.rename(ctmp)
+                tmp_cache[old_i] = ctmp
         new_inputs: list[InputFile] = []
         for new_i, old_i in enumerate(order):
             item = old[old_i]
             name = input_file_name(new_i, item.original)
             if old_i in tmp_names:
                 tmp_names[old_i].rename(folder / name)
+            if old_i in tmp_cache:
+                tmp_cache[old_i].replace(cdir / f"{Path(name).stem}.pdf")
             new_inputs.append(item.model_copy(update={"index": new_i, "file": name}))
+        # Promote orphaned derived files back to standalone once their source is removed.
+        live_ids = {item.id for item in new_inputs}
+        for idx, item in enumerate(new_inputs):
+            if item.source_id is not None and item.source_id not in live_ids:
+                new_inputs[idx] = item.model_copy(update={"source_id": None, "converted_format": None})
         session.files.inputs = new_inputs
         for f in session.files.finals:
             f.from_index = remap.get(f.from_index) if f.from_index is not None else None
@@ -211,36 +287,129 @@ class FileManager:
 
     # -- conversions ------------------------------------------------------------
     def convert_input(self, session: Session, index: int, target: str) -> list[InputFile]:
-        """Convert one input and append the result(s) as new inputs."""
+        """Convert one input into ``target``.
+
+        - Strictly blocked on derived files while their source input still exists (prevents cycles).
+        - One conversion per (source, format): re-converting overwrites existing output(s) in place.
+        - First conversion of a format is inserted right after the source (and any contiguous sibling
+          conversions of the same source) so merge order stays intact.
+        """
+        target = target.lower().lstrip(".")
         item = self._input(session, index)
-        src = self.folder(session) / item.file
+        source = self._live_source(session, item)
+        if source is not None:
+            raise FileError(f"{item.file} was converted from {source.file}; convert {source.file} instead.")
+        folder = self.folder(session)
+        src = folder / item.file
         with_tmp = self.converted_dir(session) / "standalone"
         if with_tmp.exists():
             shutil.rmtree(with_tmp, ignore_errors=True)
-        outs = cv.convert(src, target, with_tmp, self.cfg.files)
-        added: list[InputFile] = []
-        stem = Path(item.original).stem
-        for out in outs:
-            suffix = out.name[len(src.stem):] if out.name.startswith(src.stem) else out.suffix
-            new = self.add_input_path(session, out, f"{stem}{suffix}")
-            new.doc_type = item.doc_type
-            added.append(new)
-        shutil.rmtree(with_tmp, ignore_errors=True)
-        return added
+        try:
+            outs = cv.convert(src, target, with_tmp, self.cfg.files)
+            stem = Path(item.original).stem
+            specs: list[tuple[Path, str]] = []
+            for out in outs:
+                suffix = out.name[len(src.stem):] if out.name.startswith(src.stem) else out.suffix
+                specs.append((out, f"{stem}{suffix}"))
+
+            existing_indices = [
+                idx for idx, inp in enumerate(session.files.inputs)
+                if inp.source_id == item.id and inp.converted_format == target
+            ]
+            result_ids: list[str] = []
+            if existing_indices:
+                shared = min(len(existing_indices), len(specs))
+                cdir = self.converted_dir(session)
+                for k in range(shared):
+                    slot = session.files.inputs[existing_indices[k]]
+                    out_path, orig_name = specs[k]
+                    dest = folder / slot.file
+                    shutil.copyfile(out_path, dest)
+                    self._delete_file(cdir / f"{dest.stem}.pdf")
+                    slot.original = orig_name
+                    slot.size = dest.stat().st_size
+                    slot.pages = cv.page_count(dest)
+                    slot.added_at = utc_now()
+                    if slot.doc_type is None and item.doc_type is not None:
+                        slot.doc_type = item.doc_type
+                    result_ids.append(slot.id)
+                if len(specs) > shared:
+                    anchor_idx = existing_indices[-1]
+                    old_len = len(session.files.inputs)
+                    for out_path, orig_name in specs[shared:]:
+                        new = self.add_input_path(
+                            session,
+                            out_path,
+                            orig_name,
+                            doc_type=item.doc_type,
+                            use_guessed_doc_type=False,
+                            source_id=item.id,
+                            converted_format=target,
+                        )
+                        result_ids.append(new.id)
+                    insert_at = anchor_idx + 1
+                    if insert_at < old_len:
+                        new_range = list(range(old_len, len(session.files.inputs)))
+                        order = list(range(insert_at)) + new_range + list(range(insert_at, old_len))
+                        self._apply_order(session, order)
+                elif len(existing_indices) > shared:
+                    surplus = set(existing_indices[shared:])
+                    for idx in sorted(surplus):
+                        discard(folder / session.files.inputs[idx].file)
+                    order = [i for i in range(len(session.files.inputs)) if i not in surplus]
+                    self._apply_order(session, order)
+            else:
+                old_len = len(session.files.inputs)
+                insert_at = index + 1
+                while insert_at < old_len and session.files.inputs[insert_at].source_id == item.id:
+                    insert_at += 1
+                for out_path, orig_name in specs:
+                    new = self.add_input_path(
+                        session,
+                        out_path,
+                        orig_name,
+                        doc_type=item.doc_type,
+                        use_guessed_doc_type=False,
+                        source_id=item.id,
+                        converted_format=target,
+                    )
+                    result_ids.append(new.id)
+                if insert_at < old_len:
+                    new_range = list(range(old_len, len(session.files.inputs)))
+                    order = list(range(insert_at)) + new_range + list(range(insert_at, old_len))
+                    self._apply_order(session, order)
+
+            by_id = {inp.id: inp for inp in session.files.inputs}
+            return [by_id[rid] for rid in result_ids if rid in by_id]
+        finally:
+            shutil.rmtree(with_tmp, ignore_errors=True)
 
     def convert_all_to_pdf(self, session: Session) -> list[InputFile]:
-        """Convert every non-PDF input to PDF; each result is appended as a new input.
+        """Convert every unconverted original non-PDF input to PDF, inserted right after its source.
 
-        Original indices stay valid because new files are only appended. Already-PDF
-        inputs are skipped. Raises FileError when there is nothing to convert.
+        Already-PDF inputs, derived inputs whose source still exists, and originals that already
+        have a converted PDF are skipped. Raises FileError when nothing is eligible.
         """
-        indices = [i.index for i in session.files.inputs if cv.ext_of(i.file) != cv.PDF_EXT]
-        if not indices:
+        existing_pdf_sources = {
+            inp.source_id
+            for inp in session.files.inputs
+            if inp.source_id and inp.converted_format == cv.PDF_EXT
+        }
+        target_ids = [
+            inp.id
+            for inp in session.files.inputs
+            if cv.ext_of(inp.file) != cv.PDF_EXT
+            and self._live_source(session, inp) is None
+            and inp.id not in existing_pdf_sources
+        ]
+        if not target_ids:
             raise FileError("No non-PDF inputs to convert")
         added: list[InputFile] = []
-        for index in indices:
-            added.extend(self.convert_input(session, index, "pdf"))
-        log.info("%s: convert-all-pdf %d source(s) -> %d file(s)", session.folder, len(indices), len(added))
+        for tid in target_ids:
+            current_idx = next((inp.index for inp in session.files.inputs if inp.id == tid), None)
+            if current_idx is not None:
+                added.extend(self.convert_input(session, current_idx, "pdf"))
+        log.info("%s: convert-all-pdf %d source(s) -> %d file(s)", session.folder, len(target_ids), len(added))
         return added
 
     # -- finals -------------------------------------------------------------------

@@ -259,6 +259,7 @@ export interface WriteReport {
 }
 
 export interface InputFile {
+  id: string
   index: number
   file: string
   doc_type: string | null
@@ -266,6 +267,8 @@ export interface InputFile {
   size: number | null
   pages: number | null
   added_at: string
+  source_id?: string | null
+  converted_format?: string | null
 }
 
 export interface FinalFile {
@@ -589,6 +592,8 @@ export const api = {
   setDocType: (folder: string, index: number, doc_type: string | null) =>
     request<FilesView>(`${filesPath(folder)}/${index}`, { method: 'PUT', body: JSON.stringify({ doc_type }) }),
   deleteInput: (folder: string, index: number) => request<FilesView>(`${filesPath(folder)}/${index}`, { method: 'DELETE' }),
+  deleteInputs: (folder: string, indices: number[] | null) =>
+    request<FilesView>(`${filesPath(folder)}/inputs/delete`, { method: 'POST', body: JSON.stringify({ indices }) }),
   deleteAllInputs: (folder: string) => request<FilesView>(`${filesPath(folder)}/inputs`, { method: 'DELETE' }),
   deleteAllFiles: (folder: string) => request<FilesView>(`${filesPath(folder)}/all`, { method: 'DELETE' }),
   convertInput: (folder: string, index: number, target: string) =>

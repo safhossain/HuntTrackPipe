@@ -1,6 +1,15 @@
 import { expect, test } from './fixtures'
 
 const textFile = (name: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(`Sandbox ${name}`) })
+const pngFile = (name: string) => ({
+  name,
+  mimeType: 'image/png',
+  // 40x30 solid gray PNG (large enough for img2pdf's >= 3 PDF-unit minimum).
+  buffer: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAKElEQVR4nO3NMQEAAAwCIPvHM5ExtgMKkB6JWCwWi8VisVgsFov/xgMLIInG8zSkyQAAAABJRU5ErkJggg==',
+    'base64',
+  ),
+})
 
 test('files: upload, make a final and combine into one PDF', async ({ page, newApplication }) => {
   const application = await newApplication()
@@ -13,7 +22,7 @@ test('files: upload, make a final and combine into one PDF', async ({ page, newA
   await page.getByRole('button', { name: 'Open 0_resume.txt in folder' }).click()
   expect((await revealed).ok()).toBe(true)
 
-  await page.getByRole('button', { name: 'Make finals (2)' }).click()
+  await page.getByRole('button', { name: 'Make finals', exact: true }).click()
   const resumeFinal = `Sandbox-Candidate_Resume_${application.requisitionId}.txt`
   await expect(page.getByRole('link', { name: resumeFinal })).toBeVisible()
 
@@ -28,7 +37,7 @@ test('files: deleting an input goes to the Recycle Bin and keeps its final', asy
   const application = await newApplication()
   await page.goto(`${application.url}?tab=files`)
   await page.locator('input[type=file]').setInputFiles([textFile('resume.txt')])
-  await page.getByRole('button', { name: 'Make finals (1)' }).click()
+  await page.getByRole('button', { name: 'Make finals', exact: true }).click()
   const resumeFinal = `Sandbox-Candidate_Resume_${application.requisitionId}.txt`
   await expect(page.getByRole('link', { name: resumeFinal })).toBeVisible()
 
@@ -138,22 +147,22 @@ test('settings saves your location for picking pay bands', async ({ page }) => {
 test('files: remove all inputs keeps finals, remove all files clears everything', async ({ page, newApplication }) => {
   const application = await newApplication()
   await page.goto(`${application.url}?tab=files`)
-  const removeAllInputs = page.getByRole('button', { name: 'Remove all inputs' })
+  const removeInputs = page.getByRole('button', { name: 'Remove inputs', exact: true })
   const removeAllFiles = page.getByRole('button', { name: 'Remove all files' })
-  await expect(removeAllInputs).toBeDisabled()
+  await expect(removeInputs).toBeDisabled()
   await expect(removeAllFiles).toBeDisabled()
 
   await page.locator('input[type=file]').setInputFiles([textFile('resume.txt'), textFile('cover-letter.txt')])
   await expect(page.getByText('0_resume.txt', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Make finals (2)' }).click()
+  await page.getByRole('button', { name: 'Make finals', exact: true }).click()
   const resumeFinal = `Sandbox-Candidate_Resume_${application.requisitionId}.txt`
   await expect(page.getByRole('link', { name: resumeFinal })).toBeVisible()
 
   page.once('dialog', (dialog) => void dialog.accept())
-  await removeAllInputs.click()
+  await removeInputs.click()
   await expect(page.getByText('0_resume.txt', { exact: true })).toHaveCount(0)
   await expect(page.getByText('1_cover-letter.txt', { exact: true })).toHaveCount(0)
-  await expect(removeAllInputs).toBeDisabled()
+  await expect(removeInputs).toBeDisabled()
   // Final files remain intact and Remove all files stays enabled.
   await expect(page.getByRole('link', { name: resumeFinal })).toBeVisible()
   await expect(removeAllFiles).toBeEnabled()
@@ -216,7 +225,7 @@ test('files tab badge counts inputs, finals, and combined PDF; Open folder works
   await page.locator('input[type=file]').setInputFiles([textFile('resume.txt')])
   await expect(page.getByRole('button', { name: 'files (1)' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Make finals (1)' }).click()
+  await page.getByRole('button', { name: 'Make finals', exact: true }).click()
   await expect(page.getByRole('button', { name: 'files (2)' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Combine → PDF' }).click()
@@ -334,4 +343,107 @@ test('settings saves per-task routing and PII redaction toggles', async ({ page 
   await expect(qaProvider).toHaveValue(nextProvider)
   if (nextGithub) await expect(githubToggle).toBeChecked()
   else await expect(githubToggle).not.toBeChecked()
+})
+
+test('files: vertical rails align, track conversion provenance, prevent cycles, and run selective actions', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  await page.goto(`${application.url}?tab=files`)
+  await page.locator('input[type=file]').setInputFiles([pngFile('resume.png'), pngFile('cover-letter.png')])
+  await expect(page.getByText('0_resume.png', { exact: true })).toBeVisible()
+  await expect(page.getByText('1_cover-letter.png', { exact: true })).toBeVisible()
+
+  // Every rail checkbox aligns horizontally with the center of its header button, and the
+  // overflow wrapper leaves room above Make finals so its outer highlight ring is not clipped.
+  const scrollWrapBox = await page
+    .locator('[data-rail-header="finals"]')
+    .locator('xpath=ancestor::div[contains(@class, "overflow-x-auto")]')
+    .first()
+    .boundingBox()
+  const finalsBtnBox = await page.locator('[data-rail-header="finals"] button').first().boundingBox()
+  expect(scrollWrapBox).not.toBeNull()
+  expect(finalsBtnBox).not.toBeNull()
+  expect(finalsBtnBox!.y - scrollWrapBox!.y).toBeGreaterThanOrEqual(3)
+
+  for (const rail of ['finals', 'combine', 'remove'] as const) {
+    const headerBtn = page.locator(`[data-rail-header="${rail}"] button`).first()
+    const headerBox = await headerBtn.boundingBox()
+    expect(headerBox).not.toBeNull()
+    const headerCenterX = headerBox!.x + headerBox!.width / 2
+    const boxes = page.locator(`[data-rail="${rail}"]`)
+    expect(await boxes.count()).toBe(2)
+    for (let idx = 0; idx < 2; idx++) {
+      const cbBox = await boxes.nth(idx).boundingBox()
+      expect(cbBox).not.toBeNull()
+      expect(Math.abs((cbBox!.x + cbBox!.width / 2) - headerCenterX)).toBeLessThanOrEqual(1.5)
+    }
+  }
+
+  // Convert 0_resume.png -> PDF: inserts 1_resume.pdf immediately after 0_resume.png.
+  const row0 = page.locator('li', { hasText: '0_resume.png' }).first()
+  await row0.getByRole('button', { name: 'Convert to PDF' }).click()
+  await expect(page.getByText('1_resume.pdf', { exact: true })).toBeVisible()
+  await expect(page.getByText('2_cover-letter.png', { exact: true })).toBeVisible()
+  const derivedRow = page.locator('li', { hasText: '1_resume.pdf' }).first()
+  await expect(derivedRow.getByText('↳ from 0_resume.png')).toBeVisible()
+
+  // Cycle prevention: convert buttons on the derived file are disabled while its source exists.
+  await expect(derivedRow.getByRole('button', { name: 'Convert to PNG' })).toBeDisabled()
+
+  // Re-converting 0_resume.png -> PDF overwrites 1_resume.pdf in place (still 3 inputs).
+  await row0.getByRole('button', { name: 'Convert to PDF' }).click()
+  await expect(page.getByText('Re-converted 0_resume.png → PDF (overwrote 1_resume.pdf)')).toBeVisible()
+  await expect(page.locator('[data-rail="combine"]')).toHaveCount(3)
+
+  // Smart auto-check: 0_resume.png is unchecked in Make finals & Combine -> PDF, while 1_resume.pdf
+  // and 2_cover-letter.png are checked; Remove inputs keeps all 3 checked by default.
+  const fin0 = page.locator('[data-rail="finals"][data-rail-file="0_resume.png"]')
+  const fin1 = page.locator('[data-rail="finals"][data-rail-file="1_resume.pdf"]')
+  const comb0 = page.locator('[data-rail="combine"][data-rail-file="0_resume.png"]')
+  const comb1 = page.locator('[data-rail="combine"][data-rail-file="1_resume.pdf"]')
+  const comb2 = page.locator('[data-rail="combine"][data-rail-file="2_cover-letter.png"]')
+  await expect(fin0).toHaveAttribute('aria-checked', 'false')
+  await expect(fin1).toHaveAttribute('aria-checked', 'true')
+  await expect(comb0).toHaveAttribute('aria-checked', 'false')
+  await expect(comb1).toHaveAttribute('aria-checked', 'true')
+  await expect(comb2).toHaveAttribute('aria-checked', 'true')
+  for (const name of ['0_resume.png', '1_resume.pdf', '2_cover-letter.png']) {
+    await expect(page.locator(`[data-rail="remove"][data-rail-file="${name}"]`)).toHaveAttribute('aria-checked', 'true')
+  }
+
+  // Manually checking 0_resume.png in Combine -> PDF is allowed and shows an amber duplication warning.
+  await comb0.click()
+  await expect(comb0).toHaveAttribute('aria-checked', 'true')
+  await expect(comb0).toHaveAttribute('data-rail-warning', 'true')
+  await expect(page.getByRole('alert')).toContainText('pages will be duplicated')
+
+  // Unchecking it clears the warning; unchecking 2_cover-letter.png combines only 1_resume.pdf (1 input).
+  await comb0.click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await comb2.click()
+  await page.getByRole('button', { name: 'Combine → PDF', exact: true }).click()
+  await expect(page.getByText(/1 pages? · 1 inputs/)).toBeVisible()
+
+  // Make finals creates PDF final for 1_resume.pdf and PNG final for 2_cover-letter.png (NOT 0_resume.png).
+  await page.getByRole('button', { name: 'Make finals', exact: true }).click()
+  await expect(page.getByRole('link', { name: `Sandbox-Candidate_Resume_${application.requisitionId}.pdf` })).toBeVisible()
+  await expect(page.getByRole('link', { name: `Sandbox-Candidate_CoverLetter_${application.requisitionId}.png` })).toBeVisible()
+  await expect(page.getByRole('link', { name: `Sandbox-Candidate_Resume_${application.requisitionId}.png` })).toHaveCount(0)
+
+  // Selective Remove inputs: uncheck 1_resume.pdf and 2_cover-letter.png so only 0_resume.png is removed.
+  await page.locator('[data-rail="remove"][data-rail-file="1_resume.pdf"]').click()
+  await page.locator('[data-rail="remove"][data-rail-file="2_cover-letter.png"]').click()
+  let confirmMsg = ''
+  page.once('dialog', (dialog) => {
+    confirmMsg = dialog.message()
+    void dialog.accept()
+  })
+  await page.getByRole('button', { name: 'Remove inputs', exact: true }).click()
+  expect(confirmMsg).toContain('Move 1 selected input file(s) to the Recycle Bin?')
+
+  // 0_resume.png is gone; 1_resume.pdf becomes 0_resume.pdf, loses its provenance badge, and unlocks conversion.
+  await expect(page.getByText('0_resume.png', { exact: true })).toHaveCount(0)
+  const promotedRow = page.locator('li', { hasText: '0_resume.pdf' }).first()
+  await expect(promotedRow).toBeVisible()
+  await expect(promotedRow.getByText(/↳ from/)).toHaveCount(0)
+  await expect(promotedRow.getByRole('button', { name: 'Convert to PNG' })).toBeEnabled()
 })

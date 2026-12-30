@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import date as date_type, datetime, timezone
+import hashlib
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -142,6 +143,7 @@ class Reapply(BaseModel):
 
 
 class InputFile(BaseModel):
+    id: str = ""
     index: int
     file: str
     doc_type: str | None = None
@@ -149,6 +151,16 @@ class InputFile(BaseModel):
     size: int | None = None
     pages: int | None = None
     added_at: str = Field(default_factory=utc_now)
+    source_id: str | None = None
+    converted_format: str | None = None
+
+    @model_validator(mode="after")
+    def _ensure_id(self) -> "InputFile":
+        if not self.id:
+            # Deterministic fallback for legacy session.json files that predate InputFile.id.
+            raw = f"{self.index}:{self.file}:{self.added_at}".encode("utf-8")
+            self.id = hashlib.sha1(raw).hexdigest()[:8]
+        return self
 
 
 class FinalFile(BaseModel):

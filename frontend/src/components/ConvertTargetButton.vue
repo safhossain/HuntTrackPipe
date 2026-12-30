@@ -8,6 +8,7 @@ const props = defineProps<{
   target: string
   disabled?: boolean
   busy?: boolean
+  exists?: boolean
   title?: string
 }>()
 defineEmits<{ click: [] }>()
@@ -27,7 +28,7 @@ const label = () => props.target.toUpperCase()
 <template>
   <button
     type="button"
-    class="btn-secondary inline-flex items-center gap-1 px-2"
+    class="btn-secondary relative inline-flex items-center gap-1 px-2"
     :disabled="disabled || busy"
     :title="title ?? `Convert → ${label()}`"
     @click="$emit('click')"
@@ -41,5 +42,10 @@ const label = () => props.target.toUpperCase()
       <span v-else class="font-mono text-[10px] font-semibold uppercase">{{ label() }}</span>
       <span class="sr-only">Convert to {{ label() }}</span>
     </template>
+    <span
+      v-if="exists && !busy"
+      class="pointer-events-none absolute -right-1 -top-1 h-2 w-2 rounded-full bg-indigo-500 ring-2 ring-white"
+      aria-hidden="true"
+    />
   </button>
 </template>
