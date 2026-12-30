@@ -17,7 +17,7 @@ def run_extract(req: ExtractRequest) -> ExtractResponse:
     if not text:
         raise HTTPException(400, "Posting text is empty.")
     cfg = get_settings()
-    ex = extract(text, cfg, use_jev=req.use_jev, use_llm=req.use_llm)
+    ex = extract(text, cfg, use_jev=req.use_jev, use_llm=req.use_llm, posting_url=req.posting_url)
     return ExtractResponse(
         jev=ex.jev,
         llm=ex.llm,

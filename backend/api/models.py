@@ -15,6 +15,7 @@ class ExtractRequest(BaseModel):
     posting_text: str
     use_jev: bool = True
     use_llm: bool = True
+    posting_url: str | None = None
 
 
 class CompensationParseRequest(BaseModel):

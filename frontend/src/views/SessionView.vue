@@ -29,8 +29,21 @@ const loading = ref(false)
 const saving = ref(false)
 type SessionTab = 'overview' | 'files' | 'questions' | 'notes' | 'log'
 const TABS: readonly SessionTab[] = ['overview', 'files', 'questions', 'notes', 'log']
-// ?tab=questions (links from the Questions page) opens that tab directly.
-const tab = ref<SessionTab>(TABS.find((t) => t === route.query.tab) ?? 'overview')
+const parseTab = (q: unknown): SessionTab => TABS.find((t) => t === q) ?? 'overview'
+// Keep the active tab in ?tab=... so page refreshes (and direct links) stay on the same tab.
+const tab = ref<SessionTab>(parseTab(route.query.tab))
+watch(tab, (next) => {
+  const current = parseTab(route.query.tab)
+  if (next === current && (next !== 'overview' || !('tab' in route.query))) return
+  const query = { ...route.query }
+  if (next === 'overview') delete query.tab
+  else query.tab = next
+  void router.replace({ query })
+})
+watch(() => route.query.tab, (q) => {
+  const next = parseTab(q)
+  if (next !== tab.value) tab.value = next
+})
 const showPosting = ref(false)
 const cleanedPosting = computed(() => cleanPostingText(detail.value?.session.posting.text ?? ''))
 const postingDraft = ref<string | null>(null)
@@ -39,8 +52,12 @@ const postingSaving = ref(false)
 const offerReextract = ref(false)
 const canSavePosting = computed(() => Boolean(postingDraft.value?.trim()) && postingDraft.value !== detail.value?.session.posting.text)
 const notesDraft = ref('')
+const hasNotes = computed(() => notesDraft.value.trim().length > 0)
+const notesSavingDots = ref(false)
 let notesTimer: ReturnType<typeof setTimeout> | null = null
+let notesDotsTimer: ReturnType<typeof setTimeout> | null = null
 let notesSeq = 0
+const NOTES_DOTS_MIN_MS = 650
 
 const form = reactive<Row>({})
 const original = reactive<Row>({})
@@ -108,12 +125,26 @@ async function saveNotes() {
   const text = notesDraft.value
   if (text === (detail.value.session.notes ?? '')) return
   const seq = ++notesSeq
+  const startedAt = performance.now()
+  if (notesDotsTimer) {
+    clearTimeout(notesDotsTimer)
+    notesDotsTimer = null
+  }
+  notesSavingDots.value = true
   try {
     const r = await api.setSessionNotes(props.folder, text)
     if (seq !== notesSeq) return
     detail.value.session.notes = r.notes
   } catch (e) {
     if (seq === notesSeq) app.toast(errorText(e), 'error')
+  } finally {
+    if (seq === notesSeq) {
+      const remaining = Math.max(0, NOTES_DOTS_MIN_MS - (performance.now() - startedAt))
+      notesDotsTimer = setTimeout(() => {
+        if (seq === notesSeq) notesSavingDots.value = false
+        notesDotsTimer = null
+      }, remaining)
+    }
   }
 }
 
@@ -508,6 +539,14 @@ async function copyPath() {
   }
 }
 
+async function openFolder() {
+  try {
+    await api.openFolder(props.folder)
+  } catch (e) {
+    app.toast(errorText(e), 'error')
+  }
+}
+
 function onFilesChanged(v: FilesView) {
   if (!detail.value) return
   detail.value.session.files = v.files
@@ -521,7 +560,11 @@ function onQaChanged(v: QAView) {
 
 const tabLabel = (t: string) => {
   if (!detail.value) return t
-  if (t === 'files') return `files (${detail.value.session.files.inputs.length})`
+  if (t === 'files') {
+    const f = detail.value.session.files
+    const total = f.inputs.length + f.finals.length + (f.combined ? 1 : 0)
+    return `files (${total})`
+  }
   if (t === 'questions') {
     const qs = detail.value.session.qa.questions
     const pending = qs.filter((q) => q.status === 'pending').length
@@ -624,6 +667,12 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
         <button class="btn-secondary toolbar-control" :disabled="Boolean(reapplyBlocked) || reapplying || saving" :title="reapplyBlocked ?? 'Mark that you applied to this role again'" @click="openReapply">Re-applied…</button>
         <button class="btn-secondary toolbar-control" :disabled="duplicating || app.trackerLocked" :title="app.trackerLocked ? 'Close Excel first' : undefined" @click="openDuplicate">Duplicate…</button>
         <button class="btn-secondary toolbar-control" @click="copyPath" title="Copy folder path">Copy path</button>
+        <button type="button" class="btn-secondary toolbar-control inline-flex items-center gap-1.5" title="Open application folder in File Explorer" @click="openFolder">
+          <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+          </svg>
+          <span>Open folder</span>
+        </button>
       </template>
     </PageHeader>
 
@@ -667,7 +716,18 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
     <div v-else-if="!detail.row" class="rounded-md bg-amber-50 p-3 text-sm text-amber-900">No row in the tracker for this folder yet. Saving will create one.</div>
 
     <nav class="flex gap-1 border-b border-slate-200 text-sm">
-      <button v-for="t in TABS" :key="t" class="-mb-px border-b-2 px-3 py-2 capitalize" :class="tab === t ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'" @click="tab = t">{{ tabLabel(t) }}</button>
+      <button
+        v-for="t in TABS"
+        :key="t"
+        class="-mb-px border-b-2 px-3 py-2 capitalize"
+        :class="[
+          tab === t ? 'border-indigo-600' : 'border-transparent',
+          t === 'notes' && hasNotes
+            ? 'font-medium text-emerald-600 hover:text-emerald-700'
+            : (tab === t ? 'text-indigo-700' : 'text-slate-500 hover:text-slate-800'),
+        ]"
+        @click="tab = t"
+      >{{ tabLabel(t) }}</button>
     </nav>
 
     <section v-if="tab === 'overview'" class="space-y-4">
@@ -841,7 +901,19 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
       <QaPanel :folder="folder" @changed="onQaChanged" />
     </section>
 
-    <section v-else-if="tab === 'notes'">
+    <section v-else-if="tab === 'notes'" class="space-y-1">
+      <div class="flex h-4 items-center justify-start pl-1">
+        <span
+          v-if="notesSavingDots"
+          class="inline-flex items-center gap-1"
+          role="status"
+          aria-label="Saving notes"
+        >
+          <span class="notes-save-dot" style="animation-delay: 0ms" />
+          <span class="notes-save-dot" style="animation-delay: 140ms" />
+          <span class="notes-save-dot" style="animation-delay: 280ms" />
+        </span>
+      </div>
       <textarea
         class="input min-h-[28rem] w-full resize-y font-normal"
         :value="notesDraft"
@@ -869,3 +941,25 @@ const pretty = (o: unknown) => JSON.stringify(o, null, 2)
     <p class="text-sm text-slate-500">{{ loading ? 'Loading…' : 'Session not found.' }}</p>
   </div>
 </template>
+
+<style scoped>
+.notes-save-dot {
+  display: inline-block;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 9999px;
+  background-color: rgb(16 185 129);
+  animation: notes-dot-bounce 0.65s ease-in-out infinite;
+}
+
+@keyframes notes-dot-bounce {
+  0%, 80%, 100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  40% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+</style>

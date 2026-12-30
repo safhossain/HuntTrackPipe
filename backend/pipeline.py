@@ -32,8 +32,9 @@ from .sessions.store import SessionStore
 
 log = logging.getLogger("htp.pipeline")
 
-# First-pass Jev questions exclude role_category (classified after subroles exist).
-PRIMARY_QUESTIONS = {k: v for k, v in QUESTIONS.items() if k != "role_category"}
+# First-pass Jev questions exclude role_category (classified after subroles exist)
+# and applied_through (only added when a posting_url is supplied).
+PRIMARY_QUESTIONS = {k: v for k, v in QUESTIONS.items() if k not in ("role_category", "applied_through")}
 
 
 @dataclass
@@ -56,9 +57,16 @@ def derived_without_jev() -> JevDerived:
     )
 
 
-def run_jev(posting_text: str, cfg: Settings) -> JevRecord:
+def run_jev(posting_text: str, cfg: Settings, *, posting_url: str | None = None) -> JevRecord:
     client = JevClient(cfg.jev)
-    resp = client.ask(posting_text, PRIMARY_QUESTIONS)
+    clean_url = (posting_url or "").strip()
+    if clean_url:
+        questions = {**PRIMARY_QUESTIONS, "applied_through": QUESTIONS["applied_through"]}
+        state: dict[str, Any] | None = {"posting_url": clean_url}
+    else:
+        questions = PRIMARY_QUESTIONS
+        state = None
+    resp = client.ask(posting_text, questions, state=state)
     d = derive(resp.answers, cfg.jev)
     d.warnings = resp.warnings + d.warnings
     return JevRecord(model=resp.model, answers=resp.answers, usage=resp.usage, derived=d)
@@ -121,11 +129,17 @@ def classify_role_category(
 
 
 def extract(
-    posting_text: str, cfg: Settings, *, use_jev: bool = True, use_llm: bool = True, task: str = "extraction",
+    posting_text: str,
+    cfg: Settings,
+    *,
+    use_jev: bool = True,
+    use_llm: bool = True,
+    task: str = "extraction",
+    posting_url: str | None = None,
 ) -> Extraction:
     ex = Extraction()
     if use_jev:
-        ex.jev = run_jev(posting_text, cfg)
+        ex.jev = run_jev(posting_text, cfg, posting_url=posting_url)
         ex.derived = ex.jev.derived
     else:
         ex.derived = derived_without_jev()

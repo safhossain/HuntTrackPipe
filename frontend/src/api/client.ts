@@ -501,8 +501,11 @@ export const api = {
   updateSettings: (config: Record<string, unknown>) =>
     request<SettingsView>('/settings', { method: 'PUT', body: JSON.stringify({ config }) }),
   logs: (lines = 200) => request<LogsResponse>(`/logs?lines=${lines}`),
-  extract: (posting_text: string, use_jev: boolean, use_llm: boolean) =>
-    request<ExtractResponse>('/extract', { method: 'POST', body: JSON.stringify({ posting_text, use_jev, use_llm }) }),
+  extract: (posting_text: string, use_jev: boolean, use_llm: boolean, posting_url: string | null = null) =>
+    request<ExtractResponse>('/extract', {
+      method: 'POST',
+      body: JSON.stringify({ posting_text, use_jev, use_llm, posting_url }),
+    }),
   /** Comp_Min / Comp_Max / Comp_Currency / Comp_Period read from a Compensation text. Writes nothing. */
   parseCompensation: (text: RowValue, country: RowValue) =>
     request<{ values: Row; notes: string[]; bands: PayBand[] }>('/extract/compensation', {
@@ -598,6 +601,8 @@ export const api = {
     request<FilesView>(`${filesPath(folder)}/combine`, { method: 'POST', body: JSON.stringify({ indices }) }),
   revealFile: (folder: string, name: string) =>
     request<{ path: string }>(`${filesPath(folder)}/reveal/${encodeURIComponent(name)}`, { method: 'POST' }),
+  openFolder: (folder: string) =>
+    request<{ path: string }>(`/sessions/${encodeURIComponent(folder)}/open-folder`, { method: 'POST' }),
   deleteOutput: (folder: string, name: string) =>
     request<FilesView>(`${filesPath(folder)}/output/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   // Absolute URLs for <img src> / <a href> (not routed through request()).

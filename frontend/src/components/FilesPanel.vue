@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { api, type FilesView, type InputFile } from '../api/client'
 import { useAppStore } from '../stores/app'
 import { UPLOAD_MODE_LABELS, errorText, extOf, fmtBytes } from '../utils'
 import ConvertAllPdfButton from './ConvertAllPdfButton.vue'
 import ConvertTargetButton from './ConvertTargetButton.vue'
+import InfoTip from './InfoTip.vue'
 import RevealFileButton from './RevealFileButton.vue'
 
 const props = defineProps<{ folder: string }>()
@@ -25,7 +26,6 @@ const totalFileCount = computed(() =>
 )
 const typedIndices = computed(() => inputs.value.filter((i) => i.doc_type).map((i) => i.index))
 const nonPdfCount = computed(() => inputs.value.filter((i) => extOf(i.file) !== 'pdf').length)
-const combineHighlight = computed(() => view.value?.upload_mode === 'single_combined_file')
 const finalsHighlight = computed(() => view.value?.upload_mode === 'separate_uploads' || view.value?.upload_mode === 'single_document')
 const candidate = computed(() => (view.value?.candidate ?? 'Candidate').trim().replace(/\s+/g, '-'))
 const combinedName = computed(() => (view.value ? `${candidate.value}_${view.value.x}.pdf` : ''))
@@ -35,6 +35,9 @@ const uploadModes = computed(() => [...(app.meta?.upload_modes ?? Object.keys(UP
 
 function finalName(i: InputFile) {
   if (!view.value || !i.doc_type) return ''
+  if (i.doc_type === 'ParseeResume') {
+    return `Parsee_${candidate.value}_Resume_${view.value.x}.${extOf(i.file)}`
+  }
   return `${candidate.value}_${i.doc_type}_${view.value.x}.${extOf(i.file)}`
 }
 
@@ -94,11 +97,15 @@ async function addFiles(files: File[]) {
   await run('upload', () => api.uploadFiles(props.folder, files), `Added ${files.length} file(s)`)
 }
 
-// ---- reorder (drag rows or arrows) ----
+// ---- reorder (drag handle or arrows) ----
 function onRowDragStart(i: number, ev: DragEvent) {
   dragIndex.value = i
   ev.dataTransfer?.setData('text/plain', String(i))
-  if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move'
+  if (ev.dataTransfer) {
+    ev.dataTransfer.effectAllowed = 'move'
+    const row = (ev.currentTarget as HTMLElement | null)?.closest('li')
+    if (row) ev.dataTransfer.setDragImage(row, 16, 24)
+  }
 }
 function onRowDragOver(i: number, ev: DragEvent) {
   if (dragIndex.value === null) return
@@ -169,6 +176,65 @@ const setMode = (mode: string) => run('mode', () => api.setUploadMode(props.fold
 const thumb = (i: InputFile) => api.thumbUrl(props.folder, i.file, i.added_at)
 const dl = (name: string, inline = false) => api.downloadUrl(props.folder, name, inline)
 const fromLabel = (idx: number | null) => (idx === null ? 'source removed' : (inputs.value[idx]?.file ?? `#${idx}`))
+
+// Delayed "Copy to ..." tooltip for the Make final button, suppressed whenever hovering its InfoTip.
+const COPY_TIP_DELAY_MS = 450
+const copyTip = ref<{ text: string; left: number; top: number } | null>(null)
+const copyTipEl = ref<HTMLElement | null>(null)
+let copyTipTimer: ReturnType<typeof setTimeout> | null = null
+let copyTipHoveringInfo = false
+
+function clearCopyTip() {
+  if (copyTipTimer) {
+    clearTimeout(copyTipTimer)
+    copyTipTimer = null
+  }
+  copyTip.value = null
+}
+
+function scheduleCopyTip(btn: HTMLElement | null, text: string) {
+  clearCopyTip()
+  if (!btn || !text || copyTipHoveringInfo) return
+  copyTipTimer = setTimeout(async () => {
+    copyTipTimer = null
+    if (copyTipHoveringInfo || !btn.isConnected) return
+    copyTip.value = { text, left: 0, top: 0 }
+    await nextTick()
+    const rect = btn.getBoundingClientRect()
+    const tipRect = copyTipEl.value?.getBoundingClientRect()
+    const tipW = tipRect?.width ?? 220
+    const tipH = tipRect?.height ?? 32
+    const pad = 12
+    const left = Math.max(pad, Math.min(rect.left + rect.width / 2 - tipW / 2, window.innerWidth - tipW - pad))
+    const above = rect.top - tipH - 8
+    const top = above >= pad ? above : rect.bottom + 8
+    copyTip.value = { text, left, top }
+  }, COPY_TIP_DELAY_MS)
+}
+
+function onMakeFinalEnter(i: InputFile, ev: MouseEvent) {
+  if (!i.doc_type) return
+  scheduleCopyTip(ev.currentTarget as HTMLElement | null, `Copy to ${finalName(i)}`)
+}
+
+function onMakeFinalLeave() {
+  copyTipHoveringInfo = false
+  clearCopyTip()
+}
+
+function onMakeFinalInfoEnter() {
+  copyTipHoveringInfo = true
+  clearCopyTip()
+}
+
+function onMakeFinalInfoLeave(i: InputFile, ev: MouseEvent) {
+  copyTipHoveringInfo = false
+  if (!i.doc_type) return
+  const btn = (ev.currentTarget as HTMLElement | null)?.closest('button') ?? null
+  scheduleCopyTip(btn, `Copy to ${finalName(i)}`)
+}
+
+onUnmounted(clearCopyTip)
 </script>
 
 <template>
@@ -191,7 +257,7 @@ const fromLabel = (idx: number | null) => (idx === null ? 'source removed' : (in
         <span v-else>{{ '{X}' }} = <span class="font-mono">{{ view.x }}</span></span>
         <button
           type="button"
-          class="btn-secondary text-red-600 hover:bg-red-50"
+          class="btn-primary border border-transparent bg-red-600 text-white hover:bg-red-700"
           :disabled="!!busy || !totalFileCount"
           title="Move all inputs, final files, and the combined PDF to the Recycle Bin"
           @click="removeAllFiles"
@@ -222,7 +288,7 @@ const fromLabel = (idx: number | null) => (idx === null ? 'source removed' : (in
     <!-- inputs -->
     <div class="card space-y-2">
       <div class="flex items-baseline justify-between gap-2">
-        <h3 class="font-semibold">Inputs <span class="text-xs font-normal text-slate-500">({{ inputs.length }}) · drag to reorder; order = combine order</span></h3>
+        <h3 class="font-semibold">Inputs <span class="text-xs font-normal text-slate-500">({{ inputs.length }})</span></h3>
         <div class="flex flex-wrap items-center justify-end gap-2">
           <ConvertAllPdfButton
             :disabled="!!busy || !nonPdfCount"
@@ -233,7 +299,7 @@ const fromLabel = (idx: number | null) => (idx === null ? 'source removed' : (in
           <button class="btn-secondary" :class="finalsHighlight && 'ring-2 ring-indigo-300'" :disabled="!!busy || !typedIndices.length" @click="makeAllFinals" :title="`Copy each typed input to ${candidate}_{DocType}_${view.x}.<ext> (ParseeResume: Parsee_${candidate}_Resume_${view.x}.<ext>)`">
             {{ busy === 'finals' ? 'Working…' : `Make finals (${typedIndices.length})` }}
           </button>
-          <button class="btn-primary" :class="combineHighlight && 'ring-2 ring-indigo-300 ring-offset-1'" :disabled="!!busy || !inputs.length" @click="combineAll" :title="`Merge all inputs into ${combinedName}`">
+          <button class="btn-primary border border-transparent" :disabled="!!busy || !inputs.length" @click="combineAll" :title="`Merge all inputs into ${combinedName}`">
             {{ busy === 'combine' ? 'Combining…' : 'Combine → PDF' }}
           </button>
           <button
@@ -255,23 +321,25 @@ const fromLabel = (idx: number | null) => (idx === null ? 'source removed' : (in
           :key="i.file + i.added_at"
           class="flex items-center gap-3 py-2"
           :class="[overIndex === pos && dragIndex !== pos ? 'bg-indigo-50' : '', dragIndex === pos ? 'opacity-50' : '']"
-          draggable="true"
-          @dragstart="onRowDragStart(pos, $event)"
           @dragover="onRowDragOver(pos, $event)"
           @drop.prevent="onRowDrop(pos)"
-          @dragend="onRowDragEnd"
         >
-          <span class="cursor-grab select-none text-slate-400" title="Drag to reorder">⋮⋮</span>
+          <span
+            class="cursor-grab select-none px-1 py-2 text-slate-400 hover:text-slate-600"
+            title="Drag to reorder"
+            draggable="true"
+            @dragstart="onRowDragStart(pos, $event)"
+            @dragend="onRowDragEnd"
+          >⋮⋮</span>
           <a :href="dl(i.file, true)" target="_blank" class="block h-20 w-16 shrink-0 overflow-hidden rounded border border-slate-200 bg-slate-50" :title="`Open ${i.file}`">
             <img v-if="!brokenThumbs.has(i.file)" :src="thumb(i)" :alt="i.file" class="h-full w-full object-cover object-top" loading="lazy" @error="brokenThumbs.add(i.file)" />
             <span v-else class="flex h-full items-center justify-center font-mono text-xs uppercase text-slate-500">{{ extOf(i.file) }}</span>
           </a>
           <div class="min-w-0 flex-1 space-y-1.5">
-            <div class="min-w-0">
-              <div class="truncate font-mono text-sm" :title="i.file">{{ i.file }}</div>
+            <div class="min-w-0 select-text">
+              <div class="truncate font-mono text-sm">{{ i.file }}</div>
               <div class="truncate text-xs text-slate-500">
                 {{ i.original }} · {{ fmtBytes(i.size) }}<span v-if="i.pages"> · {{ i.pages }} page{{ i.pages === 1 ? '' : 's' }}</span>
-                <span v-if="i.doc_type" class="text-slate-400"> · final → <span class="font-mono">{{ finalName(i) }}</span></span>
               </div>
             </div>
             <div class="flex flex-wrap items-center gap-1">
@@ -291,8 +359,23 @@ const fromLabel = (idx: number | null) => (idx === null ? 'source removed' : (in
               <span class="mx-1 h-5 border-l border-slate-200" />
               <button class="btn-secondary px-2" :disabled="!!busy || pos === 0" title="Move up" @click="move(pos, pos - 1)">▲</button>
               <button class="btn-secondary px-2" :disabled="!!busy || pos === inputs.length - 1" title="Move down" @click="move(pos, pos + 1)">▼</button>
-              <button class="btn-secondary" :disabled="!!busy || !i.doc_type" :title="i.doc_type ? `Copy to ${finalName(i)}` : 'Pick a document type first'" @click="makeFinal(i)">
-                {{ busy === `final-${i.index}` ? '…' : 'Make final' }}
+              <button
+                class="btn-secondary inline-flex items-center gap-1.5"
+                :disabled="!!busy || !i.doc_type"
+                :title="i.doc_type ? undefined : 'Pick a document type first'"
+                @mouseenter="onMakeFinalEnter(i, $event)"
+                @mouseleave="onMakeFinalLeave"
+                @click="clearCopyTip(); makeFinal(i)"
+              >
+                <span>{{ busy === `final-${i.index}` ? '…' : 'Make final' }}</span>
+                <span
+                  v-if="i.doc_type"
+                  class="inline-flex items-center"
+                  @mouseenter="onMakeFinalInfoEnter"
+                  @mouseleave="onMakeFinalInfoLeave(i, $event)"
+                >
+                  <InfoTip :text="`final → ${finalName(i)}`" />
+                </span>
               </button>
               <RevealFileButton :folder="folder" :name="i.file" />
               <button class="btn-secondary px-2 text-red-600 hover:bg-red-50" :disabled="!!busy" title="Delete input" @click="remove(i)">✕</button>
@@ -305,25 +388,43 @@ const fromLabel = (idx: number | null) => (idx === null ? 'source removed' : (in
     <!-- outputs -->
     <div class="grid gap-4 lg:grid-cols-2">
       <div class="card space-y-2">
-        <h3 class="font-semibold">Final files <span class="text-xs font-normal text-slate-500">{{ candidate }}_{DocType}_{{ view.x }}</span></h3>
+        <div class="flex items-center gap-1.5">
+          <h3 class="font-semibold">Final files</h3>
+          <InfoTip :text="`${candidate}_{DocType}_${view.x}`" />
+        </div>
         <p v-if="!view.files.finals.length" class="text-sm text-slate-500">None yet. Set a document type on an input and click "Make final".</p>
         <ul v-else class="space-y-1 text-sm">
           <li v-for="f in view.files.finals" :key="f.file" class="flex items-center gap-2">
             <span class="chip bg-slate-100 text-slate-700">{{ f.doc_type }}</span>
             <a :href="dl(f.file, true)" target="_blank" class="min-w-0 flex-1 truncate font-mono text-indigo-700 hover:underline" :title="`from ${fromLabel(f.from)}`">{{ f.file }}</a>
-            <a :href="dl(f.file)" class="btn-secondary px-2" title="Download">↓</a>
+            <a :href="dl(f.file)" class="btn-secondary inline-flex items-center px-2" title="Download" aria-label="Download">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+            </a>
             <RevealFileButton :folder="folder" :name="f.file" />
             <button class="btn-secondary px-2 text-red-600 hover:bg-red-50" :disabled="!!busy" @click="deleteOutput(f.file)">✕</button>
           </li>
         </ul>
       </div>
       <div class="card space-y-2">
-        <h3 class="font-semibold">Combined PDF <span class="text-xs font-normal text-slate-500">{{ combinedName }}</span></h3>
+        <div class="flex items-center gap-1.5">
+          <h3 class="font-semibold">Combined PDF</h3>
+          <InfoTip :text="combinedName" />
+        </div>
         <p v-if="!view.files.combined" class="text-sm text-slate-500">None yet. "Combine → PDF" merges every input, in order, converting non-PDFs first.</p>
         <div v-else class="flex items-center gap-2 text-sm">
           <a :href="dl(view.files.combined.file, true)" target="_blank" class="min-w-0 flex-1 truncate font-mono text-indigo-700 hover:underline">{{ view.files.combined.file }}</a>
           <span class="text-xs text-slate-500">{{ view.files.combined.pages ?? '?' }} pages · {{ view.files.combined.from_indices.length }} inputs · {{ view.files.combined.at.slice(0, 16).replace('T', ' ') }}</span>
-          <a :href="dl(view.files.combined.file)" class="btn-secondary px-2" title="Download">↓</a>
+          <a :href="dl(view.files.combined.file)" class="btn-secondary inline-flex items-center px-2" title="Download" aria-label="Download">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+          </a>
           <RevealFileButton :folder="folder" :name="view.files.combined.file" />
           <button class="btn-secondary px-2 text-red-600 hover:bg-red-50" :disabled="!!busy" @click="deleteOutput(view.files.combined.file)">✕</button>
         </div>
@@ -341,6 +442,18 @@ const fromLabel = (idx: number | null) => (idx === null ? 'source removed' : (in
         </li>
       </ul>
     </div>
+
+    <Teleport to="body">
+      <span
+        v-if="copyTip"
+        ref="copyTipEl"
+        role="tooltip"
+        class="pointer-events-none fixed z-50 w-max max-w-[min(20rem,calc(100vw-24px))] rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-normal text-slate-700 shadow-md"
+        :style="{ left: `${copyTip.left}px`, top: `${copyTip.top}px` }"
+      >
+        {{ copyTip.text }}
+      </span>
+    </Teleport>
   </div>
   <div v-else class="text-sm text-slate-500">Loading files…</div>
 </template>

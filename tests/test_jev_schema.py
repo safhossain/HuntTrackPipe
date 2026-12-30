@@ -238,3 +238,25 @@ def test_pay_bands_keep_the_models_checked_bands_else_read_the_text():
     assert [(b["label"], b["min"], b["currency"]) for b in from_text] == [
         ("US", 97600, "USD"), ("Toronto", 125320, "CAD"), ("other Canada", 116965, "CAD")]
     assert pay_bands(d, {}, {"Compensation": None}, POSTING_BANDS) == []
+
+
+def test_derive_applied_through_from_jev_never_reaches_llm():
+    from backend.jev.questions import APPLIED_THROUGH_VALUES
+
+    assert set(APPLIED_THROUGH_VALUES.values()) == {
+        "Workday", "AshbyHQ", "Greenhouse", "Workable", "BambooHR", "Lever",
+    }
+    assert set(QUESTIONS["applied_through"]["criteria"]) == set(APPLIED_THROUGH_VALUES) | {"unknown"}
+
+    cfg = JevSettings()
+    d = derive(answers(applied_through=choice("workday", 0.95)), cfg)
+    assert d.direct_values["Applied_Through"] == "Workday"
+    assert "applied_through" not in d.low_confidence_choices
+    assert "applied_through" not in build_schema(d)["properties"]
+
+    # Low confidence or unknown leaves Applied_Through unset and never asks the LLM.
+    for ans in (choice("workday", 0.4), choice("unknown", 0.95)):
+        d2 = derive(answers(applied_through=ans), cfg)
+        assert "Applied_Through" not in d2.direct_values
+        assert "applied_through" not in d2.low_confidence_choices
+        assert "applied_through" not in build_schema(d2)["properties"]

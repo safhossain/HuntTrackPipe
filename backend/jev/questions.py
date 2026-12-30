@@ -80,8 +80,19 @@ ROLE_CATEGORY_VALUES: dict[str, str] = {
     "non_tech": "Non-tech",
 }
 
+# Fixed primary ATS set for URL-based Applied_Through classification (Jev-only, never sent to LLM).
+APPLIED_THROUGH_VALUES: dict[str, str] = {
+    "workday": "Workday",
+    "ashbyhq": "AshbyHQ",
+    "greenhouse": "Greenhouse",
+    "workable": "Workable",
+    "bamboohr": "BambooHR",
+    "lever": "Lever",
+}
+
 # choice key -> (Excel column, LLM schema field, option -> Excel value)
 # role_category is classified in a second Jev call after subroles are known (not via derive()).
+# applied_through is Jev-only from posting_url (never sent to the LLM).
 CHOICE_COLUMNS: dict[str, tuple[str, str, dict[str, str]]] = {
     "work_mode": ("Work_Mode", "work_mode", WORK_MODE_VALUES),
     "employment_type": ("Employment_Type", "employment_type", EMPLOYMENT_TYPE_VALUES),
@@ -243,6 +254,19 @@ QUESTIONS: dict[str, dict] = {
         "A portfolio, code samples or work samples are required or requested.",
         "The posting asks for a portfolio, GitHub, writing samples or similar work samples",
         "No portfolio or samples mentioned",
+    ),
+    "applied_through": _choice(
+        "Identify which applicant tracking system (ATS) hosts this job posting based on the posting_url in state. "
+        "Pick a platform only when the URL domain clearly belongs to it; otherwise pick unknown.",
+        {
+            "workday": "Workday ATS URL (e.g. myworkdayjobs.com)",
+            "ashbyhq": "Ashby ATS URL (e.g. jobs.ashbyhq.com, ashbyhq.com)",
+            "greenhouse": "Greenhouse ATS URL (e.g. boards.greenhouse.io, job-boards.greenhouse.io, greenhouse.io)",
+            "workable": "Workable ATS URL (e.g. apply.workable.com, workable.com)",
+            "bamboohr": "BambooHR ATS URL (e.g. bamboohr.com)",
+            "lever": "Lever ATS URL (e.g. jobs.lever.co, lever.co)",
+            "unknown": "URL is empty, a company's own careers domain, or any other platform not listed above",
+        },
     ),
     "requires_references": _noul(
         "References are required at application time.",

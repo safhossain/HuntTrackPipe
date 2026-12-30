@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Posting is empty.", file=sys.stderr)
         return 2
 
-    ex = extract(posting, cfg, use_jev=not a.no_jev, use_llm=not a.no_llm)
+    ex = extract(posting, cfg, use_jev=not a.no_jev, use_llm=not a.no_llm, posting_url=a.url)
 
     if a.json:
         print(_dump({
@@ -107,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
         "Applied_Date": a.applied_date,
         "Posting_URL": a.url,
         "Application_Status": a.status,
-        "Applied_Through": a.applied_through,
+        "Applied_Through": a.applied_through or ex.derived.direct_values.get("Applied_Through"),
         "Found_From": a.found_from,
     }
     if not a.yes:

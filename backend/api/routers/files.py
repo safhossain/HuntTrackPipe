@@ -195,6 +195,17 @@ def reveal(folder: str, name: str) -> dict[str, str]:
     return {"path": str(path)}
 
 
+@router.post("/sessions/{folder}/open-folder")
+def open_folder(folder: str) -> dict[str, str]:
+    """Open the application folder itself in the OS file manager (no file selected)."""
+    session, fm = _load(folder), _manager()
+    path = fm.folder(session)
+    if not path.is_dir():
+        raise HTTPException(404, f"Folder not found: {folder!r}")
+    file_manager.open_folder_in_file_manager(path)
+    return {"path": str(path)}
+
+
 @router.put(f"{S}/{{index}}", response_model=FilesView)
 def set_doc_type(folder: str, index: int, req: DocTypeRequest) -> FilesView:
     session, fm = _load(folder), _manager()

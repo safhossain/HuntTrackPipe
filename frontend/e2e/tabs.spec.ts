@@ -61,13 +61,23 @@ test('questions: add, answer, and find it on the Questions page', async ({ page,
 test('notes are saved', async ({ page, newApplication }) => {
   const application = await newApplication()
   await page.goto(application.url)
-  await page.getByRole('button', { name: 'notes' }).click()
+  const notesTab = page.getByRole('button', { name: 'notes' })
+  await expect(notesTab).not.toHaveClass(/text-emerald-600/)
+  await notesTab.click()
+  await expect(page).toHaveURL(/\?tab=notes$/)
   const saved = page.waitForResponse((r) => r.url().endsWith('/notes'))
   await page.locator('textarea').fill('Call back on Friday')
+  await expect(notesTab).toHaveClass(/text-emerald-600/)
   await saved
+  await expect(page.getByRole('status', { name: 'Saving notes' })).toBeVisible()
+  await expect(page.getByRole('status', { name: 'Saving notes' })).toHaveCount(0, { timeout: 2500 })
   await page.reload()
-  await page.getByRole('button', { name: 'notes' }).click()
+  // Stays on the notes tab after reload without re-clicking it, and keeps the green title.
   await expect(page.locator('textarea')).toHaveValue('Call back on Friday')
+  await expect(notesTab).toHaveClass(/text-emerald-600/)
+  // Switching away to overview keeps the Notes tab title persistently green.
+  await page.getByRole('button', { name: 'overview' }).click()
+  await expect(notesTab).toHaveClass(/text-emerald-600/)
 })
 
 test('notes typed while a question is being answered are kept', async ({ page, newApplication }) => {
@@ -196,6 +206,118 @@ test('questions: salary helper uses posted band first, then independent research
   await expect(page.locator('textarea').last()).toHaveValue(/95,000/)
   await page.getByRole('button', { name: 'Save as Estimated compensation' }).click()
   await expect(page.getByText('Saved Estimated compensation to tracker and pay bands.')).toBeVisible()
+})
+
+test('files tab badge counts inputs, finals, and combined PDF; Open folder works on session and dashboard', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  await page.goto(`${application.url}?tab=files`)
+  await expect(page.getByRole('button', { name: 'files (0)' })).toBeVisible()
+
+  await page.locator('input[type=file]').setInputFiles([textFile('resume.txt')])
+  await expect(page.getByRole('button', { name: 'files (1)' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Make finals (1)' }).click()
+  await expect(page.getByRole('button', { name: 'files (2)' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Combine → PDF' }).click()
+  await expect(page.getByRole('button', { name: 'files (3)' })).toBeVisible({ timeout: 60_000 })
+
+  // Deleting the input leaves the final + combined PDF: badge must show 2, including after reload.
+  page.once('dialog', (dialog) => void dialog.accept())
+  await page.getByTitle('Delete input').click()
+  await expect(page.getByRole('button', { name: 'files (2)' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'files (2)' })).toBeVisible()
+
+  // Open folder button beside Copy path in Session header.
+  const openedSession = page.waitForResponse((r) => r.url().endsWith(`/sessions/${encodeURIComponent(application.folder)}/open-folder`))
+  await page.getByRole('button', { name: 'Open folder' }).click()
+  expect((await openedSession).ok()).toBe(true)
+
+  // Dashboard Folder column has a folder icon right beside the folder link.
+  await page.getByRole('link', { name: 'Dashboard' }).click()
+  const row = page.getByRole('row', { name: new RegExp(application.organization) })
+  const openedDash = page.waitForResponse((r) => r.url().endsWith(`/sessions/${encodeURIComponent(application.folder)}/open-folder`))
+  await row.getByRole('button', { name: 'Open application folder in File Explorer' }).click()
+  expect((await openedDash).ok()).toBe(true)
+
+  // All Dashboard folder-icon buttons align vertically along the same right edge.
+  const folderBtns = page.getByRole('button', { name: 'Open application folder in File Explorer' })
+  const btnCount = await folderBtns.count()
+  expect(btnCount).toBeGreaterThanOrEqual(2)
+  const rights = await folderBtns.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().right)))
+  expect(new Set(rights).size).toBe(1)
+})
+
+test('files: input text is selectable (drag via handle only) and final hints live in InfoTips', async ({ page, newApplication }) => {
+  const application = await newApplication()
+  await page.goto(`${application.url}?tab=files`)
+  await page.locator('input[type=file]').setInputFiles([textFile('resume.txt')])
+
+  const fileLabel = page.getByText('0_resume.txt', { exact: true })
+  await expect(fileLabel).toBeVisible()
+
+  // The row <li> is not draggable (so text can be selected); the ⋮⋮ handle is draggable.
+  const rowLi = page.locator('li', { hasText: '0_resume.txt' }).first()
+  await expect(rowLi).not.toHaveAttribute('draggable', 'true')
+  await expect(rowLi.getByTitle('Drag to reorder')).toHaveAttribute('draggable', 'true')
+
+  // Drag-selecting the input filename actually selects text instead of dragging the row.
+  const box = await fileLabel.boundingBox()
+  expect(box).not.toBeNull()
+  await page.mouse.move(box!.x + 2, box!.y + box!.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box!.x + 80, box!.y + box!.height / 2, { steps: 5 })
+  await page.mouse.up()
+  const selected = await page.evaluate(() => window.getSelection()?.toString() ?? '')
+  expect(selected.length).toBeGreaterThan(0)
+
+  // "final → ..." is not inline in the subtitle; it's in the Make final button's InfoTip.
+  const expectedFinal = `Sandbox-Candidate_Resume_${application.requisitionId}.txt`
+  await expect(rowLi.getByText(`final → ${expectedFinal}`)).toHaveCount(0)
+  const makeFinalBtn = rowLi.getByRole('button', { name: /Make final/ })
+  await expect(makeFinalBtn).not.toHaveAttribute('title', /.+/)
+  const infoIcon = makeFinalBtn.locator(`[aria-label="final → ${expectedFinal}"]`)
+  await expect(infoIcon).toBeVisible()
+
+  // Hovering the Make final text shows the delayed "Copy to ..." tooltip; moving to the InfoTip
+  // hides "Copy to ..." and shows only "final → ...".
+  await makeFinalBtn.getByText('Make final', { exact: true }).hover()
+  await expect(page.getByRole('tooltip', { name: `Copy to ${expectedFinal}` })).toBeVisible({ timeout: 2000 })
+  await infoIcon.hover()
+  await expect(page.getByRole('tooltip', { name: `final → ${expectedFinal}` })).toBeVisible()
+  await expect(page.getByRole('tooltip', { name: `Copy to ${expectedFinal}` })).toHaveCount(0)
+
+  // Final files and Combined PDF titles use InfoTip icons instead of inline filename patterns.
+  await expect(page.locator(`[aria-label="Sandbox-Candidate_{DocType}_${application.requisitionId}"]`)).toBeVisible()
+  await expect(page.locator(`[aria-label="Sandbox-Candidate_${application.requisitionId}.pdf"]`)).toBeVisible()
+})
+
+test('error toast supports copy button and stays open while text is selected', async ({ page }) => {
+  await page.goto('/new')
+  // Trigger a client-side error toast (no 5xx response) by submitting an empty manual entry.
+  await page.getByRole('button', { name: 'Manual entry (no posting)' }).click()
+  await page.getByRole('button', { name: 'Create application' }).click()
+
+  const toast = page.locator('[role="status"]').filter({ hasText: /Enter at least an Organization or Position Title/i }).first()
+  await expect(toast).toBeVisible()
+  const copyBtn = toast.getByRole('button', { name: 'Copy error message' })
+  await expect(copyBtn).toBeVisible()
+  await copyBtn.click()
+  // Clicking Copy does not dismiss the toast immediately.
+  await expect(toast).toBeVisible()
+
+  // Drag-selecting text inside the toast must NOT dismiss it on mouse-up.
+  const textSpan = toast.locator('span').first()
+  const box = await textSpan.boundingBox()
+  expect(box).not.toBeNull()
+  await page.mouse.move(box!.x + 4, box!.y + 8)
+  await page.mouse.down()
+  await page.mouse.move(box!.x + Math.min(120, box!.width - 4), box!.y + 8, { steps: 5 })
+  await page.mouse.up()
+  await expect(toast).toBeVisible()
+  const selected = await page.evaluate(() => window.getSelection()?.toString() ?? '')
+  expect(selected.length).toBeGreaterThan(0)
 })
 
 test('settings saves per-task routing and PII redaction toggles', async ({ page }) => {

@@ -76,13 +76,16 @@ async function runExtract() {
   extracting.value = true
   result.value = null
   try {
-    const r = await api.extract(posting.value, useJev.value, useLlm.value)
+    const cleanUrl = url.value.trim() || null
+    const r = await api.extract(posting.value, useJev.value, useLlm.value, cleanUrl)
     result.value = r
     duplicates.value = r.duplicates ?? []
     for (const c of extractedCols.value) values[c] = r.values[c] ?? null
     bands.value = (r.pay_bands ?? []).map((b) => ({ ...b }))
     bandsOpened.value = false
-    if (url.value && !manual.Posting_URL) manual.Posting_URL = url.value
+    if (cleanUrl && !manual.Posting_URL) manual.Posting_URL = cleanUrl
+    const detectedAt = r.derived.direct_values.Applied_Through
+    if (detectedAt && !manual.Applied_Through) manual.Applied_Through = detectedAt
     for (const w of r.warnings) app.toast(w, 'info', 8000)
   } catch (e) {
     app.toast(errorText(e), 'error', 10000)
@@ -219,6 +222,7 @@ const hintFor = (col: string) => {
               v-if="manualCols.includes(c)"
               :column="c"
               :model-value="manual[c] ?? null"
+              :hint="result && c in result.derived.direct_values ? '(Jev)' : undefined"
               @update:model-value="(v) => setRow(manual, c, v)"
             />
             <FieldInput

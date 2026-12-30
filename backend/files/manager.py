@@ -375,6 +375,21 @@ def reveal_in_file_manager(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(path.parent)])
 
 
+def open_folder_in_file_manager(folder: Path) -> None:
+    """Open ``folder`` directly in Explorer (Finder, or the desktop's file manager)
+    without highlighting any specific file. Honors ``HTP_NO_REVEAL``."""
+    if os.environ.get("HTP_NO_REVEAL"):
+        log.info("open folder skipped (HTP_NO_REVEAL): %s", folder)
+        return
+    resolved = folder.resolve()
+    if sys.platform == "win32":
+        os.startfile(str(resolved))  # type: ignore[attr-defined]
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(resolved)])
+    else:
+        subprocess.Popen(["xdg-open", str(resolved)])
+
+
 def x_for(session: Session, row: dict | None) -> str:
     """{X} token from Excel's row when readable, else from the engine's last written values."""
     src = row or session.review.values

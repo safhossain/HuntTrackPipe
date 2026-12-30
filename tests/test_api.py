@@ -1179,3 +1179,11 @@ def test_manual_no_posting_referral_and_time_metrics_flag(client, env):
     assert listed[folder]["exclude_time_metrics"] is False
     assert listed[folder]["row"]["Referred"] == "Yes"
     assert listed[folder]["row"]["Referrer_Name"] == "Shadman Ahmed"
+
+
+def test_open_folder_endpoint(client, session, monkeypatch):
+    monkeypatch.setenv("HTP_NO_REVEAL", "1")
+    r = client.post(f"/api/sessions/{session.folder}/open-folder")
+    assert r.status_code == 200
+    assert r.json()["path"].endswith(session.folder)
+    assert client.post("/api/sessions/does-not-exist/open-folder").status_code == 404

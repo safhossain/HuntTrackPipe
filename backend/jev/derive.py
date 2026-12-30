@@ -6,7 +6,15 @@ from typing import Any
 
 from ..config import JevSettings
 from ..sessions.models import JevDerived
-from .questions import CHOICE_COLUMNS, DOC_NOULS, EXISTENCE, LOCATION_FOLLOWERS, LOCATION_GATED, UPLOAD_MODES
+from .questions import (
+    APPLIED_THROUGH_VALUES,
+    CHOICE_COLUMNS,
+    DOC_NOULS,
+    EXISTENCE,
+    LOCATION_FOLLOWERS,
+    LOCATION_GATED,
+    UPLOAD_MODES,
+)
 
 
 def _noul(answers: dict[str, Any], key: str) -> float | None:
@@ -59,6 +67,11 @@ def derive(answers: dict[str, Any], cfg: JevSettings) -> JevDerived:
             d.direct_values[column] = mapping[choice]
         else:
             d.low_confidence_choices.append(fld)
+
+    # URL-based ATS classification (Jev-only; never falls back to the LLM)
+    at_choice, at_conf = _choice(answers, "applied_through")
+    if at_choice in APPLIED_THROUGH_VALUES and at_conf is not None and at_conf >= cfg.choice_direct_confidence:
+        d.direct_values["Applied_Through"] = APPLIED_THROUGH_VALUES[at_choice]
 
     # Upload hints. "not_stated" (or no usable answer) becomes separate uploads,
     # which is the working default for the Files tab.

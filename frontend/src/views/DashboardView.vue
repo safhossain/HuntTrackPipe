@@ -38,6 +38,14 @@ const filterOrganization = ref(queryText('org'))
 const filterPosition = ref(queryText('position'))
 const metricsAnchor = ref<HTMLElement | null>(null)
 
+async function openFolder(folder: string) {
+  try {
+    await api.openFolder(folder)
+  } catch (e) {
+    app.toast(errorText(e), 'error')
+  }
+}
+
 watch(
   [filterOrganization, filterPosition, filterStatus, filterOutcome, filterWorkMode, filterRoleCategory],
   ([org, position, status, outcome, mode, role]) => {
@@ -413,9 +421,33 @@ const outcomeCls: Record<string, string> = {
               >↻ {{ fmtDate(s.row.Reapplied_Date) }}</span>
             </td>
             <td class="px-3 py-2 text-center align-middle tabular-nums">{{ s.daysSince ?? '' }}</td>
-            <td class="px-3 py-2">
-              <RouterLink :to="{ name: 'session', params: { folder: s.folder } }" class="application-row-link font-mono text-xs hover:underline">{{ s.folder }}</RouterLink>
-              <span v-if="s.pending_write" class="chip ml-1 bg-amber-100 text-amber-800" title="Excel write pending">pending</span>
+            <td class="px-3 py-2 align-middle">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0 flex-1 break-words">
+                  <RouterLink :to="{ name: 'session', params: { folder: s.folder } }" class="application-row-link font-mono text-xs hover:underline">{{ s.folder }}</RouterLink>
+                  <span v-if="s.pending_write" class="chip ml-1 bg-amber-100 text-amber-800" title="Excel write pending">pending</span>
+                </div>
+                <button
+                  type="button"
+                  class="application-row-link inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-black/10 focus-visible:outline-2"
+                  title="Open application folder in File Explorer"
+                  aria-label="Open application folder in File Explorer"
+                  @click="openFolder(s.folder)"
+                >
+                  <svg
+                    class="size-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+                  </svg>
+                </button>
+              </div>
             </td>
           </tr>
         </tbody>

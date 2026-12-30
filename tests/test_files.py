@@ -120,6 +120,26 @@ def test_combine_and_outputs(env, session, fm):
         fm.delete_output(session, "nope.pdf")
 
 
+def test_combine_aes_encrypted_pdf(env, session, fm):
+    """AES-encrypted PDFs (e.g. official transcripts with empty user password) merge cleanly."""
+    from io import BytesIO
+    from pypdf import PdfReader, PdfWriter
+
+    writer = PdfWriter()
+    for page in PdfReader(BytesIO(pdf_bytes(1, "transcript"))).pages:
+        writer.add_page(page)
+    writer.encrypt(user_password="", owner_password="owner-secret", algorithm="AES-256")
+    buf = BytesIO()
+    writer.write(buf)
+
+    fm.add_input_bytes(session, "resume.pdf", pdf_bytes(1, "resume"))
+    fm.add_input_bytes(session, "transcript.pdf", buf.getvalue())
+    combined = fm.combine(session, None, "R-12345")
+    assert combined.pages == 2
+    out = fm.folder(session) / combined.file
+    assert "transcript page 1" in pymupdf.open(out)[1].get_text()
+
+
 def test_remove_all_inputs_keeps_finals_and_combined(env, session, fm):
     folder = fm.folder(session)
     fm.add_input_bytes(session, "resume.pdf", pdf_bytes(1, "resume"))

@@ -49,6 +49,26 @@ def test_fake_classifies_new_role_categories(fake, extra, role):
     assert ex.values["Role_Category"] == role
 
 
+@pytest.mark.parametrize("url, expected", [
+    ("https://omers.wd3.myworkdayjobs.com/en-US/Careers/job/JR-8654", "Workday"),
+    ("https://jobs.ashbyhq.com/acme/12345", "AshbyHQ"),
+    ("https://job-boards.greenhouse.io/acme/jobs/12345", "Greenhouse"),
+    ("https://apply.workable.com/acme/j/ABC123/", "Workable"),
+    ("https://acme.bamboohr.com/careers/42", "BambooHR"),
+    ("https://jobs.lever.co/acme/abc-123", "Lever"),
+    ("https://careers.acme.com/jobs/123", None),
+    (None, None),
+])
+def test_fake_classifies_applied_through_from_url(fake, url, expected):
+    ex = extract(posting("Backend Developer", "Northwind", "NW-3"), fake, posting_url=url)
+    assert ex.derived.direct_values.get("Applied_Through") == expected
+    assert "Applied_Through" not in ex.values  # stays a manual column
+    if url:
+        assert "applied_through" in ex.jev.answers
+    else:
+        assert "applied_through" not in ex.jev.answers
+
+
 @pytest.mark.parametrize("provider, credit_low", [("anthropic", claude_credit_low), ("openai", openai_credit_low)])
 def test_markers_force_failures(fake, provider, credit_low):
     fake.llm.extract_provider = provider

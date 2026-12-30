@@ -86,8 +86,17 @@ def parse_posting(text: str) -> dict[str, Any]:
 
 _WORK_MODE_KEYS = {"In-person": "in_person", "Hybrid": "hybrid", "Remote": "remote"}
 
+_APPLIED_THROUGH_URL_PATTERNS = (
+    ("workday", r"myworkdayjobs\.com"),
+    ("ashbyhq", r"ashbyhq\.com"),
+    ("greenhouse", r"greenhouse\.io"),
+    ("workable", r"workable\.com"),
+    ("bamboohr", r"bamboohr\.com"),
+    ("lever", r"lever\.co"),
+)
 
-def jev_answers(posting: str, questions: dict[str, dict]) -> dict[str, dict]:
+
+def jev_answers(posting: str, questions: dict[str, dict], posting_url: str | None = None) -> dict[str, dict]:
     found = parse_posting(posting)
     docs = {"cover_letter": r"cover letter", "transcript": r"transcript", "portfolio": r"portfolio",
             "references": r"references"}
@@ -118,6 +127,10 @@ def jev_answers(posting: str, questions: dict[str, dict]) -> dict[str, dict]:
         elif key == "role_category":
             role = next((k for k, p in _ROLE_CATEGORIES if re.search(p, posting, re.I)), None)
             out[key] = choice(role, "other_tech")
+        elif key == "applied_through":
+            url_text = (posting_url or "").strip()
+            ats = next((k for k, p in _APPLIED_THROUGH_URL_PATTERNS if re.search(p, url_text, re.I)), None)
+            out[key] = choice(ats, "unknown")
     return out
 
 
@@ -229,7 +242,8 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/v1/systemone":
             if "[[fail:jev]]" in raw:
                 return self._send(400, {"error": "forced Jev failure"})
-            answers = jev_answers(body["state"]["posting"], body["questions"])
+            state = body.get("state") or {}
+            answers = jev_answers(state["posting"], body["questions"], state.get("posting_url"))
             return self._send(200, {"model": "jev-sandbox", "answers": answers, "usage": {}})
         if path == "/api/chat":
             if "[[fail:ollama]]" in raw or "[[fail:llm]]" in raw:

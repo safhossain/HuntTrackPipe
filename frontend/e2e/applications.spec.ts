@@ -680,3 +680,13 @@ test('manual no-posting referral creation shows Referred badge and respects time
   await expect(row.getByText('Referred', { exact: true })).toBeVisible()
   await expect(page.getByText(/\d+ historical excluded/).first()).toBeVisible()
 })
+
+test('new application: Jev auto-fills Applied_Through from a primary ATS posting URL', async ({ page }) => {
+  const { organization, requisitionId } = newIds()
+  await page.goto('/new')
+  await page.getByPlaceholder('Paste the full posting here').fill(postingText(organization, requisitionId))
+  await page.getByLabel('Posting URL (optional)').fill('https://omers.wd3.myworkdayjobs.com/en-US/Careers/job/JR-8654')
+  await page.getByRole('button', { name: 'Run extraction' }).click()
+  await expect(page.getByLabel(/^applied through/i)).toHaveValue('Workday')
+  await expect(page.locator('[data-field-card="Application Details"]').getByText('(Jev)')).toBeVisible()
+})
